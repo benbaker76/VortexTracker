@@ -104,6 +104,11 @@ public:
     // in C#), or from StopPlaying's caller when it was stopped. The audio
     // mutex is not held. Do not block in it; post to the UI.
     inline static std::function<void()> PlaybackEnded;
+    // Called (with the audio lock held) after a play command has reset the
+    // AY settings with AY::SetDefault, so the host can apply its own (chip
+    // type, channel allocation, panning). Not in C#, where the play command
+    // silently discarded them.
+    inline static std::function<void()> PlayContextApplied;
     static constexpr int BufferCountDefault = 3;
     static constexpr int BufferLengthMsDefault = 100;
 

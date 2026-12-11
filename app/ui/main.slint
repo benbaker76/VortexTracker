@@ -6,6 +6,8 @@
 // C++ through the callbacks below.
 
 import { Button, ComboBox, StandardListView, VerticalBox, HorizontalBox, Slider } from "std-widgets.slint";
+import { OptionsDialog, OptionsData } from "options.slint";
+export { OptionsData }
 
 export global Theme {
     // The key colour: whatever is painted in it shows the GL editor beneath.
@@ -80,6 +82,10 @@ export component MainWindow inherits Window {
     callback stop();
     callback position-clicked(int);
     callback about();
+    callback options();
+    in-out property <bool> options-visible;
+    in property <[string]> recent-files;
+    callback open-recent(int);
 
     callback pattern-geometry(length, length, length, length);
     callback pattern-key-pressed(KeyEvent) -> bool;
@@ -93,6 +99,12 @@ export component MainWindow inherits Window {
             MenuItem { title: "New"; activated => { root.new-module(); } }
             MenuItem { title: "Open…"; activated => { root.open-module(); } }
             MenuItem { title: "Save"; activated => { root.save-module(); } }
+            Menu {
+                title: "Recent";
+                for f[i] in root.recent-files: MenuItem { title: f; activated => { root.open-recent(i); } }
+            }
+            MenuSeparator {}
+            MenuItem { title: "Options…"; activated => { root.options(); } }
             MenuSeparator {}
             MenuItem { title: "Exit"; activated => { root.quit(); } }
         }
@@ -171,6 +183,12 @@ export component MainWindow inherits Window {
                 vertical-alignment: center;
             }
         }
+    }
+
+    if root.options-visible: OptionsDialog {
+        x: 0; y: 0;
+        width: root.width;
+        height: root.height;
     }
 
     public function focus-pattern() { pattern.grab-focus(); }

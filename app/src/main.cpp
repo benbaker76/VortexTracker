@@ -1,8 +1,9 @@
 // Vortex Tracker: the window, the loop, and the wiring between Slint, the
 // GL pattern editor, the audio device and libvt.
 //
-//     VortexTracker [module] [--screenshot file.png [--frames N]] [--play]
+//     VortexTracker [module] [--screenshot file.png [--frames N]] [--play] [--options]
 
+#include "Settings.h"
 #include "Song.h"
 #include "audio/AudioDevice.h"
 #include "editor/PatternView.h"
@@ -16,6 +17,7 @@
 #include <vt/AppEvents.h>
 #include <vt/FXM2VTM.h>
 #include <vt/Main.h>
+#include <vt/WaveOutAPI.h>
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -48,6 +50,7 @@ struct App {
     audio::AudioDevice audio;
     std::unique_ptr<midi::MidiService> midi;
     Song song;
+    Settings settings;
     int position = 0;           // the position the editor shows
     bool followPlay = true;
     gfx::Rect patternLogical;   // in Slint's logical pixels
@@ -76,6 +79,14 @@ const vt::Pattern* ShownPattern(const App& app)
         return nullptr;
     const int pos = std::clamp(app.position, 0, m->Positions.Length - 1);
     return m->Patterns[static_cast<size_t>(m->Positions.Value[static_cast<size_t>(pos)])].get();
+}
+
+void UpdateRecent(App& app)
+{
+    std::vector<slint::SharedString> items;
+    for (const std::string& f : app.settings.recentFiles)
+        items.emplace_back(f);
+    (*app.ui)->set_recent_files(std::make_shared<slint::VectorModel<slint::SharedString>>(items));
 }
 
 void SetStatus(App& app, const std::string& text) { (*app.ui)->set_status(slint::SharedString(text)); }
@@ -107,6 +118,9 @@ void OpenFile(App& app, const std::string& path)
         return;
     }
     SongChanged(app);
+    app.settings.AddRecent(path);
+    app.settings.Save();
+    UpdateRecent(app);
     const char* name = std::strrchr(path.c_str(), '/');
     SetStatus(app, std::string("Opened ") + (name ? name + 1 : path.c_str()) + " (" +
                        std::to_string(app.song.ChipCount()) + (app.song.ChipCount() > 1 ? " chips)" : " chip)"));
@@ -161,6 +175,117 @@ void HandleAppEvent(App& app, vt::AppEventArgs& e)
     e.Complete();
 }
 
+template <class T>
+int IndexOf(const std::vector<T>& list, const T& value, int otherwise = 0)
+{
+    auto it = std::find(list.begin(), list.end(), value);
+    return it == list.end() ? otherwise : static_cast<int>(it - list.begin());
+}
+
+std::shared_ptr<slint::VectorModel<slint::SharedString>> Strings(const std::vector<std::string>& v)
+{
+    std::vector<slint::SharedString> out;
+    for (const std::string& s : v)
+        out.emplace_back(s);
+    return std::make_shared<slint::VectorModel<slint::SharedString>>(out);
+}
+
+// Lists that start with a "none"/"default" entry, so index 0 means unset.
+std::vector<std::string> WithNone(const char* none, std::vector<std::string> list)
+{
+    list.insert(list.begin(), none);
+    return list;
+}
+
+void ShowOptions(App& app)
+{
+    MainWindow& ui = **app.ui;
+    const OptionsData& o = ui.global<OptionsData>();
+    const Settings& s = app.settings;
+    const auto audio = WithNone("Default", audio::AudioDevice::DeviceNames());
+    std::vector<std::string> faces;
+    for (const char* f : gfx::MsdfText::FaceNames())
+        faces.emplace_back(f);
+    const auto ins = WithNone("None", app.midi ? app.midi->InputNames() : std::vector<std::string>{});
+    const auto outs = WithNone("None", app.midi ? app.midi->OutputNames() : std::vector<std::string>{});
+    const auto serial = WithNone("None", {});
+    o.set_audio_devices(Strings(audio));
+    o.set_faces(Strings(faces));
+    o.set_midi_inputs(Strings(ins));
+    o.set_midi_outputs(Strings(outs));
+    o.set_serial_ports(Strings(serial));
+    o.set_audio_device(s.audioDevice.empty() ? 0 : IndexOf(audio, s.audioDevice));
+    o.set_ym(s.ym);
+    o.set_allocation(s.channelAllocation);
+    o.set_volume(s.globalVolume);
+    o.set_face(IndexOf(faces, s.face));
+    o.set_cell_height(static_cast<int>(s.cellHeight));
+    o.set_follow_play(s.followPlay);
+    o.set_midi_input(s.midiInput.empty() ? 0 : IndexOf(ins, s.midiInput));
+    o.set_midi_output(s.midiOutput.empty() ? 0 : IndexOf(outs, s.midiOutput));
+    o.set_hardware_mode(s.hardwareMode);
+    o.set_serial_port(s.serialPort.empty() ? 0 : IndexOf(serial, s.serialPort));
+    o.set_device_clock(slint::SharedString(std::to_string(s.deviceClock)));
+    ui.set_options_visible(true);
+}
+
+void AcceptOptions(App& app)
+{
+    MainWindow& ui = **app.ui;
+    const OptionsData& o = ui.global<OptionsData>();
+    Settings& s = app.settings;
+    auto pick = [](const std::shared_ptr<slint::Model<slint::SharedString>>& model, int index) {
+        if (index <= 0 || !model || index >= static_cast<int>(model->row_count()))
+            return std::string();
+        return std::string(*model->row_data(static_cast<size_t>(index)));
+    };
+    const std::string audioDevice = pick(o.get_audio_devices(), o.get_audio_device());
+    const bool reopenAudio = audioDevice != s.audioDevice;
+    s.audioDevice = audioDevice;
+    s.ym = o.get_ym();
+    s.channelAllocation = o.get_allocation();
+    s.globalVolume = o.get_volume();
+    auto faces = o.get_faces();
+    const int face = o.get_face();
+    const std::string newFace =
+        faces && face >= 0 && face < static_cast<int>(faces->row_count()) ? std::string(*faces->row_data(face)) : s.face;
+    const bool reloadFace = newFace != s.face;
+    s.face = newFace;
+    s.cellHeight = static_cast<float>(o.get_cell_height());
+    s.followPlay = o.get_follow_play();
+    s.midiInput = pick(o.get_midi_inputs(), o.get_midi_input());
+    s.midiOutput = pick(o.get_midi_outputs(), o.get_midi_output());
+    s.hardwareMode = o.get_hardware_mode();
+    s.serialPort = pick(o.get_serial_ports(), o.get_serial_port());
+    try {
+        s.deviceClock = std::stoi(std::string(o.get_device_clock()));
+    } catch (...) {
+    }
+    s.Save();
+
+    s.ApplyToEngine();
+    app.followPlay = s.followPlay;
+    if (reloadFace)
+        app.text.Init(s.face.c_str());
+    if (reopenAudio) {
+        app.audio.Open(s.audioDevice, SampleRate, Channels,
+                       [](int16_t* samples, int frames) { Song::Render(samples, frames, Channels); });
+    }
+    if (app.midi) {
+        if (s.midiInput.empty())
+            app.midi->CloseInput();
+        else if (!app.midi->OpenInput(s.midiInput))
+            SetStatus(app, app.midi->LastError());
+        if (s.midiOutput.empty())
+            app.midi->CloseOutput();
+        else if (!app.midi->OpenOutput(s.midiOutput))
+            SetStatus(app, app.midi->LastError());
+    }
+    ui.set_options_visible(false);
+    ui.invoke_focus_pattern();
+    app.dirty = true;
+}
+
 void WireUi(App& app)
 {
     MainWindow& ui = **app.ui;
@@ -174,6 +299,16 @@ void WireUi(App& app)
         adapter->SetKeyColor(key);
 
     ui.on_quit([&app] { app.running = false; });
+    ui.on_options([&app] { ShowOptions(app); });
+    ui.global<OptionsData>().on_accepted([&app] { AcceptOptions(app); });
+    ui.global<OptionsData>().on_cancelled([&app] {
+        (*app.ui)->set_options_visible(false);
+        (*app.ui)->invoke_focus_pattern();
+    });
+    ui.on_open_recent([&app](int i) {
+        if (i >= 0 && i < static_cast<int>(app.settings.recentFiles.size()))
+            OpenFile(app, std::string(app.settings.recentFiles[static_cast<size_t>(i)]));
+    });
     ui.on_new_module([&app] {
         app.song.New();
         SongChanged(app);
@@ -183,7 +318,8 @@ void WireUi(App& app)
             {"Modules", "vt2;pt3;pt2;pt1;stc;stp;sqt;asc;psc;psm;fls;ftc;gtr;fxm;ay;txt"},
             {"All files", "*"},
         };
-        SDL_ShowOpenFileDialog(&OpenDialogDone, &app, app.window, filters, 2, nullptr, false);
+        SDL_ShowOpenFileDialog(&OpenDialogDone, &app, app.window, filters, 2,
+                               app.settings.lastFolder.empty() ? nullptr : app.settings.lastFolder.c_str(), false);
     });
     ui.on_play_module([&app] {
         app.song.PlayModule();
@@ -368,7 +504,7 @@ void Frame(App& app)
 
     app.patternView.SetRect({app.patternLogical.x * scale, app.patternLogical.y * scale,
                              app.patternLogical.w * scale, app.patternLogical.h * scale});
-    app.patternView.SetCellHeight(std::round(18.0f * scale));
+    app.patternView.SetCellHeight(std::round(app.settings.cellHeight * scale));
     app.text.SetTime(static_cast<float>(SDL_GetTicks() - app.start) / 1000.0f);
     app.text.SetGround(ground);
     app.text.Begin(fbW, fbH);
@@ -396,6 +532,7 @@ int main(int argc, char** argv)
     static App app;  // static: on the web, main returns while the loop runs on
     std::string openPath;
     bool playAtStart = false;
+    bool optionsAtStart = false;
     for (int i = 1; i < argc; i++) {
         const std::string arg = argv[i];
         if (arg == "--screenshot" && i + 1 < argc)
@@ -404,6 +541,8 @@ int main(int argc, char** argv)
             app.screenshotFrames = std::max(1, std::atoi(argv[++i]));
         else if (arg == "--play")
             playAtStart = true;
+        else if (arg == "--options")
+            optionsAtStart = true;
         else
             openPath = arg;
     }
@@ -454,7 +593,9 @@ int main(int argc, char** argv)
     app.platform = platform.get();
     slint::platform::set_platform(std::move(platform));
 
-    if (!app.text.Init("firabold"))
+    app.settings.Load();
+    app.followPlay = app.settings.followPlay;
+    if (!app.text.Init(app.settings.face.c_str()))
         SDL_Log("MSDF text: no shader or atlas; the pattern editor will be blank");
 
     try {
@@ -467,6 +608,9 @@ int main(int argc, char** argv)
     vt::AppEvents::IsOnUIThread = [] { return std::this_thread::get_id() == app.uiThread; };
     vt::AppEvents::Dispatcher = [](vt::AppEventArgs& e) { HandleAppEvent(app, e); };
     Song::InitEngine(SampleRate, Channels);
+    app.settings.ApplyToEngine();
+    // every play command resets the chip settings (AY::SetDefault): put ours back
+    vt::WaveOutAPI::PlayContextApplied = [] { app.settings.ApplyToEngine(); };
 
     app.ui = MainWindow::create();
     WireUi(app);
@@ -475,13 +619,22 @@ int main(int argc, char** argv)
     (*app.ui)->show();
     (*app.ui)->invoke_focus_pattern();
 
-    app.audio.Open("", SampleRate, Channels,
+    UpdateRecent(app);
+    if (app.midi) {
+        if (!app.settings.midiInput.empty())
+            app.midi->OpenInput(app.settings.midiInput);
+        if (!app.settings.midiOutput.empty())
+            app.midi->OpenOutput(app.settings.midiOutput);
+    }
+    app.audio.Open(app.settings.audioDevice, SampleRate, Channels,
                    [](int16_t* samples, int frames) { Song::Render(samples, frames, Channels); });
 
     if (!openPath.empty())
         OpenFile(app, openPath);
     if (playAtStart)
         (*app.ui)->invoke_play_module();
+    if (optionsAtStart)
+        ShowOptions(app);
 
 #ifdef __EMSCRIPTEN__
     emscripten_set_main_loop_arg(FrameThunk, &app, 0, true);

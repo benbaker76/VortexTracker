@@ -146,6 +146,11 @@ void WaveOutAPI::ApplyPlayContext(const AudioCommand& command)
     default:
         break;
     }
+
+    // Not in C#: AY::SetDefault above put the chip type, panning and
+    // channel allocation back to their defaults; the host puts its own back.
+    if (PlayContextApplied)
+        PlayContextApplied();
 }
 
 void WaveOutAPI::SkipRedraw()

@@ -1,0 +1,144 @@
+// Options: a dialog drawn inside the main window (one window everywhere,
+// including the web). C++ fills the lists and reads the values back when OK
+// is pressed.
+
+import { Button, CheckBox, ComboBox, GroupBox, Slider, SpinBox, TabWidget, LineEdit } from "std-widgets.slint";
+
+export global OptionsData {
+    // lists
+    in property <[string]> audio-devices;
+    in property <[string]> faces;
+    in property <[string]> midi-inputs;
+    in property <[string]> midi-outputs;
+    in property <[string]> serial-ports;
+    in property <[string]> allocations: ["Mono", "ABC", "ACB", "BAC", "BCA", "CAB", "CBA"];
+    in property <[string]> hardware-modes: ["Off", "Register stream (serial)", "Notes (MIDI)"];
+
+    // values, set by C++ before showing and read back on OK
+    in-out property <int> audio-device;
+    in-out property <bool> ym: true;
+    in-out property <int> allocation: 1;
+    in-out property <int> volume: 56;
+    in-out property <int> face;
+    in-out property <int> cell-height: 18;
+    in-out property <bool> follow-play: true;
+    in-out property <int> midi-input;
+    in-out property <int> midi-output;
+    in-out property <int> hardware-mode;
+    in-out property <int> serial-port;
+    in-out property <string> device-clock: "500000";
+
+    callback accepted();
+    callback cancelled();
+}
+
+component Row inherits HorizontalLayout {
+    in property <string> label;
+    spacing: 8px;
+    Text {
+        text: root.label;
+        width: 130px;
+        vertical-alignment: center;
+        color: #c0c4cc;
+    }
+    @children
+}
+
+export component OptionsDialog inherits Rectangle {
+    // a modal: the shade takes every click outside the panel
+    background: #000000a0;
+    TouchArea { }
+
+    panel := Rectangle {
+        width: 560px;
+        height: 420px;
+        background: #24262c;
+        border-radius: 6px;
+        border-width: 1px;
+        border-color: #3b3e46;
+
+        VerticalLayout {
+            padding: 12px;
+            spacing: 10px;
+            Text { text: "Options"; font-size: 16px; color: #e5e9f0; }
+
+            TabWidget {
+                vertical-stretch: 1;
+                Tab {
+                    title: "Sound";
+                    VerticalLayout {
+                        padding: 10px;
+                        spacing: 8px;
+                        alignment: start;
+                        Row { label: "Output device";
+                            ComboBox { model: OptionsData.audio-devices; current-index <=> OptionsData.audio-device; }
+                        }
+                        Row { label: "Chip";
+                            ComboBox {
+                                model: ["AY-3-8910", "YM2149F"];
+                                current-index: OptionsData.ym ? 1 : 0;
+                                selected(v) => { OptionsData.ym = self.current-index == 1; }
+                            }
+                        }
+                        Row { label: "Channels";
+                            ComboBox { model: OptionsData.allocations; current-index <=> OptionsData.allocation; }
+                        }
+                        Row { label: "Volume";
+                            Slider {
+                                minimum: 0; maximum: 64;
+                                value: OptionsData.volume;
+                                changed(v) => { OptionsData.volume = round(v); }
+                            }
+                            Text { text: OptionsData.volume; width: 30px; vertical-alignment: center; color: #c0c4cc; }
+                        }
+                    }
+                }
+                Tab {
+                    title: "Editor";
+                    VerticalLayout {
+                        padding: 10px;
+                        spacing: 8px;
+                        alignment: start;
+                        Row { label: "Font";
+                            ComboBox { model: OptionsData.faces; current-index <=> OptionsData.face; }
+                        }
+                        Row { label: "Line height";
+                            SpinBox { minimum: 10; maximum: 48; value <=> OptionsData.cell-height; }
+                        }
+                        CheckBox { text: "Follow the song while playing"; checked <=> OptionsData.follow-play; }
+                    }
+                }
+                Tab {
+                    title: "MIDI & hardware";
+                    VerticalLayout {
+                        padding: 10px;
+                        spacing: 8px;
+                        alignment: start;
+                        Row { label: "MIDI input";
+                            ComboBox { model: OptionsData.midi-inputs; current-index <=> OptionsData.midi-input; }
+                        }
+                        Row { label: "MIDI output";
+                            ComboBox { model: OptionsData.midi-outputs; current-index <=> OptionsData.midi-output; }
+                        }
+                        Row { label: "YM2149Fx3 output";
+                            ComboBox { model: OptionsData.hardware-modes; current-index <=> OptionsData.hardware-mode; }
+                        }
+                        Row { label: "Serial port";
+                            ComboBox { model: OptionsData.serial-ports; current-index <=> OptionsData.serial-port; }
+                        }
+                        Row { label: "Device clock (Hz)";
+                            LineEdit { text <=> OptionsData.device-clock; input-type: number; }
+                        }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                Button { text: "Cancel"; clicked => { OptionsData.cancelled(); } }
+                Button { text: "OK"; primary: true; clicked => { OptionsData.accepted(); } }
+            }
+        }
+    }
+}
