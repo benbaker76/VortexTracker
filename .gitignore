@@ -7,3 +7,4 @@
 CMakeUserPresets.json
 compile_commands.json
 .DS_Store
+app/resources/fonts/restricted/

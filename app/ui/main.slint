@@ -1,127 +1,82 @@
-// Vortex Tracker's main window.
+// Vortex Tracker's main window, as the C# version's MainForm with its song
+// window (ChildForm) maximised in it: docs/UI-SPEC.md §1-2.
 //
-// The pattern editor is not drawn here: PatternHole paints the key colour,
-// and the app draws the editor with OpenGL in that rectangle, under this UI
-// (see app/src/platform/SdlSlintPlatform.h). Its geometry and input go to
-// C++ through the callbacks below.
+// Menu items and toolbar buttons go through MainWindow.action(name); the
+// song window's controls through the globals in song.slint.
 
-import { Button, ComboBox, StandardListView, VerticalBox, HorizontalBox, Slider, SpinBox, LineEdit } from "std-widgets.slint";
+import { Win, ToolTip, ToolButton, ToolSeparator, WinButton, ToolTipLayer } from "win.slint";
+import { Theme, GlView, GlInput, PositionCell, PatternsTab, BrowserItem, SamOrnTab, SongOptions, SongInfo,
+         PatternsPage, SamOrnPage, OptionsPage, InfoPage } from "song.slint";
 import { OptionsDialog, OptionsData } from "options.slint";
 import { AboutDialog } from "about.slint";
 import { PluginPanel, PluginParam, PluginManagerDialog, PluginEntry } from "plugin_panel.slint";
-export { PluginParam, PluginEntry }
-export { OptionsData }
 
-export global Theme {
-    // The key colour: whatever is painted in it shows the GL editor beneath.
-    in property <color> key: #010102;
-    in property <color> panel: #1e1f24;
-    in property <color> text: #d0d3da;
-    in property <color> dim: #7c818c;
-}
+export { Theme, GlView, GlInput, PositionCell, PatternsTab, BrowserItem, SamOrnTab, SongOptions, SongInfo }
+export { OptionsData, PluginParam, PluginEntry, ToolTip }
 
-export struct PositionItem {
-    pattern: int,
-    is-loop: bool,
-}
-
-// The rectangle the pattern editor is drawn in, and the input it takes.
-component PatternHole inherits Rectangle {
-    background: Theme.key;
-    callback geometry-changed(length, length, length, length);
-    callback key-pressed(KeyEvent) -> bool;
-    callback key-released(KeyEvent) -> bool;
-    callback pointer(PointerEvent, length, length);
-    callback scrolled(length, length, length, length) -> bool;
-
-    changed absolute-position => { root.geometry-changed(self.absolute-position.x, self.absolute-position.y, self.width, self.height); }
-    changed width => { root.geometry-changed(self.absolute-position.x, self.absolute-position.y, self.width, self.height); }
-    changed height => { root.geometry-changed(self.absolute-position.x, self.absolute-position.y, self.width, self.height); }
-    init => { root.geometry-changed(self.absolute-position.x, self.absolute-position.y, self.width, self.height); }
-
-    focus := FocusScope {
-        key-pressed(event) => { root.key-pressed(event) ? EventResult.accept : EventResult.reject }
-        key-released(event) => { root.key-released(event) ? EventResult.accept : EventResult.reject }
-        TouchArea {
-            pointer-event(event) => {
-                focus.focus();
-                root.pointer(event, self.mouse-x, self.mouse-y);
-            }
-            scroll-event(event) => {
-                root.scrolled(self.mouse-x, self.mouse-y, event.delta-x, event.delta-y) ? EventResult.accept : EventResult.reject
-            }
-        }
-    }
-
-    public function grab-focus() { focus.focus(); }
-}
-
-component TabButton inherits Rectangle {
+// One tab of the song window's TabControl.
+component SongTab inherits Rectangle {
     in property <string> text;
+    in property <image> icon;
     in property <bool> active;
     callback clicked();
-    height: 26px;
-    min-width: 96px;
-    border-radius: 4px;
-    background: root.active ? #3b4252 : (ta.has-hover ? #2a2d35 : transparent);
-    Text { text: root.text; color: root.active ? #e5e9f0 : #9aa0aa; horizontal-alignment: center; vertical-alignment: center; }
+    y: root.active ? 0px : 2px;
+    height: root.active ? 24px : 22px;
+    width: layout.preferred-width + 12px;
+    background: root.active ? Win.window : ta.has-hover ? #e5f1fb : Win.face;
+    border-width: 1px;
+    border-color: #d9d9d9;
+    layout := HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        spacing: 3px;
+        alignment: center;
+        Image { source: root.icon; width: 16px; height: 16px; y: (parent.height - 16px) / 2; }
+        Text { text: root.text; font-size: Win.font-size; color: Win.text; vertical-alignment: center; }
+    }
     ta := TouchArea { clicked => { root.clicked(); } }
 }
 
-component Field inherits HorizontalLayout {
-    in property <string> label;
-    in property <int> minimum;
-    in property <int> maximum;
-    in-out property <int> value;
-    callback edited(int);
-    spacing: 4px;
-    Text { text: root.label; color: #9aa0aa; vertical-alignment: center; }
-    SpinBox {
-        width: 86px;
-        minimum: root.minimum;
-        maximum: root.maximum;
-        value <=> root.value;
-        edited(v) => { root.edited(v); }
-    }
-}
-
 export component MainWindow inherits Window {
-    title: "Vortex Tracker " + root.version;
-    preferred-width: 1280px;
-    preferred-height: 800px;
-    min-width: 800px;
-    min-height: 500px;
-    background: Theme.panel;
-    default-font-size: 13px;
+    title: "Vortex Tracker " + root.version + (root.song-name != "" ? " - [" + root.song-name + "]" : "");
+    icon: @image-url("images/app-icon.png");
+    // the song window's natural width: the pattern editor's (C++ sets it)
+    preferred-width: root.song-width + 8px;
+    preferred-height: 900px;
+    min-height: 570px;
+    background: Win.face;
+    default-font-size: Win.ui-font-size;
 
     in property <string> version;
-    in-out property <string> module-title;
-    in-out property <string> module-author;
-    callback title-edited(string);
-    callback author-edited(string);
-    in property <bool> playing;
-    in property <string> status;
-    in property <[PositionItem]> positions;
-    in-out property <int> current-position;
-    in property <int> speed: 3;
-    in property <[string]> midi-inputs;
-    in property <[string]> midi-outputs;
+    in property <string> song-name;
+    in property <length> song-width: 628px;
 
-    callback new-module();
-    callback open-module();
-    callback save-module();
-    callback save-module-as();
-    callback export-as(int);
-    callback quit();
-    callback play-module();
-    callback play-pattern();
-    callback stop();
-    callback position-clicked(int);
-    callback position-op(int);          // 0 insert, 1 delete, 2 duplicate, 3 clone, 4 loop
-    callback position-pattern-edited(int);
-    in-out property <int> position-pattern;
-    callback about();
-    callback options();
+    // play state and toggles the menus and toolbar show
+    in property <bool> playing;
+    in-out property <bool> looping;
+    in-out property <bool> looping-all;
+    in property <string> chip-text: "YM";
+    in property <string> channels-text: "ABC";
+    in-out property <int> volume: 56;
+    in property <bool> can-undo;
+    in property <bool> can-redo;
+    in property <[string]> recent-files;
+    in property <[string]> demo-songs;
+    in property <bool> save-as-modules-visible;
+    in property <string> save-as-modules-text: "Save As 2 modules..";
+
+    // the song window
+    in-out property <int> current-tab;
+    in-out property <bool> song-mute;
+    in-out property <bool> song-solo;
+
+    // status bar panels
+    in property <string> status;
+    in property <string> status-ints: "0:0:0";
+    in property <string> status-time: "0:00 / 0:00";
+    in property <string> status-perf: "000 ms";
+
+    // dialogs
     in-out property <bool> options-visible;
     in-out property <bool> about-visible;
     in-out property <bool> plugin-manager-visible;
@@ -132,189 +87,275 @@ export component MainWindow inherits Window {
     in property <string> plugin-title;
     in property <[PluginParam]> plugin-params;
     in property <string> plugin-preview;
+
+    callback action(string);               // a menu item or toolbar button, by name
+    callback open-recent(int);
+    callback open-demo(int);
+    callback volume-changed(int);
+    callback tab-selected(int);
+    callback song-mute-toggled(bool);
+    callback song-solo-toggled(bool);
+    callback status-copied();
     callback plugin-toggled(int, bool);
     callback plugin-open(int);
     callback plugin-param-changed(int, float, string);
     callback plugin-button(int);
     callback plugin-panel-closed();
-    callback plugins-menu();
-    in property <[string]> recent-files;
-    callback open-recent(int);
 
-    // the editors: 0 patterns, 1 samples, 2 ornaments
-    in-out property <int> current-tab;
-    callback tab-selected(int);
-    in-out property <int> sample-number: 1;
-    in-out property <int> sample-length: 1;
-    in-out property <int> sample-loop: 0;
-    in-out property <int> ornament-number: 1;
-    in-out property <int> ornament-length: 1;
-    in-out property <int> ornament-loop: 0;
-    in-out property <int> edit-octave: 4;
-    callback item-number-edited(int);
-    callback item-length-edited(int);
-    callback item-loop-edited(int);
-    callback octave-edited(int);
-    callback pattern-geometry(length, length, length, length);
-    callback pattern-key-pressed(KeyEvent) -> bool;
-    callback pattern-key-released(KeyEvent) -> bool;
-    callback pattern-pointer(PointerEvent, length, length);
-    callback pattern-scrolled(length, length, length, length) -> bool;
-
+    // ---- menu (§1.2) -------------------------------------------------------
     MenuBar {
         Menu {
             title: "File";
-            MenuItem { title: "New"; activated => { root.new-module(); } }
-            MenuItem { title: "Open…"; activated => { root.open-module(); } }
-            MenuItem { title: "Save"; activated => { root.save-module(); } }
-            MenuItem { title: "Save As…"; activated => { root.save-module-as(); } }
+            MenuItem { title: "New"; icon: @image-url("images/toolbar-new.png"); shortcut: @keys(Control + N); activated => { root.action("new"); } }
+            MenuItem { title: "New Turbo Sound"; icon: @image-url("images/toolbar-new.png"); shortcut: @keys(Control + Shift + N); activated => { root.action("new-ts"); } }
+            MenuItem { title: "New Turbo Sound 3"; icon: @image-url("images/toolbar-new.png"); activated => { root.action("new-ts3"); } }
+            MenuItem { title: "Join Tracks..."; enabled: false; activated => { root.action("join"); } }
+            MenuItem { title: "Open"; icon: @image-url("images/toolbar-open.png"); shortcut: @keys(Control + O); activated => { root.action("open"); } }
             Menu {
-                title: "Export";
-                MenuItem { title: "WAV…"; activated => { root.export-as(1); } }
-                MenuItem { title: "YM…"; activated => { root.export-as(2); } }
-                MenuItem { title: "PSG…"; activated => { root.export-as(3); } }
-                MenuItem { title: "ZX Spectrum .TAP (player + module)…"; activated => { root.export-as(4); } }
-                MenuItem { title: "ZX Spectrum .AY…"; activated => { root.export-as(5); } }
-                MenuItem { title: "ZX Spectrum Hobeta (player + module)…"; activated => { root.export-as(6); } }
-                MenuItem { title: "Atari ST SNDH…"; activated => { root.export-as(7); } }
+                title: "Open Demo Song";
+                for s[i] in root.demo-songs: MenuItem { title: s; activated => { root.open-demo(i); } }
             }
+            MenuItem { title: "Close"; shortcut: @keys(Control + W); activated => { root.action("close"); } }
+            MenuItem { title: "Save"; icon: @image-url("images/toolbar-save.png"); shortcut: @keys(Control + S); activated => { root.action("save"); } }
+            MenuItem { title: "Save As..."; activated => { root.action("save-as"); } }
+            if root.save-as-modules-visible: MenuItem { title: root.save-as-modules-text; activated => { root.action("save-as-modules"); } }
+            MenuItem { title: "Save as Template"; activated => { root.action("save-template"); } }
+            MenuSeparator {}
+            MenuItem { title: "Export to WAV..."; activated => { root.action("export-wav"); } }
+            MenuItem { title: "Export PSG..."; activated => { root.action("export-psg"); } }
+            MenuItem { title: "Export YM..."; activated => { root.action("export-ym"); } }
             Menu {
-                title: "Recent";
-                for f[i] in root.recent-files: MenuItem { title: f; activated => { root.open-recent(i); } }
+                title: "Exports";
+                MenuItem { title: "Save In SNDH (Atari ST)"; activated => { root.action("export-sndh"); } }
+                MenuItem { title: "Save With ZX Spectrum Player"; activated => { root.action("export-zx"); } }
             }
             MenuSeparator {}
-            MenuItem { title: "Options…"; activated => { root.options(); } }
+            MenuItem { title: "Options"; icon: @image-url("images/toolbar-options.png"); shortcut: @keys(Control + Shift + O); activated => { root.action("options"); } }
             MenuSeparator {}
-            MenuItem { title: "Exit"; activated => { root.quit(); } }
+            for f[i] in root.recent-files: MenuItem { title: (i + 1) + ": " + f; activated => { root.open-recent(i); } }
+            if root.recent-files.length > 0: MenuSeparator {}
+            MenuItem { title: "Exit"; activated => { root.action("exit"); } }
         }
         Menu {
             title: "Play";
-            MenuItem { title: "Play module"; activated => { root.play-module(); } }
-            MenuItem { title: "Play pattern"; activated => { root.play-pattern(); } }
-            MenuItem { title: "Stop"; activated => { root.stop(); } }
+            MenuItem { title: "Play/Stop"; icon: root.playing ? @image-url("images/toolbar-stop.png") : @image-url("images/toolbar-play.png"); shortcut: @keys(Space); activated => { root.action("play-stop"); } }
+            MenuItem { title: "Play From Line"; icon: @image-url("images/toolbar-play.png"); shortcut: @keys(F5); activated => { root.action("play-from-line"); } }
+            MenuItem { title: "Play From Start"; icon: @image-url("images/toolbar-play-from-start.png"); shortcut: @keys(F6); activated => { root.action("play-from-start"); } }
+            MenuItem { title: "Play Pattern"; icon: @image-url("images/toolbar-play-pattern.png"); shortcut: @keys(F7); activated => { root.action("play-pattern"); } }
+            MenuItem { title: "Play Pattern From Start"; icon: @image-url("images/toolbar-play-pattern-from-start.png"); shortcut: @keys(F8); activated => { root.action("play-pattern-from-start"); } }
+            MenuItem { title: "Stop"; icon: @image-url("images/toolbar-stop.png"); shortcut: @keys(Escape); activated => { root.action("stop"); } }
+            MenuSeparator {}
+            MenuItem { title: "Toggle Looping"; icon: @image-url("images/toolbar-loop.png"); checkable: true; checked: root.looping; shortcut: @keys(Control + L); activated => { root.action("toggle-looping"); } }
+            MenuItem { title: "Toggle Looping All"; icon: @image-url("images/toolbar-loop-all.png"); checkable: true; checked: root.looping-all; shortcut: @keys(Control + Alt + L); activated => { root.action("toggle-looping-all"); } }
+            MenuSeparator {}
+            MenuItem { title: "Toggle Samples"; icon: @image-url("images/tab-samples.png"); shortcut: @keys(Control + M); activated => { root.action("toggle-samples"); } }
         }
         Menu {
-            title: "Tools";
-            MenuItem { title: "Plugins…"; activated => { root.plugins-menu(); } }
+            title: "Edit";
+            MenuItem { title: "Undo"; icon: @image-url("images/toolbar-undo.png"); enabled: root.can-undo; shortcut: @keys(Control + Z); activated => { root.action("undo"); } }
+            MenuItem { title: "Redo"; icon: @image-url("images/toolbar-redo.png"); enabled: root.can-redo; shortcut: @keys(Control + Shift + Z); activated => { root.action("redo"); } }
+            MenuSeparator {}
+            MenuItem { title: "Cut"; icon: @image-url("images/menu-cut.png"); shortcut: @keys(Control + X); activated => { root.action("cut"); } }
+            MenuItem { title: "Copy"; icon: @image-url("images/menu-copy.png"); shortcut: @keys(Control + C); activated => { root.action("copy"); } }
+            MenuItem { title: "Paste"; icon: @image-url("images/menu-paste.png"); shortcut: @keys(Control + V); activated => { root.action("paste"); } }
+            MenuSeparator {}
+            MenuItem { title: "Copy to OpenMPT"; icon: @image-url("images/menu-copy-to.png"); shortcut: @keys(Control + Shift + M); activated => { root.action("copy-openmpt"); } }
+            MenuItem { title: "Copy to Renoise"; icon: @image-url("images/menu-copy-to.png"); shortcut: @keys(Control + Shift + R); activated => { root.action("copy-renoise"); } }
+            MenuItem { title: "Copy to FamiTracker"; icon: @image-url("images/menu-copy-to.png"); shortcut: @keys(Control + Shift + F); activated => { root.action("copy-famitracker"); } }
+            MenuSeparator {}
+            MenuItem { title: "Toggle Samples"; icon: @image-url("images/tab-samples.png"); shortcut: @keys(Control + M); activated => { root.action("toggle-samples"); } }
+            MenuItem { title: "Tracks Manager"; icon: @image-url("images/toolbar-tracks-manager.png"); shortcut: @keys(Control + T); activated => { root.action("tracks-manager"); } }
+            MenuItem { title: "Global Transposition"; icon: @image-url("images/toolbar-global-transposition.png"); activated => { root.action("global-transposition"); } }
+            MenuItem { title: "Plugin Manager"; icon: @image-url("images/toolbar-plugin-manager.png"); activated => { root.action("plugin-manager"); } }
+        }
+        Menu {
+            title: "Window";
+            MenuItem { title: "Maximize"; activated => { root.action("maximize"); } }
+            MenuItem { title: "Normal"; shortcut: @keys(Control + Alt + G); activated => { root.action("normal"); } }
         }
         Menu {
             title: "Help";
-            MenuItem { title: "About"; activated => { root.about-visible = true; } }
+            MenuItem { title: "About..."; activated => { root.about-visible = true; } }
         }
     }
 
     VerticalLayout {
-        // transport and module header
-        HorizontalLayout {
-            padding: 6px;
-            spacing: 6px;
-            Button { text: root.playing ? "Stop" : "Play"; clicked => { root.playing ? root.stop() : root.play-module(); } }
-            Button { text: "Play pattern"; clicked => { root.play-pattern(); } }
-            Text { text: "Title"; color: Theme.dim; vertical-alignment: center; }
-            LineEdit { text <=> root.module-title; min-width: 220px; edited(t) => { root.title-edited(t); } accepted(t) => { root.focus-pattern(); } }
-            Text { text: "Author"; color: Theme.dim; vertical-alignment: center; }
-            LineEdit { text <=> root.module-author; min-width: 180px; edited(t) => { root.author-edited(t); } accepted(t) => { root.focus-pattern(); } }
-            Text { text: "Speed " + root.speed; color: Theme.dim; vertical-alignment: center; }
-            Rectangle { horizontal-stretch: 1; }
-        }
-
-        HorizontalLayout {
-            vertical-stretch: 1;
-            // positions
-            VerticalLayout {
-                width: 118px;
-                padding: 4px;
-                spacing: 2px;
-                Text { text: "Positions"; color: Theme.dim; }
-                HorizontalLayout {
-                    spacing: 2px;
-                    for op[i] in ["+", "−", "D", "C", "L"]: Rectangle {
-                        height: 20px;
-                        border-radius: 3px;
-                        background: pta.has-hover ? #3b4252 : #2a2d35;
-                        Text { text: op; color: Theme.text; horizontal-alignment: center; vertical-alignment: center; }
-                        pta := TouchArea { clicked => { root.position-op(i); } }
+        spacing: 0;
+        // ---- toolbar (§1.4) --------------------------------------------------
+        Rectangle {
+            height: 25px;
+            background: Win.face;
+            HorizontalLayout {
+                padding-left: 3px;
+                padding-top: 1px;
+                spacing: 0;
+                alignment: start;
+                ToolButton { icon: @image-url("images/toolbar-new.png"); tooltip: "New"; hint: "Create a New File"; clicked => { root.action("new"); } }
+                ToolButton { icon: @image-url("images/toolbar-open.png"); tooltip: "Open"; hint: "Open an Existing File"; clicked => { root.action("open"); } }
+                ToolButton { icon: @image-url("images/toolbar-save.png"); tooltip: "Save"; hint: "Save the Current File"; clicked => { root.action("save"); } }
+                ToolSeparator {}
+                ToolButton { icon: @image-url("images/toolbar-undo.png"); tooltip: "Undo"; enabled: root.can-undo; clicked => { root.action("undo"); } }
+                ToolButton { icon: @image-url("images/toolbar-redo.png"); tooltip: "Redo"; enabled: root.can-redo; clicked => { root.action("redo"); } }
+                ToolSeparator {}
+                ToolButton { icon: root.playing ? @image-url("images/toolbar-stop.png") : @image-url("images/toolbar-play.png"); tooltip: "Play/Stop"; clicked => { root.action("play-stop"); } }
+                ToolButton { icon: @image-url("images/toolbar-play-from-start.png"); tooltip: "Play From Start"; hint: "Play Module From Start"; clicked => { root.action("play-from-start"); } }
+                ToolButton { icon: @image-url("images/toolbar-play-pattern.png"); tooltip: "Play Pattern"; hint: "Play Current Pattern From Current Line"; clicked => { root.action("play-pattern"); } }
+                ToolButton { icon: @image-url("images/toolbar-play-pattern-from-start.png"); tooltip: "Play Pattern From Start"; hint: "Play Current Pattern From Start"; clicked => { root.action("play-pattern-from-start"); } }
+                ToolButton { icon: @image-url("images/toolbar-loop.png"); tooltip: "Loop"; hint: "Toggle Looping"; toggle: true; checked <=> root.looping; clicked => { root.action("toggle-looping"); } }
+                ToolButton { icon: @image-url("images/toolbar-loop-all.png"); tooltip: "Loop All"; hint: "Toggle Looping Among All Opened Files"; toggle: true; checked <=> root.looping-all; clicked => { root.action("toggle-looping-all"); } }
+                ToolSeparator {}
+                ToolButton { icon: @image-url("images/tab-samples.png"); tooltip: "Toggle Samples"; hint: "Switch On/Off Standalone Samples"; clicked => { root.action("toggle-samples"); } }
+                ToolButton { icon: @image-url("images/toolbar-tracks-manager.png"); tooltip: "Tracks Manager"; hint: "Copy/Move/Swap/Transpose Tracks"; clicked => { root.action("tracks-manager"); } }
+                ToolButton { icon: @image-url("images/toolbar-global-transposition.png"); tooltip: "Global Transposition"; hint: "Transpose Channel/Pattern/Module"; clicked => { root.action("global-transposition"); } }
+                ToolButton { icon: @image-url("images/toolbar-plugin-manager.png"); tooltip: "Plugin Manager"; clicked => { root.action("plugin-manager"); } }
+                ToolSeparator {}
+                ToolButton { text: root.chip-text; tooltip: "Chip"; hint: "Toggle sound chip"; clicked => { root.action("toggle-chip"); } }
+                ToolButton { text: root.channels-text; tooltip: "Channels"; hint: "Toggle channel allocation"; clicked => { root.action("toggle-channels"); } }
+                ToolButton { icon: @image-url("images/toolbar-options.png"); tooltip: "Options"; clicked => { root.action("options"); } }
+                // the global volume (0..64)
+                Rectangle {
+                    width: 160px;
+                    height: 22px;
+                    property <float> frac: root.volume / 64;
+                    Rectangle { x: 6px; y: 10px; width: parent.width - 12px; height: 3px; background: #c4c4c4; border-radius: 1px; }
+                    Rectangle { x: 6px; y: 10px; width: (parent.width - 12px) * parent.frac; height: 3px; background: #0078d7; border-radius: 1px; }
+                    Rectangle {
+                        x: 6px + (parent.width - 12px) * parent.frac - 4px;
+                        y: 3px;
+                        width: 8px;
+                        height: 16px;
+                        border-radius: 4px;
+                        background: vta.pressed ? #005499 : #0078d7;
                     }
-                }
-                SpinBox {
-                    minimum: 0; maximum: 84;
-                    value <=> root.position-pattern;
-                    edited(v) => { root.position-pattern-edited(v); }
-                }
-                Flickable {
-                    vertical-stretch: 1;
-                    VerticalLayout {
-                        alignment: start;
-                        for item[i] in root.positions: Rectangle {
-                            height: 18px;
-                            background: i == root.current-position ? #3b4252 : transparent;
-                            Text {
-                                x: 4px;
-                                text: (item.is-loop ? "L" : " ") + " " + i + ": " + item.pattern;
-                                color: Theme.text;
-                                vertical-alignment: center;
+                    vta := TouchArea {
+                        moved => {
+                            root.volume = max(0, min(64, round((self.mouse-x - 6px) / (parent.width - 12px) * 64)));
+                            root.volume-changed(root.volume);
+                        }
+                        pointer-event(e) => {
+                            if e.kind == PointerEventKind.down {
+                                root.volume = max(0, min(64, round((self.mouse-x - 6px) / (parent.width - 12px) * 64)));
+                                root.volume-changed(root.volume);
                             }
-                            TouchArea { clicked => { root.current-position = i; root.position-clicked(i); } }
+                        }
+                        scroll-event(e) => {
+                            root.volume = max(0, min(64, root.volume + (e.delta-y > 0 ? 1 : -1)));
+                            root.volume-changed(root.volume);
+                            return accept;
                         }
                     }
                 }
             }
-
-            VerticalLayout {
-                horizontal-stretch: 1;
-                HorizontalLayout {
-                    padding: 4px;
-                    spacing: 4px;
-                    TabButton { text: "Patterns"; active: root.current-tab == 0; clicked => { root.tab-selected(0); } }
-                    TabButton { text: "Samples"; active: root.current-tab == 1; clicked => { root.tab-selected(1); } }
-                    TabButton { text: "Ornaments"; active: root.current-tab == 2; clicked => { root.tab-selected(2); } }
-                    Rectangle { width: 16px; }
-                    if root.current-tab == 1: HorizontalLayout {
-                        spacing: 10px;
-                        Field { label: "Sample"; minimum: 1; maximum: 31; value <=> root.sample-number; edited(v) => { root.item-number-edited(v); } }
-                        Field { label: "Length"; minimum: 1; maximum: 64; value <=> root.sample-length; edited(v) => { root.item-length-edited(v); } }
-                        Field { label: "Loop"; minimum: 0; maximum: 63; value <=> root.sample-loop; edited(v) => { root.item-loop-edited(v); } }
-                        Field { label: "Octave"; minimum: 1; maximum: 8; value <=> root.edit-octave; edited(v) => { root.octave-edited(v); } }
-                    }
-                    if root.current-tab == 2: HorizontalLayout {
-                        spacing: 10px;
-                        Field { label: "Ornament"; minimum: 1; maximum: 15; value <=> root.ornament-number; edited(v) => { root.item-number-edited(v); } }
-                        Field { label: "Length"; minimum: 1; maximum: 255; value <=> root.ornament-length; edited(v) => { root.item-length-edited(v); } }
-                        Field { label: "Loop"; minimum: 0; maximum: 254; value <=> root.ornament-loop; edited(v) => { root.item-loop-edited(v); } }
-                        Field { label: "Octave"; minimum: 1; maximum: 8; value <=> root.edit-octave; edited(v) => { root.octave-edited(v); } }
-                    }
-                    Rectangle { horizontal-stretch: 1; }
-                }
-            pattern := PatternHole {
-                vertical-stretch: 1;
-                geometry-changed(x, y, w, h) => { root.pattern-geometry(x, y, w, h); }
-                key-pressed(e) => { root.pattern-key-pressed(e) }
-                key-released(e) => { root.pattern-key-released(e) }
-                pointer(e, x, y) => { root.pattern-pointer(e, x, y); }
-                scrolled(x, y, dx, dy) => { root.pattern-scrolled(x, y, dx, dy) }
-            }
-            }
         }
 
-        // status bar
+        // ---- the song window (§2): its natural width, centred over the
+        // theme's FullScreenBackground when the window is wider (as the
+        // original's maximised main window)
+        Rectangle {
+          vertical-stretch: 1;
+          background: Theme.full-screen-background;
+          song := Rectangle {
+            x: (parent.width - self.width) / 2;
+            width: min(parent.width, root.song-width + 8px);
+            background: Win.face;
+            // the tab header row, Mute/Solo at its right
+            tabs := Rectangle {
+                y: 0;
+                height: 24px;
+                HorizontalLayout {
+                    padding-left: 2px;
+                    spacing: 0;
+                    alignment: start;
+                    SongTab { text: "Patterns"; icon: @image-url("images/tab-patterns.png"); active: root.current-tab == 0; clicked => { root.current-tab = 0; root.tab-selected(0); } }
+                    SongTab { text: "Samples"; icon: @image-url("images/tab-samples.png"); active: root.current-tab == 1; clicked => { root.current-tab = 1; root.tab-selected(1); } }
+                    SongTab { text: "Ornaments"; icon: @image-url("images/tab-ornaments.png"); active: root.current-tab == 2; clicked => { root.current-tab = 2; root.tab-selected(2); } }
+                    SongTab { text: "Options"; icon: @image-url("images/toolbar-options.png"); active: root.current-tab == 3; clicked => { root.current-tab = 3; root.tab-selected(3); } }
+                    SongTab { text: "Info"; icon: @image-url("images/tab-info.png"); active: root.current-tab == 4; clicked => { root.current-tab = 4; root.tab-selected(4); } }
+                }
+                WinButton {
+                    x: parent.width - 2 * 45px - 16px; y: 2px; width: 45px; height: 20px;
+                    toggle: true; text: "Mute"; checked <=> root.song-mute;
+                    clicked => { root.song-mute-toggled(self.checked); }
+                }
+                WinButton {
+                    x: parent.width - 45px - 14px; y: 2px; width: 45px; height: 20px;
+                    toggle: true; text: "Solo"; checked <=> root.song-solo;
+                    clicked => { root.song-solo-toggled(self.checked); }
+                }
+            }
+            // the page: (4,24) in the TabControl, a frame round it
+            Rectangle {
+                y: 23px;
+                height: parent.height - 23px;
+                border-width: 1px;
+                border-color: #d9d9d9;
+                background: Win.face;
+                page := Rectangle {
+                    x: 3px;
+                    y: 3px;
+                    width: parent.width - 6px;
+                    height: parent.height - 6px;
+                    if root.current-tab == 0: PatternsPage { width: page.width; height: page.height; }
+                    if root.current-tab == 1: SamOrnPage { kind: 0; width: page.width; height: page.height; }
+                    if root.current-tab == 2: SamOrnPage { kind: 1; width: page.width; height: page.height; }
+                    if root.current-tab == 3: OptionsPage { width: page.width; height: page.height; }
+                    if root.current-tab == 4: InfoPage { width: page.width; height: page.height; }
+                }
+            }
+          }
+        }
+
+        // ---- status bar (§1.5) ---------------------------------------------------
         Rectangle {
             height: 22px;
-            background: #16171b;
-            Text {
-                x: 6px;
-                text: root.status;
-                color: Theme.dim;
-                vertical-alignment: center;
+            background: Win.face;
+            HorizontalLayout {
+                padding: 2px;
+                spacing: 2px;
+                Rectangle {
+                    horizontal-stretch: 1;
+                    border-width: 1px;
+                    border-color: #d0d0d0;
+                    Text {
+                        x: 4px;
+                        text: ToolTip.hint != "" ? ToolTip.hint : root.status;
+                        font-size: Win.ui-font-size;
+                        color: Win.text;
+                        vertical-alignment: center;
+                        height: parent.height;
+                        overflow: elide;
+                        width: parent.width - 8px;
+                    }
+                }
+                Rectangle {
+                    width: ints.preferred-width + 10px;
+                    border-width: 1px;
+                    border-color: #d0d0d0;
+                    ints := Text { text: root.status-ints; font-size: Win.ui-font-size; color: Win.text; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { double-clicked => { root.status-copied(); } }
+                }
+                Rectangle {
+                    width: tm.preferred-width + 10px;
+                    border-width: 1px;
+                    border-color: #d0d0d0;
+                    tm := Text { text: root.status-time; font-size: Win.ui-font-size; color: Win.text; horizontal-alignment: center; vertical-alignment: center; }
+                }
+                Rectangle {
+                    width: 48px;
+                    border-width: 1px;
+                    border-color: #d0d0d0;
+                    Text { text: root.status-perf; font-size: Win.ui-font-size; color: Win.text; horizontal-alignment: center; vertical-alignment: center; }
+                }
             }
         }
     }
 
+    // ---- dialogs -----------------------------------------------------------------
     if root.options-visible: OptionsDialog {
         x: 0; y: 0;
         width: root.width;
         height: root.height;
     }
-
     if root.plugin-manager-visible: PluginManagerDialog {
         x: 0; y: 0;
         width: root.width;
@@ -324,25 +365,22 @@ export component MainWindow inherits Window {
         message: root.plugin-message;
         toggled(i, on) => { root.plugin-toggled(i, on); }
         open(i) => { root.plugin-open(i); }
-        closed => { root.plugin-manager-visible = false; root.focus-pattern(); }
+        closed => { root.plugin-manager-visible = false; }
     }
-
     if root.plugin-panel-visible: PluginPanel {
         title: root.plugin-title;
         params: root.plugin-params;
         preview: root.plugin-preview;
         param-changed(i, v, t) => { root.plugin-param-changed(i, v, t); }
         button(i) => { root.plugin-button(i); }
-        closed => { root.plugin-panel-closed(); root.focus-pattern(); }
+        closed => { root.plugin-panel-closed(); }
     }
-
     if root.about-visible: AboutDialog {
         x: 0; y: 0;
         width: root.width;
         height: root.height;
         version: root.version;
-        closed => { root.about-visible = false; root.focus-pattern(); }
+        closed => { root.about-visible = false; }
     }
-
-    public function focus-pattern() { pattern.grab-focus(); }
+    ToolTipLayer { }
 }

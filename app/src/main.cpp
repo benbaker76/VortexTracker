@@ -77,7 +77,10 @@ struct App {
     bool followPlay = true;
     bool modified = false;      // unsaved changes
     bool caretPhase = true;
-    gfx::Rect patternLogical;   // in Slint's logical pixels
+    // where song.slint put each GL view, in Slint's logical pixels
+    std::array<gfx::Rect, static_cast<size_t>(EditorHost::View::Count)> views{};
+    bool sized = false;         // the window has been fitted to the pattern editor
+    std::array<float, 7> channelGeometry{};  // what PatternsTab was last told
     bool running = true;
     bool dirty = true;          // the GL scene needs drawing again
     Uint64 start = 0;
@@ -117,6 +120,13 @@ void ApplyTheme(App& app)
         slint::Color::from_rgb_uint8((key >> 16) & 0xFF, (key >> 8) & 0xFF, key & 0xFF));
     if (auto* adapter = app.platform->Adapter())
         adapter->SetKeyColor(key);
+    auto rgb = [](uint32_t c) { return slint::Color::from_rgb_uint8((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF); };
+    const Theme& t = (*app.ui)->global<Theme>();
+    t.set_sam_orn_background(rgb(theme.ground));
+    t.set_sam_orn_sel_background(rgb(theme.selLineBackground));
+    t.set_sam_orn_text(rgb(theme.lineNum));
+    t.set_sam_orn_sel_text(rgb(theme.selLineText));
+    t.set_full_screen_background(rgb(theme.ground));
     app.dirty = true;
 }
 
@@ -131,64 +141,107 @@ void UpdateRecent(App& app)
 
 void SetStatus(App& app, const std::string& text) { (*app.ui)->set_status(slint::SharedString(text)); }
 
+// Speed/BPM as the original shows it: "2 / 366", no spaces past 4 digits.
+std::string SpeedText(const vt::VTM* m, int speed)
+{
+    const int intFreq = m ? m->IntFreq : 48828;
+    const int bpm = speed > 0 ? static_cast<int>(std::lround(intFreq * 60.0 / (speed * 4.0 * 1000.0))) : 0;
+    const std::string a = std::to_string(speed), b = std::to_string(bpm);
+    return a.size() + b.size() > 4 ? a + "/" + b : a + " / " + b;
+}
+
+// The position strip from the module.
+void PositionsChanged(App& app)
+{
+    const vt::VTM* m = app.song.Module(app.editors.Patterns().Chip());
+    std::vector<PositionCell> cells;
+    if (m)
+        for (int i = 0; i < m->Positions.Length; i++)
+            cells.push_back({m->Positions.Value[static_cast<size_t>(i)], m->Positions.Colors[static_cast<size_t>(i)],
+                             i == m->Positions.Loop});
+    (*app.ui)->global<PatternsTab>().set_positions(std::make_shared<slint::VectorModel<PositionCell>>(cells));
+}
+
+// The Patterns tab's boxes from the editor and the module.
+void PatternFieldsChanged(App& app)
+{
+    const PatternsTab& t = (*app.ui)->global<PatternsTab>();
+    editor::PatternEditor& pe = app.editors.Patterns();
+    const vt::VTM* m = pe.Module();
+    t.set_pattern(pe.PatternIndex());
+    t.set_length(pe.ShownPatternLength());
+    const int speed = m ? m->InitialDelay : 3;
+    t.set_speed(speed);
+    t.set_speed_text(slint::SharedString(SpeedText(m, speed)));
+    t.set_octave(pe.Octave());
+    t.set_auto_step(pe.autoStep);
+    t.set_auto_step_value(pe.autoStepValue);
+    t.set_tone_table(m ? static_cast<int>(m->NoteTable) : 2);
+    t.set_position(app.position);
+    t.set_hl_step(pe.hlStep);
+    t.set_auto_hl(pe.autoHL);
+    t.set_envelope_as_note(vt::Main::EnvelopeAsNote);
+    t.set_use_last_note_params(pe.useLastNoteParams);
+    t.set_move_between_patterns(vt::Main::MoveBetweenPatterns);
+}
+
 void SongChanged(App& app)
 {
     MainWindow& ui = **app.ui;
     const vt::VTM* m = app.song.Module(0);
-    ui.set_module_title(slint::SharedString(m ? m->Title : ""));
-    ui.set_module_author(slint::SharedString(m ? m->Author : ""));
-    ui.set_speed(m ? m->InitialDelay : 3);
-    std::vector<PositionItem> items;
-    if (m)
-        for (int i = 0; i < m->Positions.Length; i++)
-            items.push_back({m->Positions.Value[static_cast<size_t>(i)], i == m->Positions.Loop});
-    ui.set_positions(std::make_shared<slint::VectorModel<PositionItem>>(items));
+    const PatternsTab& t = ui.global<PatternsTab>();
+    t.set_title(slint::SharedString(m ? m->Title : ""));
+    t.set_author(slint::SharedString(m ? m->Author : ""));
+    ui.set_song_name(slint::SharedString(app.song.Path().empty() ? "" : std::filesystem::path(app.song.Path()).filename().string()));
     app.position = 0;
-    ui.set_current_position(0);
     app.editors.SetSong(app.song);
     if (app.plugins)
         app.plugins->Post(VT_EVENT_SONG_CHANGED);
-    ui.set_position_pattern(m && m->Positions.Length ? m->Positions.Value[0] : 0);
+    PositionsChanged(app);
+    PatternFieldsChanged(app);
+    // Options and Info tabs
+    const SongOptions& o = ui.global<SongOptions>();
+    static const int chipFreqs[] = {894887, 831303, 1773400, 1750000, 1000000, 1500000, 2000000, 3500000,
+                                    1520640, 1594560, 1690000, 1789773, 1898000, 2010000, 2128640, 2255040,
+                                    2389760, 2531840, 2681600, 2841600, 3041280};
+    static const int intFreqs[] = {48828, 50000, 60000, 100000, 200000, 48000};
+    int ci = 21, ii = 6;
+    for (int k = 0; m && k < 21; k++)
+        if (chipFreqs[k] == m->ChipFreq)
+            ci = k;
+    for (int k = 0; m && k < 6; k++)
+        if (intFreqs[k] == m->IntFreq)
+            ii = k;
+    o.set_chip_freq(ci);
+    o.set_chip_freq_manual(slint::SharedString(m ? std::to_string(m->ChipFreq) : ""));
+    o.set_int_freq(ii);
+    o.set_int_freq_manual(slint::SharedString(m ? std::to_string(m->IntFreq) : ""));
+    o.set_features_level(m ? static_cast<int>(m->FeaturesLevel) : 1);
+    o.set_save_header(m && m->HasHeader ? 0 : 1);
+    const SongInfo& info = ui.global<SongInfo>();
+    info.set_text(slint::SharedString(m ? m->Info : ""));
+    info.set_show_when_loaded(m && m->ShowInfo);
     app.dirty = true;
-}
-
-// Refreshes the position list (after an edit to it).
-void PositionsChanged(App& app)
-{
-    const vt::VTM* m = app.song.Module(0);
-    std::vector<PositionItem> items;
-    if (m)
-        for (int i = 0; i < m->Positions.Length; i++)
-            items.push_back({m->Positions.Value[static_cast<size_t>(i)], i == m->Positions.Loop});
-    (*app.ui)->set_positions(std::make_shared<slint::VectorModel<PositionItem>>(items));
 }
 
 // The sample/ornament number, length, loop and octave boxes.
 void FieldsChanged(App& app)
 {
-    MainWindow& ui = **app.ui;
+    const SamOrnTab& t = (*app.ui)->global<SamOrnTab>();
     editor::SampleEditor& se = app.editors.Samples();
     editor::OrnamentEditor& oe = app.editors.Ornaments();
-    ui.set_sample_number(se.SampleIndex());
-    if (const vt::Sample* smp = se.ShownSample()) {
-        ui.set_sample_length(smp->Length);
-        ui.set_sample_loop(smp->Loop);
-    } else {
-        ui.set_sample_length(1);
-        ui.set_sample_loop(0);
-    }
-    ui.set_ornament_number(oe.OrnamentIndex());
-    if (const vt::Ornament* orn = oe.ShownOrnament()) {
-        ui.set_ornament_length(orn->Length);
-        ui.set_ornament_loop(orn->Loop);
-    } else {
-        ui.set_ornament_length(1);
-        ui.set_ornament_loop(0);
-    }
-    ui.set_edit_octave(app.editors.CurrentTab() == EditorHost::Tab::Ornaments ? oe.octave : se.octave);
+    const vt::Sample* smp = se.ShownSample();
+    const vt::Ornament* orn = oe.ShownOrnament();
+    auto ints = [](int a, int b) {
+        return std::make_shared<slint::VectorModel<int>>(std::vector<int>{a, b});
+    };
+    t.set_number(ints(se.SampleIndex(), oe.OrnamentIndex()));
+    t.set_length(ints(smp ? smp->Length : 1, orn ? orn->Length : 1));
+    t.set_loop(ints(smp ? smp->Loop : 0, orn ? orn->Loop : 0));
+    t.set_octave(ints(se.octave, oe.octave));
+    app.dirty = true;
 }
 
-// Slint's key event as the editors take it.
 editor::KeyEvent ToEditorKey(const slint::private_api::KeyEvent& e)
 {
     namespace kc = slint::platform::key_codes;
@@ -649,7 +702,6 @@ void AcceptOptions(App& app)
     ConfigureHardware(app);
 
     ui.set_options_visible(false);
-    ui.invoke_focus_pattern();
     app.dirty = true;
 }
 
@@ -824,45 +876,186 @@ plugins::PluginHostServices PluginServices(App& app)
     return s;
 }
 
-void WireUi(App& app)
+EditorHost::View ToView(GlView v) { return static_cast<EditorHost::View>(static_cast<int>(v)); }
+
+// The Edit menu's clipboard items for the focused editor.
+void EditCommand(App& app, const std::string& what)
+{
+    EditorHost& ed = app.editors;
+    switch (ed.CurrentTab()) {
+    case EditorHost::Tab::Patterns: {
+        editor::PatternEditor& pe = ed.Patterns();
+        if (what == "undo") pe.Undo();
+        else if (what == "redo") pe.Redo();
+        else if (what == "cut") pe.Cut();
+        else if (what == "copy") pe.Copy();
+        else if (what == "paste") pe.Paste();
+        else if (what == "copy-openmpt") pe.CopyToModPlug();
+        else if (what == "copy-renoise") pe.CopyToRenoise();
+        else if (what == "copy-famitracker") pe.CopyToFamiTracker();
+        break;
+    }
+    case EditorHost::Tab::Samples: {
+        editor::SampleEditor& se = ed.Samples();
+        if (what == "undo") se.Undo();
+        else if (what == "redo") se.Redo();
+        else if (what == "cut") se.Cut();
+        else if (what == "copy") se.Copy();
+        else if (what == "paste") se.Paste();
+        break;
+    }
+    case EditorHost::Tab::Ornaments: {
+        editor::OrnamentEditor& oe = ed.Ornaments();
+        if (what == "undo") oe.Undo();
+        else if (what == "redo") oe.Redo();
+        else if (what == "cut") oe.Cut();
+        else if (what == "copy") oe.Copy();
+        else if (what == "paste") oe.Paste();
+        break;
+    }
+    default:
+        break;
+    }
+    FieldsChanged(app);
+    PatternFieldsChanged(app);
+    app.dirty = true;
+}
+
+void Play(App& app, const std::string& how)
+{
+    editor::PatternEditor& pe = app.editors.Patterns();
+    if (how == "stop") {
+        app.song.Stop();
+        app.editors.StopFollowing();
+        if (app.plugins)
+            app.plugins->Post(VT_EVENT_PLAY_STOPPED);
+    } else if (how == "play-stop") {
+        if (app.song.Playing())
+            return Play(app, "stop");
+        return Play(app, "play-from-line");
+    } else if (how == "play-from-start") {
+        app.song.PlayModule((*app.ui)->get_looping());
+    } else if (how == "play-from-line") {
+        // the original starts from the cursor's position; libvt's play
+        // command starts a position from its first line
+        app.song.PlayModule((*app.ui)->get_looping());
+    } else if (how == "play-pattern" || how == "play-pattern-from-start") {
+        if (!app.song.Empty())
+            app.song.PlayPattern(pe.PatternIndex(), true);
+    }
+    if (how != "stop" && app.plugins && app.song.Playing())
+        app.plugins->Post(VT_EVENT_PLAY_STARTED);
+    (*app.ui)->set_playing(app.song.Playing());
+    app.dirty = true;
+}
+
+void Action(App& app, const std::string& a)
 {
     MainWindow& ui = **app.ui;
-    ui.set_version(VT_VERSION);
-    ui.set_status("Open a module (File > Open, or drop one on the window). F5 plays, F6 plays the pattern, "
-                  "Esc stops.");
-
-    ApplyTheme(app);
-
-    ui.on_quit([&app] {
-        if (ConfirmDiscard(app))
-            app.running = false;
-    });
-    ui.on_title_edited([&app](const slint::SharedString& t) {
-        if (vt::VTM* m = app.song.Module(0)) {
-            m->Title = std::string(t).substr(0, 32);  // the VT2/PT3 limit
-            app.modified = true;
+    if (a == "new") {
+        if (ConfirmDiscard(app)) {
+            app.song.New();
+            app.modified = false;
+            SongChanged(app);
         }
-    });
-    ui.on_author_edited([&app](const slint::SharedString& t) {
-        if (vt::VTM* m = app.song.Module(0)) {
-            m->Author = std::string(t).substr(0, 32);
-            app.modified = true;
-        }
-    });
-    ui.on_save_module([&app] {
+    } else if (a == "open") {
+        static const SDL_DialogFileFilter filters[] = {
+            {"Modules", "vt2;pt3;pt2;pt1;stc;stp;sqt;asc;psc;psm;fls;ftc;gtr;fxm;ay;txt"},
+            {"All files", "*"},
+        };
+#ifdef __EMSCRIPTEN__
+        (void)filters;
+        web::ShowOpenDialog();
+#else
+        SDL_ShowOpenFileDialog(&OpenDialogDone, &app, app.window, filters, 2,
+                               app.settings.lastFolder.empty() ? nullptr : app.settings.lastFolder.c_str(), false);
+#endif
+    } else if (a == "save") {
         const std::string ext = Extension(app.song.Path());
         if (app.song.Path().empty() || (ext != ".vt2" && ext != ".pt3"))
             SaveAs(app, Output::Song);
         else
             SaveTo(app, app.song.Path());
-    });
-    ui.on_save_module_as([&app] { SaveAs(app, Output::Song); });
-    ui.on_export_as([&app](int kind) { SaveAs(app, static_cast<Output>(kind)); });
-    ui.on_options([&app] { ShowOptions(app); });
-    ui.on_plugins_menu([&app] {
+    } else if (a == "save-as") {
+        SaveAs(app, Output::Song);
+    } else if (a == "export-wav") {
+        SaveAs(app, Output::Wav);
+    } else if (a == "export-psg") {
+        SaveAs(app, Output::Psg);
+    } else if (a == "export-ym") {
+        SaveAs(app, Output::Ym);
+    } else if (a == "export-sndh") {
+        SaveAs(app, Output::Sndh);
+    } else if (a == "export-zx") {
+        SaveAs(app, Output::ZxTap);
+    } else if (a == "options") {
+        ShowOptions(app);
+    } else if (a == "exit" || a == "close") {
+        if (a == "exit" && ConfirmDiscard(app))
+            app.running = false;
+    } else if (a.rfind("play", 0) == 0 || a == "stop") {
+        Play(app, a);
+    } else if (a == "toggle-looping") {
+        vt::AY::LoopAllowed = ui.get_looping();
+    } else if (a == "toggle-looping-all") {
+        vt::Main::LoopAllAllowed = ui.get_looping_all();
+    } else if (a == "undo" || a == "redo" || a == "cut" || a == "copy" || a == "paste" || a.rfind("copy-", 0) == 0) {
+        EditCommand(app, a);
+    } else if (a == "plugin-manager") {
         RefreshPluginList(app);
-        (*app.ui)->set_plugin_manager_visible(true);
+        ui.set_plugin_manager_visible(true);
+    } else if (a == "toggle-chip") {
+        app.settings.ym = !app.settings.ym;
+        app.settings.ApplyToEngine();
+        app.settings.Save();
+        ui.set_chip_text(app.settings.ym ? "YM" : "AY");
+    } else if (a == "toggle-channels") {
+        static const char* names[] = {"Mono", "ABC", "ACB", "BAC", "BCA", "CAB", "CBA"};
+        app.settings.channelAllocation = (app.settings.channelAllocation + 1) % 7;
+        app.settings.ApplyToEngine();
+        app.settings.Save();
+        ui.set_channels_text(names[app.settings.channelAllocation]);
+    } else if (a == "maximize") {
+        SDL_MaximizeWindow(app.window);
+    } else if (a == "normal") {
+        SDL_RestoreWindow(app.window);
+    } else {
+        SetStatus(app, "Not implemented yet: " + a);
+    }
+}
+
+void WireUi(App& app)
+{
+    MainWindow& ui = **app.ui;
+    ui.set_version(VT_VERSION);
+    ui.set_chip_text(app.settings.ym ? "YM" : "AY");
+    {
+        static const char* names[] = {"Mono", "ABC", "ACB", "BAC", "BCA", "CAB", "CBA"};
+        ui.set_channels_text(names[std::clamp(app.settings.channelAllocation, 0, 6)]);
+    }
+    ui.set_volume(app.settings.globalVolume);
+    ApplyTheme(app);
+
+    ui.on_action([&app](const slint::SharedString& a) { Action(app, std::string(a)); });
+    ui.global<OptionsData>().on_accepted([&app] { AcceptOptions(app); });
+    ui.global<OptionsData>().on_cancelled([&app] { (*app.ui)->set_options_visible(false); });
+    ui.on_open_recent([&app](int i) {
+        if (i >= 0 && i < static_cast<int>(app.settings.recentFiles.size()))
+            OpenFile(app, std::string(app.settings.recentFiles[static_cast<size_t>(i)]));
     });
+    ui.on_volume_changed([&app](int v) {
+        app.settings.globalVolume = v;
+        vt::Main::GlobalVolume = v;
+    });
+    ui.on_tab_selected([&app](int tab) {
+        if (tab <= 2)
+            app.editors.SetTab(static_cast<EditorHost::Tab>(tab));
+        FieldsChanged(app);
+        app.dirty = true;
+    });
+    ui.on_status_copied([&app] { SDL_SetClipboardText(std::string((*app.ui)->get_status_ints()).c_str()); });
+
+    // plugins
     ui.on_plugin_toggled([&app](int i, bool on) {
         if (!on && i == app.pluginPanel) {
             app.plugins->ClosePanel(i);
@@ -895,155 +1088,210 @@ void WireUi(App& app)
         app.pluginPanel = -1;
         (*app.ui)->set_plugin_panel_visible(false);
     });
-    ui.global<OptionsData>().on_accepted([&app] { AcceptOptions(app); });
-    ui.global<OptionsData>().on_cancelled([&app] {
-        (*app.ui)->set_options_visible(false);
-        (*app.ui)->invoke_focus_pattern();
-    });
-    ui.on_open_recent([&app](int i) {
-        if (i >= 0 && i < static_cast<int>(app.settings.recentFiles.size()))
-            OpenFile(app, std::string(app.settings.recentFiles[static_cast<size_t>(i)]));
-    });
-    ui.on_new_module([&app] {
-        if (!ConfirmDiscard(app))
-            return;
-        app.song.New();
-        app.modified = false;
-        SongChanged(app);
-    });
-    ui.on_open_module([&app] {
-        (void)app;  // only the desktop's dialog needs it
-        static const SDL_DialogFileFilter filters[] = {
-            {"Modules", "vt2;pt3;pt2;pt1;stc;stp;sqt;asc;psc;psm;fls;ftc;gtr;fxm;ay;txt"},
-            {"All files", "*"},
-        };
-#ifdef __EMSCRIPTEN__
-        (void)filters;
-        web::ShowOpenDialog();
-#else
-        SDL_ShowOpenFileDialog(&OpenDialogDone, &app, app.window, filters, 2,
-                               app.settings.lastFolder.empty() ? nullptr : app.settings.lastFolder.c_str(), false);
-#endif
-    });
-    ui.on_play_module([&app] {
-        app.song.PlayModule();
-        if (app.plugins)
-            app.plugins->Post(VT_EVENT_PLAY_STARTED);
-        (*app.ui)->set_playing(app.song.Playing());
-    });
-    ui.on_play_pattern([&app] {
-        if (!app.song.Empty())
-            app.song.PlayPattern(app.editors.Patterns().PatternIndex());
-        (*app.ui)->set_playing(app.song.Playing());
-    });
-    ui.on_stop([&app] {
-        app.song.Stop();
-        if (app.plugins)
-            app.plugins->Post(VT_EVENT_PLAY_STOPPED);
-        (*app.ui)->set_playing(false);
-        app.editors.StopFollowing();
+
+    // ---- the Patterns tab ----
+    const PatternsTab& pt = ui.global<PatternsTab>();
+    pt.on_load([&app] { Action(app, "open"); });
+    pt.on_save([&app] { Action(app, "save"); });
+    pt.on_pattern_edited([&app](int p) {
+        app.editors.Patterns().SelectPattern(p);
+        PatternFieldsChanged(app);
         app.dirty = true;
     });
-    ui.on_position_clicked([&app](int i) {
+    pt.on_length_edited([&app](int len) {
+        editor::PatternEditor& pe = app.editors.Patterns();
+        vt::VTM* m = pe.Module();
+        if (!m)
+            return;
+        pe.SavePatternUndo();
+        {
+            auto lock = vt::WaveOutAPI::LockAudio();
+            auto& pat = m->Patterns[static_cast<size_t>(pe.PatternIndex())];
+            if (!pat)
+                pat = std::make_unique<vt::Pattern>();
+            pat->Length = std::clamp(len, 1, vt::MaxPatternLength);
+        }
+        pe.SavePatternRedo();
+        app.modified = true;
+        app.dirty = true;
+    });
+    pt.on_speed_edited([&app](int sp) {
+        if (vt::VTM* m = app.editors.Patterns().Module()) {
+            m->InitialDelay = static_cast<uint8_t>(std::clamp(sp, 1, 255));
+            app.modified = true;
+        }
+        PatternFieldsChanged(app);
+    });
+    pt.on_octave_edited([&app](int o) { app.editors.Patterns().SetOctave(o); });
+    pt.on_auto_step_toggled([&app](bool on) { app.editors.Patterns().autoStep = on; });
+    pt.on_auto_step_edited([&app](int v) { app.editors.Patterns().autoStepValue = v; });
+    pt.on_auto_env_toggled([&app](bool on) { app.editors.Patterns().autoEnv = on; });
+    pt.on_tone_table_edited([&app](int t) {
+        if (vt::VTM* m = app.editors.Patterns().Module()) {
+            m->NoteTable = static_cast<vt::NoteTableType>(std::clamp(t, 0, 4));
+            app.modified = true;
+        }
+    });
+    pt.on_title_edited([&app](const slint::SharedString& t) {
+        if (vt::VTM* m = app.song.Module(0)) {
+            m->Title = std::string(t).substr(0, 32);
+            app.modified = true;
+        }
+    });
+    pt.on_author_edited([&app](const slint::SharedString& t) {
+        if (vt::VTM* m = app.song.Module(0)) {
+            m->Author = std::string(t).substr(0, 32);
+            app.modified = true;
+        }
+    });
+    pt.on_position_clicked([&app](int i) {
         app.position = i;
         app.editors.Patterns().SelectPosition(i);
-        if (const vt::VTM* m = app.song.Module(0); m && i < m->Positions.Length)
-            (*app.ui)->set_position_pattern(m->Positions.Value[static_cast<size_t>(i)]);
+        PatternFieldsChanged(app);
         app.dirty = true;
     });
-    ui.on_position_op([&app](int op) {
-        app.editors.EditPosition(static_cast<EditorHost::PositionOp>(op), app.position);
-        (*app.ui)->invoke_focus_pattern();
+    pt.on_hl_step_edited([&app](int v) {
+        app.editors.Patterns().hlStep = v;
+        app.dirty = true;
     });
-    ui.on_position_pattern_edited([&app](int pattern) { app.editors.SetPositionPattern(app.position, pattern); });
-    ui.on_tab_selected([&app](int tab) {
-        app.editors.SetTab(static_cast<EditorHost::Tab>(tab));
-        (*app.ui)->invoke_focus_pattern();
+    pt.on_auto_hl_toggled([&app](bool on) {
+        app.editors.Patterns().autoHL = on;
+        app.dirty = true;
     });
-    ui.on_item_number_edited([&app](int n) {
-        if (app.editors.CurrentTab() == EditorHost::Tab::Ornaments)
+    pt.on_option_toggled([&app](int which, bool on) {
+        if (which == 0)
+            vt::Main::EnvelopeAsNote = on;
+        else if (which == 1)
+            app.editors.Patterns().useLastNoteParams = on;
+        else
+            vt::Main::MoveBetweenPatterns = on;
+        app.dirty = true;
+    });
+
+    // ---- the Samples and Ornaments tabs ----
+    const SamOrnTab& st = ui.global<SamOrnTab>();
+    st.on_number_edited([&app](int kind, int n) {
+        if (kind == 1)
             app.editors.Ornaments().SetOrnamentIndex(n);
         else
             app.editors.Samples().SetSampleIndex(n);
         FieldsChanged(app);
-        app.dirty = true;
     });
-    ui.on_item_length_edited([&app](int n) {
-        if (app.editors.CurrentTab() == EditorHost::Tab::Ornaments)
+    st.on_length_edited([&app](int kind, int n) {
+        if (kind == 1)
             app.editors.Ornaments().SetLength(n);
         else
             app.editors.Samples().SetLength(n);
         FieldsChanged(app);
-        app.dirty = true;
     });
-    ui.on_item_loop_edited([&app](int n) {
-        if (app.editors.CurrentTab() == EditorHost::Tab::Ornaments)
+    st.on_loop_edited([&app](int kind, int n) {
+        if (kind == 1)
             app.editors.Ornaments().SetLoop(n);
         else
             app.editors.Samples().SetLoop(n);
         FieldsChanged(app);
+    });
+    st.on_octave_edited([&app](int kind, int n) {
+        if (kind == 1)
+            app.editors.Ornaments().SetOctave(n);
+        else
+            app.editors.Samples().SetOctave(n);
+    });
+    st.on_tone_shift_toggled([&app](int kind, bool on) {
+        if (kind == 1)
+            app.editors.Ornaments().SetToneShiftAsNote(on);
+        else
+            app.editors.Samples().SetToneShiftAsNote(on);
+        const SamOrnTab& t = (*app.ui)->global<SamOrnTab>();
+        auto v = std::make_shared<slint::VectorModel<bool>>(std::vector<bool>{t.get_tone_shift_as_note()->row_data(0).value_or(false),
+                                                                               t.get_tone_shift_as_note()->row_data(1).value_or(false)});
+        v->set_row_data(static_cast<size_t>(kind), on);
+        t.set_tone_shift_as_note(v);
         app.dirty = true;
     });
-    ui.on_octave_edited([&app](int n) {
-        app.editors.Samples().SetOctave(n);
-        app.editors.Ornaments().SetOctave(n);
-        app.dirty = true;
+    auto step = [&app](int kind, int d) {
+        if (kind == 1)
+            app.editors.Ornaments().SetOrnamentIndex(std::clamp(app.editors.Ornaments().OrnamentIndex() + d, 1, 15));
+        else
+            app.editors.Samples().SetSampleIndex(std::clamp(app.editors.Samples().SampleIndex() + d, 1, 31));
+        FieldsChanged(app);
+    };
+    st.on_prev([step](int kind) { step(kind, -1); });
+    st.on_next([step](int kind) { step(kind, 1); });
+    st.on_copy([&app](int kind) {
+        if (kind == 1)
+            app.editors.Ornaments().CopyAll();
+        else
+            app.editors.Samples().CopyAll();
+    });
+    st.on_paste([&app](int kind) {
+        if (kind == 1)
+            app.editors.Ornaments().PasteWhole();
+        else
+            app.editors.Samples().PasteWhole();
+        FieldsChanged(app);
+    });
+    st.on_unloop([&app](int) {
+        app.editors.Samples().Unloop(1, false);
+        FieldsChanged(app);
+    });
+    st.on_clear([&app](int kind) {
+        if (kind == 1)
+            app.editors.Ornaments().Clear();
+        else
+            app.editors.Samples().Clear();
+        FieldsChanged(app);
     });
 
+    // ---- the editors ----
     EditorHost& ed = app.editors;
     ed.onRedraw = [&app] { app.dirty = true; };
     ed.onModified = [&app] { app.modified = true; };
     ed.onPosition = [&app](int position) {
         app.position = position;
-        (*app.ui)->set_current_position(position);
-        if (const vt::VTM* m = app.song.Module(0); m && position < m->Positions.Length)
-            (*app.ui)->set_position_pattern(m->Positions.Value[static_cast<size_t>(position)]);
+        PatternFieldsChanged(app);
     };
     ed.onPositionsChanged = [&app] { PositionsChanged(app); };
-    ed.onPlayStop = [&app] {
-        if (app.song.Playing())
-            (*app.ui)->invoke_stop();
-        else
-            (*app.ui)->invoke_play_module();
-    };
+    ed.onPlayStop = [&app] { Play(app, "play-stop"); };
     ed.onTabChanged = [&app](EditorHost::Tab tab) {
         (*app.ui)->set_current_tab(static_cast<int>(tab));
         FieldsChanged(app);
     };
     ed.onMessage = [&app](const std::string& m) { SetStatus(app, m); };
     ed.onFieldsChanged = [&app] { FieldsChanged(app); };
-    ui.on_pattern_geometry([&app](float x, float y, float w, float h) {
-        app.patternLogical = {x, y, w, h};
+
+    // ---- the GL views ----
+    const GlInput& gl = ui.global<GlInput>();
+    gl.on_geometry([&app](GlView v, float x, float y, float w, float h) {
+        app.views[static_cast<size_t>(v)] = {x, y, w, h};
         app.dirty = true;
     });
-    ui.on_pattern_key_pressed([&app](const slint::private_api::KeyEvent& e) {
+    gl.on_focused([&app](GlView v) { app.editors.SetFocus(ToView(v)); });
+    gl.on_key_pressed([&app](GlView v, const slint::private_api::KeyEvent& e) {
         const editor::KeyEvent k = ToEditorKey(e);
-        // the window's own keys first
-        if (k.key == editor::Key::F5) {
-            (*app.ui)->invoke_play_module();
-            return true;
-        }
-        if (k.key == editor::Key::F6) {
-            (*app.ui)->invoke_play_pattern();
-            return true;
-        }
-        if (k.key == editor::Key::F8 || (k.key == editor::Key::Escape && app.song.Playing())) {
-            (*app.ui)->invoke_stop();
+        if (k.key == editor::Key::F5 || k.key == editor::Key::F6 || k.key == editor::Key::F7 ||
+            k.key == editor::Key::F8 || (k.key == editor::Key::Escape && app.song.Playing())) {
+            Play(app, k.key == editor::Key::F5   ? "play-from-line"
+                      : k.key == editor::Key::F6 ? "play-from-start"
+                      : k.key == editor::Key::F7 ? "play-pattern"
+                      : k.key == editor::Key::F8 ? "play-pattern-from-start"
+                                                 : "stop");
             return true;
         }
         if (k.key == editor::Key::None)
             return false;
-        app.editors.KeyDown(k);
+        app.editors.KeyDown(ToView(v), k);
+        PatternFieldsChanged(app);
         return true;
     });
-    ui.on_pattern_key_released([&app](const slint::private_api::KeyEvent& e) {
+    gl.on_key_released([&app](GlView v, const slint::private_api::KeyEvent& e) {
         const editor::KeyEvent k = ToEditorKey(e);
         if (k.key == editor::Key::None)
             return false;
-        app.editors.KeyUp(k);
+        app.editors.KeyUp(ToView(v), k);
         return true;
     });
-    ui.on_pattern_pointer([&app](const slint::private_api::PointerEvent& e, float x, float y) {
+    gl.on_pointer([&app](GlView v, const slint::private_api::PointerEvent& e, float x, float y) {
         editor::MouseEvent m;
         switch (e.kind) {
         case slint::private_api::PointerEventKind::Down: m.type = editor::MouseEvent::Type::Press; break;
@@ -1061,28 +1309,88 @@ void WireUi(App& app)
         const float scale = app.platform->Adapter() ? app.platform->Adapter()->ScaleFactor() : 1.0f;
         m.x = x * scale;
         m.y = y * scale;
-        app.editors.Mouse(m);
+        app.editors.Mouse(ToView(v), m);
+        PatternFieldsChanged(app);
     });
-    ui.on_pattern_scrolled([&app](float x, float y, float, float dy) {
+    gl.on_scrolled([&app](GlView v, float x, float y, float, float dy) {
         editor::MouseEvent m;
         m.type = editor::MouseEvent::Type::Wheel;
         const float scale = app.platform->Adapter() ? app.platform->Adapter()->ScaleFactor() : 1.0f;
         m.x = x * scale;
         m.y = y * scale;
         m.wheelDelta = dy / 40.0f;  // the platform sends 40 px a notch
-        app.editors.Mouse(m);
+        app.editors.Mouse(ToView(v), m);
         return true;
     });
+}
 
-    if (app.midi) {
-        std::vector<slint::SharedString> ins, outs;
-        for (auto& n : app.midi->InputNames())
-            ins.emplace_back(n);
-        for (auto& n : app.midi->OutputNames())
-            outs.emplace_back(n);
-        ui.set_midi_inputs(std::make_shared<slint::VectorModel<slint::SharedString>>(ins));
-        ui.set_midi_outputs(std::make_shared<slint::VectorModel<slint::SharedString>>(outs));
+// The GL views where Slint put them, and what the Slint side needs back
+// from them: the channel header's boxes over the pattern's columns, the
+// window's width from the pattern's.
+void LayoutViews(App& app, float scale)
+{
+    app.editors.SetMetrics(std::round(app.settings.cellHeight * scale), scale);
+    const int tab = (*app.ui)->get_current_tab();
+    for (int v = 0; v < static_cast<int>(EditorHost::View::Count); v++) {
+        const bool shown = v == 0 ? tab == 0 : v <= 3 ? tab == 1 : tab == 2;
+        const gfx::Rect& r = app.views[static_cast<size_t>(v)];
+        app.editors.SetArea(static_cast<EditorHost::View>(v),
+                            shown ? gfx::Rect{r.x * scale, r.y * scale, r.w * scale, r.h * scale} : gfx::Rect{});
     }
+    if (tab != 0)
+        return;
+    // the channel header (C# ResizeChannelsBox): each box over its column,
+    // the highlight box up to the envelope/noise separator
+    const gfx::Rect& p = app.views[0];
+    std::array<float, 7> g{};
+    g[0] = (app.editors.SeparatorX(2) / scale) - p.x;
+    for (int i = 0; i < 3; i++) {
+        const float x0 = app.editors.SeparatorX(i + 2) / scale - p.x + 4;
+        const float x1 = app.editors.SeparatorX(i + 3) / scale - p.x;
+        g[static_cast<size_t>(1 + i * 2)] = x0;
+        g[static_cast<size_t>(2 + i * 2)] = x1 - x0;
+    }
+    if (g != app.channelGeometry) {
+        app.channelGeometry = g;
+        const PatternsTab& t = (*app.ui)->global<PatternsTab>();
+        t.set_autohl_w(g[0]);
+        t.set_channel_x(std::make_shared<slint::VectorModel<float>>(std::vector<float>{g[1], g[3], g[5]}));
+        t.set_channel_w(std::make_shared<slint::VectorModel<float>>(std::vector<float>{g[2], g[4], g[6]}));
+    }
+    // the window as wide as the pattern editor, once
+    if (!app.sized && p.w > 0) {
+        app.sized = true;
+        // the pattern's width, but at least the toolbox row's (C#: JoinTracksBox.Right + 6)
+        const float songW = std::max(app.editors.PatternWidth() / scale, 626.0f);
+        (*app.ui)->set_song_width(songW);
+        int w = 0, h = 0;
+        SDL_GetWindowSize(app.window, &w, &h);
+        if (!(SDL_GetWindowFlags(app.window) & SDL_WINDOW_MAXIMIZED))
+            SDL_SetWindowSize(app.window, static_cast<int>(songW + 8), h);
+    }
+}
+
+// The status bar's interrupts and times (C# UpdateIntsInfo, ReCalcTimes).
+void UpdateTimes(App& app)
+{
+    const vt::VTM* m = app.editors.Patterns().Module();
+    MainWindow& ui = **app.ui;
+    if (!m || m->Positions.Length == 0) {
+        ui.set_status_ints("0:0:0");
+        ui.set_status_time("0:00 / 0:00");
+        return;
+    }
+    const int pos = std::clamp(app.position, 0, m->Positions.Length - 1);
+    int delay = 0, delay2 = 0;
+    const int total = vt::VTModule::GetModuleTime(*m);
+    const int begin = vt::VTModule::GetPositionTime(*m, pos, delay);
+    const int line = vt::VTModule::GetPositionTimeEx(*m, pos, delay2, app.editors.Patterns().CurrentPatternLine());
+    const std::string ints = std::to_string(begin) + ":" + std::to_string(line) + ":" + std::to_string(total);
+    const std::string time = vt::VTModule::IntsToTime(begin + line) + " / " + vt::VTModule::IntsToTime(total);
+    if (std::string(ui.get_status_ints()) != ints)
+        ui.set_status_ints(slint::SharedString(ints));
+    if (std::string(ui.get_status_time()) != time)
+        ui.set_status_time(slint::SharedString(time));
 }
 
 // The editor follows the sound being heard.
@@ -1097,8 +1405,9 @@ void FollowPlayback(App& app)
         app.playLine = where.line;
         if (where.position != app.position && app.followPlay) {
             app.position = where.position;
-            (*app.ui)->set_current_position(where.position);
+            (*app.ui)->global<PatternsTab>().set_position(where.position);
         }
+        (*app.ui)->global<PatternsTab>().set_play_position(where.position);
         app.editors.FollowPlay(where.position, where.pattern, where.line, app.followPlay);
         app.dirty = true;
     }
@@ -1165,9 +1474,9 @@ void Frame(App& app)
             else if (m.Type() == 0x80 || (m.Type() == 0x90 && m.Data2() == 0))
                 app.editors.MidiNoteOff(note);
             else if (m.Status() == 0xFA)
-                (*app.ui)->invoke_play_module();
+                Play(app, "play-from-start");
             else if (m.Status() == 0xFC)
-                (*app.ui)->invoke_stop();
+                Play(app, "stop");
         });
     FollowPlayback(app);
     if (app.plugins)
@@ -1190,6 +1499,8 @@ void Frame(App& app)
     adapter = app.platform->Adapter();
     if (!adapter)
         return;
+    if (app.dirty)
+        UpdateTimes(app);
     const bool slintChanged = adapter->RenderIfNeeded();
     if (!slintChanged && !app.dirty && app.screenshot.empty())
         return;
@@ -1205,9 +1516,7 @@ void Frame(App& app)
     glClear(GL_COLOR_BUFFER_BIT);
 
     const float seconds = static_cast<float>(SDL_GetTicks() - app.start) / 1000.0f;
-    app.editors.Layout({app.patternLogical.x * scale, app.patternLogical.y * scale, app.patternLogical.w * scale,
-                        app.patternLogical.h * scale},
-                       std::round(app.settings.cellHeight * scale));
+    LayoutViews(app, scale);
     app.text.SetTime(seconds);
     app.text.SetGround(ground);
     app.text.Begin(fbW, fbH);
@@ -1337,7 +1646,6 @@ int main(int argc, char** argv)
     app.song.New();
     SongChanged(app);
     (*app.ui)->show();
-    (*app.ui)->invoke_focus_pattern();
 
     UpdateRecent(app);
     if (app.midi) {
@@ -1413,7 +1721,7 @@ int main(int argc, char** argv)
         if (startTab > 0)
             app.editors.SetTab(static_cast<EditorHost::Tab>(std::clamp(startTab, 0, 2)));
         if (playAtStart)
-            (*app.ui)->invoke_play_module();
+            Play(app, "play-from-start");
     };
     if (optionsAtStart)
         ShowOptions(app);

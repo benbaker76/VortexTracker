@@ -17,11 +17,11 @@ struct Settings {
 
     // [Editor]
     std::string face = "firabold";    // one of gfx::MsdfText::FaceNames()
-    float cellHeight = 18.0f;         // logical pixels
+    float cellHeight = 20.0f;         // logical pixels: 12-px characters, as Consolas 16 pt
     bool followPlay = true;
-    std::string theme;
+    std::string theme = "FruityLoops";  // a C# colour theme by name (the original's screenshots); empty: built-in dark
     // [Plugins]
-    std::string plugins = "OrGen";    // the enabled ones, "a;b"                // a C# colour theme by name; empty: the built-in dark one
+    std::string plugins = "OrGen";    // the enabled ones, "a;b"
 
     // [MIDI]
     std::string midiInput;

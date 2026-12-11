@@ -49,8 +49,8 @@ target_include_directories(VortexTracker PRIVATE
 target_compile_definitions(VortexTracker PRIVATE
     VT_VERSION="${PROJECT_VERSION}")
 
-# the dark style, whatever the system's theme: a tracker is a dark room
-set_property(GLOBAL PROPERTY SLINT_STYLE fluent-dark)
+# the light style, as the original (WinForms on Windows): the editors are dark
+set_property(GLOBAL PROPERTY SLINT_STYLE fluent-light)
 slint_target_sources(VortexTracker ui/main.slint)
 
 target_link_libraries(VortexTracker PRIVATE

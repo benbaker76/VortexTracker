@@ -12,8 +12,10 @@
 #include "editor/PatternView.h"
 #include "editor/SampleEditor.h"
 #include "editor/SampleView.h"
+#include "editor/StripView.h"
 #include "gfx/MsdfText.h"
 
+#include <array>
 #include <functional>
 #include <string>
 
@@ -31,18 +33,28 @@ public:
     Tab CurrentTab() const { return tab_; }
     void SetTab(Tab tab);
 
-    // The area the editors draw in (framebuffer pixels) and the line height.
-    void Layout(const gfx::Rect& rect, float cellH);
+    // The GL views, in the order of song.slint's GlView.
+    enum class View { Pattern, SampleStrip, SampleTestLine, SampleEditor, OrnamentStrip, OrnamentTestLine, OrnamentEditor, Count };
+    // Where each view is (framebuffer pixels; an empty rect: not shown), the
+    // editors' line height and framebuffer pixels per logical pixel.
+    void SetArea(View view, const gfx::Rect& rect);
+    void SetMetrics(float cellH, float scale);
+    // The pattern view's column separators (framebuffer x; 0..5, C#
+    // SeperatorX) and its width, for the channel header row above it.
+    float SeparatorX(int i) const;
+    float PatternWidth() const;
+    View Focus() const { return focus_; }
+    void SetFocus(View v) { focus_ = v; }
     // The colours of all three editors (the sample/ornament editors take
     // theirs from the pattern editor's roles).
     void SetTheme(const editor::PatternTheme& theme);
     uint32_t Ground() const { return patternView_.Theme().ground; }
     void Draw(gfx::MsdfText& text, float seconds);
 
-    void KeyDown(const editor::KeyEvent& e);
-    void KeyUp(const editor::KeyEvent& e);
-    // Coordinates relative to the area's top-left, in framebuffer pixels.
-    void Mouse(const editor::MouseEvent& e);
+    void KeyDown(View view, const editor::KeyEvent& e);
+    void KeyUp(View view, const editor::KeyEvent& e);
+    // Coordinates relative to the view's top-left, in framebuffer pixels.
+    void Mouse(View view, const editor::MouseEvent& e);
     // The position list of the shown chip's module (all with undo).
     enum class PositionOp { Insert, Delete, Duplicate, Clone, SetLoop };
     void EditPosition(PositionOp op, int position);
@@ -83,15 +95,21 @@ private:
 
     Song* song_ = nullptr;
     Tab tab_ = Tab::Patterns;
-    bool testLineFocus_ = false;  // samples/ornaments: keys go to the test line
+    View focus_ = View::Pattern;
+    std::array<gfx::Rect, static_cast<size_t>(View::Count)> areas_{};
+    const gfx::Rect& area(View v) const { return areas_[static_cast<size_t>(v)]; }
+    float scale_ = 1.0f;
+    void relayout();
+    void usage(std::array<bool, 32>& samples, std::array<bool, 32>& ornaments) const;
+    editor::SamOrnTheme testLineTheme() const;
+    editor::StripView sampleStrip_{editor::StripView::Kind::Samples};
+    editor::StripView ornamentStrip_{editor::StripView::Kind::Ornaments};
     editor::PatternEditor patterns_;
     editor::SampleEditor samples_;
     editor::OrnamentEditor ornaments_;
     editor::PatternView patternView_;
     editor::SampleView sampleView_;
     editor::OrnamentView ornamentView_;
-    gfx::Rect rect_;
-    gfx::Rect testLineRect_;
     float cellH_ = 18.0f;
     int playLine_ = -1;
     bool previewing_ = false;     // a key holds a line/pattern preview

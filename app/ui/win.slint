@@ -1,0 +1,501 @@
+// WinForms-sized controls, so the windows can be laid out with the original's
+// coordinates (docs/UI-SPEC.md). Slint's own widgets are taller than
+// WinForms' (a Fluent radio button is 32 px high, a WinForms one 17), so the
+// original's 20-px rows wouldn't fit them.
+//
+// The look is WinForms with visual styles on Windows 10/11: #F0F0F0 faces,
+// #ADADAD button borders, white fields, a blue (#0078D7) focus and hover.
+
+export global Win {
+    out property <color> face: #f0f0f0;
+    out property <color> window: #ffffff;
+    out property <color> text: #000000;
+    out property <color> disabled-text: #a0a0a0;
+    out property <color> button: #e1e1e1;
+    out property <color> button-border: #adadad;
+    out property <color> hover: #e5f1fb;
+    out property <color> hover-border: #0078d7;
+    out property <color> pressed: #cce4f7;
+    out property <color> pressed-border: #005499;
+    out property <color> field-border: #7a7a7a;
+    out property <color> highlight: #0078d7;
+    out property <color> etch-dark: #d5dfe5;
+    out property <color> etch-light: #ffffff;
+    // Microsoft Sans Serif 8.25 pt in the song window and dialogs, Segoe UI 9
+    // pt in menus, toolbar and status bar: 11 and 12 px at 96 DPI.
+    out property <length> font-size: 11px;
+    out property <length> ui-font-size: 12px;
+}
+
+// The tooltip of whatever the pointer rests on, drawn once by the window.
+export global ToolTip {
+    in-out property <string> text;
+    in-out property <length> x;
+    in-out property <length> y;
+    in-out property <bool> visible;
+    // The long half of a "Short|Long" hint, for the status bar.
+    in-out property <string> hint;
+}
+
+// Shows a tooltip after the pointer has rested 600 ms on `area`.
+component TipTimer {
+    in property <string> tip;
+    in property <bool> hover;
+    in property <length> ax;
+    in property <length> ay;
+    property <bool> done;
+    changed hover => {
+        if !self.hover {
+            self.done = false;
+            if ToolTip.text == self.tip {
+                ToolTip.visible = false;
+            }
+        }
+    }
+    Timer {
+        interval: 600ms;
+        running: root.hover && root.tip != "" && !root.done;
+        triggered => {
+            root.done = true;
+            ToolTip.text = root.tip;
+            ToolTip.x = root.ax;
+            ToolTip.y = root.ay;
+            ToolTip.visible = true;
+        }
+    }
+}
+
+// A push button; `toggle` makes it a CheckBox with Appearance=Button.
+export component WinButton inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> enabled: true;
+    in property <bool> toggle;
+    in-out property <bool> checked;
+    in property <bool> bold;
+    in property <bool> flat;
+    in property <string> tooltip;
+    in property <length> font-size: Win.font-size;
+    callback clicked();
+
+    height: 20px;
+    min-width: 20px;
+    border-width: root.flat && !ta.has-hover ? 0px : 1px;
+    border-color: !root.enabled ? #bfbfbf : ta.pressed || root.checked ? Win.pressed-border : ta.has-hover ? Win.hover-border : Win.button-border;
+    background: !root.enabled ? #cccccc : ta.pressed || root.checked ? Win.pressed : ta.has-hover ? Win.hover : root.flat ? transparent : Win.button;
+
+    HorizontalLayout {
+        alignment: center;
+        spacing: 3px;
+        padding-left: 2px;
+        padding-right: 2px;
+        if root.icon.width > 0: Image {
+            source: root.icon;
+            width: 16px;
+            height: 16px;
+            y: (parent.height - self.height) / 2;
+            opacity: root.enabled ? 1 : 0.4;
+        }
+        if root.text != "": Text {
+            text: root.text;
+            font-size: root.font-size;
+            font-weight: root.bold ? 700 : 400;
+            color: root.enabled ? Win.text : Win.disabled-text;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            if root.toggle {
+                root.checked = !root.checked;
+            }
+            ToolTip.visible = false;
+            root.clicked();
+        }
+    }
+    TipTimer {
+        tip: root.tooltip;
+        hover: ta.has-hover;
+        ax: root.absolute-position.x + root.width / 2;
+        ay: root.absolute-position.y + root.height + 4px;
+    }
+}
+
+// A toolbar button: a 16x16 icon in a 23x22 button, flat until hovered.
+export component ToolButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <string> tooltip;   // the short hint, as a tooltip
+    in property <string> hint;      // the long hint, for the status bar
+    in property <bool> enabled: true;
+    in property <bool> toggle;
+    in-out property <bool> checked;
+    callback clicked();
+
+    width: root.text != "" ? max(29px, label.preferred-width + 10px) : 23px;
+    height: 22px;
+    border-width: ta.has-hover || root.checked ? 1px : 0px;
+    border-color: Win.hover-border;
+    background: ta.pressed || root.checked ? Win.pressed : ta.has-hover ? #e5f3ff : transparent;
+
+    if root.text == "": Image {
+        source: root.icon;
+        width: 16px;
+        height: 16px;
+        opacity: root.enabled ? 1 : 0.35;
+    }
+    label := Text {
+        visible: root.text != "";
+        text: root.text;
+        font-size: Win.ui-font-size;
+        color: root.enabled ? Win.text : Win.disabled-text;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            if root.toggle {
+                root.checked = !root.checked;
+            }
+            ToolTip.visible = false;
+            root.clicked();
+        }
+        changed has-hover => {
+            ToolTip.hint = self.has-hover ? root.hint : "";
+        }
+    }
+    TipTimer {
+        tip: root.tooltip;
+        hover: ta.has-hover;
+        ax: root.absolute-position.x;
+        ay: root.absolute-position.y + root.height + 4px;
+    }
+}
+
+export component ToolSeparator inherits Rectangle {
+    width: 6px;
+    height: 22px;
+    Rectangle {
+        x: 2px;
+        y: 3px;
+        width: 1px;
+        height: parent.height - 6px;
+        background: #c5c5c5;
+    }
+}
+
+export component WinLabel inherits Text {
+    font-size: Win.font-size;
+    color: Win.text;
+    vertical-alignment: center;
+}
+
+export component WinCheckBox inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    in-out property <bool> checked;
+    callback toggled();
+    height: 17px;
+    width: 18px + label.preferred-width;
+    Rectangle {
+        x: 0;
+        y: (parent.height - 13px) / 2;
+        width: 13px;
+        height: 13px;
+        border-width: 1px;
+        border-color: ta.has-hover ? Win.hover-border : #333333;
+        background: ta.pressed ? Win.pressed : Win.window;
+        Text {
+            visible: root.checked;
+            text: "✓";
+            font-size: 11px;
+            color: Win.text;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+    label := Text {
+        x: 18px;
+        text: root.text;
+        font-size: Win.font-size;
+        color: root.enabled ? Win.text : Win.disabled-text;
+        vertical-alignment: center;
+        height: parent.height;
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled();
+        }
+    }
+}
+
+export component WinRadio inherits Rectangle {
+    in property <string> text;
+    in property <bool> checked;
+    callback clicked();
+    height: 17px;
+    Rectangle {
+        x: 0;
+        y: (parent.height - 13px) / 2;
+        width: 13px;
+        height: 13px;
+        border-radius: 6.5px;
+        border-width: 1px;
+        border-color: ta.has-hover ? Win.hover-border : #333333;
+        background: Win.window;
+        Rectangle {
+            visible: root.checked;
+            width: 7px;
+            height: 7px;
+            border-radius: 3.5px;
+            background: #333333;
+        }
+    }
+    Text {
+        x: 18px;
+        text: root.text;
+        font-size: Win.font-size;
+        color: Win.text;
+        vertical-alignment: center;
+        height: parent.height;
+    }
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+// A caption-less (or captioned) etched GroupBox.
+export component WinGroupFrame inherits Rectangle {
+    in property <string> caption;
+    Rectangle {
+        y: root.caption != "" ? 7px : 0px;
+        height: parent.height - self.y;
+        border-width: 1px;
+        border-color: #dcdcdc;
+        border-radius: 3px;
+    }
+    if root.caption != "": Rectangle {
+        x: 6px;
+        width: cap.preferred-width + 4px;
+        height: 14px;
+        background: Win.face;
+        cap := Text {
+            text: root.caption;
+            font-size: Win.font-size;
+            color: #0046d5;
+            vertical-alignment: center;
+        }
+    }
+    @children
+}
+
+// A RadioGroup (Controls/RadioGroup.cs): a captioned frame whose items flow
+// top to bottom, then into the next of `columns` columns.
+export component WinRadioGroup inherits Rectangle {
+    in property <string> caption;
+    in property <[string]> items;
+    in property <int> columns: 1;
+    in-out property <int> selected;
+    callback changed-selection(int);
+    property <int> rows: ceil(root.items.length / max(1, root.columns));
+    property <length> row-h: max(17px, (root.height - 22px) / max(1, root.rows));
+    property <length> col-w: (root.width - 6px) / max(1, root.columns);
+    WinGroupFrame {
+        caption: root.caption;
+        width: root.width;
+        height: root.height;
+    }
+    for item[i] in root.items: WinRadio {
+        x: 9px + floor(i / root.rows) * root.col-w;
+        y: 18px + mod(i, root.rows) * root.row-h;
+        width: root.col-w - 6px;
+        text: item;
+        checked: i == root.selected;
+        clicked => {
+            root.selected = i;
+            root.changed-selection(i);
+        }
+    }
+}
+
+// A single-line text box.
+export component WinTextBox inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <bool> read-only;
+    in property <int> max-length: 0;
+    in property <length> font-size: Win.font-size;
+    callback edited(string);
+    callback accepted(string);
+    height: 20px;
+    background: Win.window;
+    border-width: 1px;
+    border-color: input.has-focus ? Win.hover-border : Win.field-border;
+    clip: true;
+    input := TextInput {
+        x: 3px;
+        width: parent.width - 6px;
+        height: parent.height;
+        font-size: root.font-size;
+        color: Win.text;
+        vertical-alignment: center;
+        read-only: root.read-only;
+        single-line: true;
+        edited => {
+            if root.max-length > 0 && self.text.character-count > root.max-length {
+                self.text = self.text; // the host trims (Slint has no substring)
+            }
+            root.edited(self.text);
+        }
+        accepted => { root.accepted(self.text); }
+    }
+}
+
+// NumericUpDown: a field and the two arrow buttons. `display` replaces the
+// text shown (Speed/BPM shows "2 / 366"); `hex-digits` shows hex.
+export component WinNumUpDown inherits Rectangle {
+    in property <int> minimum: 0;
+    in property <int> maximum: 100;
+    in-out property <int> value;
+    in property <string> display;
+    in property <int> hex-digits: 0;
+    in property <bool> enabled: true;
+    callback edited(int);
+    height: 20px;
+    background: Win.window;
+    border-width: 1px;
+    border-color: Win.field-border;
+
+    function step(d: int) {
+        root.value = max(root.minimum, min(root.maximum, root.value + d));
+        root.edited(root.value);
+    }
+    function shown() -> string {
+        if root.display != "" { return root.display; }
+        return root.value;
+    }
+
+    Text {
+        x: 3px;
+        width: parent.width - 21px;
+        height: parent.height;
+        text: root.shown();
+        font-size: Win.font-size;
+        color: root.enabled ? Win.text : Win.disabled-text;
+        vertical-alignment: center;
+    }
+    // typing: Up/Down keys and wheel step; digits replace
+    fs := FocusScope {
+        x: 0;
+        width: parent.width - 17px;
+        key-pressed(event) => {
+            if event.text == Key.UpArrow { root.step(1); return accept; }
+            if event.text == Key.DownArrow { root.step(-1); return accept; }
+            return reject;
+        }
+        TouchArea {
+            clicked => { fs.focus(); }
+            scroll-event(e) => {
+                if e.delta-y > 0 { root.step(1); } else if e.delta-y < 0 { root.step(-1); }
+                return accept;
+            }
+        }
+    }
+    Rectangle {
+        x: parent.width - 17px;
+        width: 16px;
+        y: 1px;
+        height: parent.height - 2px;
+        up := Rectangle {
+            y: 0;
+            height: parent.height / 2;
+            background: upta.pressed ? Win.pressed : upta.has-hover ? Win.hover : Win.face;
+            Text { text: "▲"; font-size: 6px; color: Win.text; horizontal-alignment: center; vertical-alignment: center; }
+            upta := TouchArea { enabled: root.enabled; clicked => { root.step(1); } }
+        }
+        Rectangle {
+            y: parent.height / 2;
+            height: parent.height / 2;
+            background: dnta.pressed ? Win.pressed : dnta.has-hover ? Win.hover : Win.face;
+            Text { text: "▼"; font-size: 6px; color: Win.text; horizontal-alignment: center; vertical-alignment: center; }
+            dnta := TouchArea { enabled: root.enabled; clicked => { root.step(-1); } }
+        }
+    }
+}
+
+// A drop-down list (ComboBox, DropDownList).
+export component WinComboBox inherits Rectangle {
+    in property <[string]> model;
+    in-out property <int> current-index;
+    in property <bool> bold;
+    callback selected(int);
+    height: 21px;
+    background: ta.has-hover ? Win.hover : Win.window;
+    border-width: 1px;
+    border-color: ta.has-hover ? Win.hover-border : Win.field-border;
+    Text {
+        x: 4px;
+        width: parent.width - 22px;
+        text: root.current-index >= 0 && root.current-index < root.model.length ? root.model[root.current-index] : "";
+        font-size: Win.font-size;
+        font-weight: root.bold ? 700 : 400;
+        color: Win.text;
+        vertical-alignment: center;
+        height: parent.height;
+    }
+    Text { x: parent.width - 16px; text: "⌄"; font-size: 12px; color: Win.text; vertical-alignment: center; height: parent.height - 4px; }
+    ta := TouchArea { clicked => { popup.show(); } }
+    popup := PopupWindow {
+        y: root.height;
+        width: root.width;
+        Rectangle {
+            background: Win.window;
+            border-width: 1px;
+            border-color: Win.field-border;
+            VerticalLayout {
+                padding: 1px;
+                for item[i] in root.model: Rectangle {
+                    height: 18px;
+                    background: ita.has-hover ? Win.highlight : transparent;
+                    Text {
+                        x: 4px;
+                        text: item;
+                        font-size: Win.font-size;
+                        color: ita.has-hover ? white : Win.text;
+                        vertical-alignment: center;
+                        height: parent.height;
+                    }
+                    ita := TouchArea {
+                        clicked => {
+                            root.current-index = i;
+                            root.selected(i);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// The tooltip itself; the main window places one over everything.
+export component ToolTipLayer inherits Rectangle {
+    visible: ToolTip.visible;
+    x: ToolTip.x;
+    y: ToolTip.y;
+    width: tip.preferred-width + 10px;
+    height: tip.preferred-height + 6px;
+    background: #ffffe1;
+    border-width: 1px;
+    border-color: #767676;
+    tip := Text {
+        text: ToolTip.text;
+        font-size: Win.ui-font-size;
+        color: Win.text;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
