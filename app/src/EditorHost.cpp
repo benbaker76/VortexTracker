@@ -210,8 +210,15 @@ void EditorHost::drawChip(gfx::MsdfText& text, int c, bool caretOn)
     std::array<bool, 32> usedS{}, usedO{};
     switch (tabs_[i]) {
     case Tab::Patterns:
-        if (has(View::Pattern) && c < patterns_.ChipCount())
+        if (has(View::Pattern) && c < patterns_.ChipCount()) {
             patternViews_[i].Draw(text, patterns_, c, playLines_[i], caretOn && current);
+            // C# Tracks.DrawBars: while the song (or a pattern) plays
+            if (SongPlaying() && vt::AY::SoundChip[i]) {
+                const vt::SoundChip& sc = *vt::AY::SoundChip[i];
+                patternViews_[i].DrawBars(text, patterns_, sc.SpecLevels.data(), static_cast<int>(sc.SpecLevels.size()),
+                                          sc.VULevel.data());
+            }
+        }
         break;
     case Tab::Samples:
         usage(c, usedS, usedO);

@@ -89,6 +89,11 @@ public:
     // cursor, selection and highlights, the neighbouring positions' lines.
     // `playLine`: the player's line in the shown pattern, -1 none (drawn only
     // when it is not the selected line). `caretOn` blinks the caret (C#: 500 ms).
+    // C# Tracks.DrawBars (while the song plays): the chip's spectrum (42
+    // bands, rainbow, half transparent) and the three channels' VU bars
+    // over the upper half of the tracks. Levels 0..1.
+    void DrawBars(gfx::MsdfText& text, const PatternEditor& editor, const float* spectrum, int bands,
+                  const float* vu);
     void Draw(gfx::MsdfText& text, const PatternEditor& editor, int chip = -1, int playLine = -1,
               bool caretOn = true);
 

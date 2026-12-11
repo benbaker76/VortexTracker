@@ -236,6 +236,83 @@ void PatternView::Draw(gfx::MsdfText& text, const vt::Pattern* pattern)
     drawFrame(text, f);
 }
 
+namespace {
+
+// C# Tracks.ColorFromHSV (saturation, value 1)
+uint32_t Hue(double hue)
+{
+    const int hi = static_cast<int>(std::floor(hue / 60)) % 6;
+    const double f = hue / 60 - std::floor(hue / 60);
+    const int v = 255, p = 0;
+    const int q = static_cast<int>(std::lround(255 * (1 - f)));
+    const int t = static_cast<int>(std::lround(255 * f));
+    int r, g, b;
+    switch (hi) {
+    case 0: r = v, g = t, b = p; break;
+    case 1: r = q, g = v, b = p; break;
+    case 2: r = p, g = v, b = t; break;
+    case 3: r = p, g = q, b = v; break;
+    case 4: r = t, g = p, b = v; break;
+    default: r = v, g = p, b = q; break;
+    }
+    return static_cast<uint32_t>((r << 16) | (g << 8) | b);
+}
+
+// Bar1.png, the VU bars' texture: red at the top to green at the bottom
+uint32_t VuColor(float t)  // 0 bottom .. 1 top
+{
+    static const uint32_t stops[] = {0x33D900, 0x7FF300, 0xCCFF00, 0xFEFF00, 0xFECF00, 0xFE8300, 0xF93500, 0xC70000};
+    const float x = std::clamp(t, 0.0f, 1.0f) * 7;
+    const int i = std::min(6, static_cast<int>(x));
+    const float k = x - i;
+    auto mix = [&](int shift) {
+        const float a = static_cast<float>((stops[i] >> shift) & 0xFF), b = static_cast<float>((stops[i + 1] >> shift) & 0xFF);
+        return static_cast<uint32_t>(std::lround(a + (b - a) * k)) << shift;
+    };
+    return mix(16) | mix(8) | mix(0);
+}
+
+} // namespace
+
+void PatternView::DrawBars(gfx::MsdfText& text, const PatternEditor& ed, const float* spectrum, int bands,
+                           const float* vu)
+{
+    if (rect_.w <= 0 || rect_.h <= 0 || cellH_ <= 0 || bands <= 0)
+        return;
+    const float cw = CellWidth();
+    const int shift = PatternCharCount() - 52;
+    const int center = ed.CenterLineIndex();
+    // C#: specRect = (CharWidth * (11 + Shift), CharHeight * CenterLineIndex / 2, 42 chars, the same height)
+    const float x0 = PatternLeft() + cw * static_cast<float>(11 + shift);
+    const float h = cellH_ * static_cast<float>(center) / 2;
+    const float y0 = rect_.y + h;
+    const float bottom = y0 + h;
+    const float barW = std::round(42 * cw / static_cast<float>(bands));
+    for (int i = 0; i < bands; i++) {
+        const float level = std::clamp(spectrum[i], 0.0f, 1.0f);
+        if (level <= 0)
+            continue;
+        const float hue = 360.0f * (1.0f - static_cast<float>(i) / static_cast<float>(bands - 1));
+        // DrawBar centres the bar on x
+        const float x = x0 + static_cast<float>(i) * barW - barW / 2;
+        text.FillRect({x, bottom - h * level, barW, h * level}, gfx::Color::Rgb(Hue(hue), 0.5f));
+    }
+    // the VU bars: 3 characters wide, 6 in from each channel, Bar1's gradient
+    const float vuW = 3 * cw;
+    for (int c = 0; c < 3; c++) {
+        const float level = std::clamp(vu[c], 0.0f, 1.0f);
+        if (level <= 0)
+            continue;
+        const float x = x0 + 6 * cw + static_cast<float>(c) * 14 * cw - vuW / 2;
+        const int steps = std::max(1, static_cast<int>(h * level / 3));
+        const float stepH = h * level / static_cast<float>(steps);
+        for (int s = 0; s < steps; s++) {
+            const float y = bottom - (static_cast<float>(s) + 1) * stepH;
+            text.FillRect({x, y, vuW, stepH + 0.5f}, gfx::Color::Rgb(VuColor((bottom - y) / h)));
+        }
+    }
+}
+
 void PatternView::drawFrame(gfx::MsdfText& text, const Frame& f)
 {
     const PatternTheme& th = theme_;

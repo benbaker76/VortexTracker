@@ -3062,6 +3062,7 @@ void FollowPlayback(App& app)
 {
     if (!app.song.Playing() || app.exporting)  // an export plays the song through libvt too
         return;
+    app.dirty = true;  // the spectrum and VU bars move every frame
     Song::PlayPosition where;
     if (!app.song.AudiblePosition(app.audio.QueuedBytes(), where))
         return;
