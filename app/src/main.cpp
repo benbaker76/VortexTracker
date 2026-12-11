@@ -119,9 +119,10 @@ uint32_t KeyFor(uint32_t ground)
 // The editors' colours from the settings, and the colour key to match.
 void ApplyTheme(App& app)
 {
-    editor::PatternTheme theme;  // the built-in dark one
-    if (!app.settings.theme.empty())
-        theme = editor::PatternTheme::FromVT(app.settings.theme);
+    // a C# theme by name; none set (an older settings file): the
+    // screenshots' FruityLoops
+    editor::PatternTheme theme =
+        editor::PatternTheme::FromVT(app.settings.theme.empty() ? "FruityLoops" : app.settings.theme);
     theme.drawSeparators = !app.settings.disableSeparators;
     app.editors.SetTheme(theme);
     const uint32_t key = KeyFor(theme.ground);
