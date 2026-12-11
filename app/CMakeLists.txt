@@ -27,6 +27,10 @@ set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(RTMIDI_BUILD_TESTING OFF CACHE BOOL "" FORCE)
 set(RTMIDI_API_JACK OFF CACHE BOOL "" FORCE)
 add_subdirectory(${VT_ROOT}/third_party/rtmidi ${CMAKE_BINARY_DIR}/third_party/rtmidi EXCLUDE_FROM_ALL)
+if(EMSCRIPTEN)
+    # RtMidi's CMake knows no Emscripten; its Web MIDI backend is behind this
+    target_compile_definitions(rtmidi PRIVATE __WEB_MIDI_API__)
+endif()
 
 # ---------------------------------------------------------------------------
 # Slint (cmake/Slint.cmake: an installed package, or fetched and built).
@@ -76,4 +80,10 @@ elseif(APPLE)
 elseif(MINGW)
     # the C++ runtime goes into the exe, so it runs with nothing beside it
     target_link_options(VortexTracker PRIVATE -static)
+endif()
+
+# ---------------------------------------------------------------------------
+# The editors' tests: their models build without SDL, Slint or GL.
+if(VT_BUILD_TESTS AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/CMakeLists.txt AND NOT EMSCRIPTEN)
+    add_subdirectory(tests)
 endif()

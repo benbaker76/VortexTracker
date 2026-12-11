@@ -23,6 +23,10 @@ option(VT_BUILD_TESTS "Build libvt's tests and the golden checks" ${PROJECT_IS_T
 # ---------------------------------------------------------------------------
 # libvt: the player, the chip emulation and the module formats. No UI, no
 # audio device; the app links it like any other library.
+if(VT_BUILD_TESTS)
+    enable_testing()
+endif()
+
 add_subdirectory(libvt)
 
 if(VT_BUILD_APP)
