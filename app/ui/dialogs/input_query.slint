@@ -1,0 +1,40 @@
+// Delphi's InputQuery, which the original used for names and numbers (a new
+// theme name, a renamed theme, a new folder, Change Patterns Length): a
+// caption, a prompt, one text box, OK and Cancel.
+
+import { Win, WinDialog, WinButton, WinLabel, WinTextBox } from "../win.slint";
+
+export global InputQueryForm {
+    in-out property <bool> shown;
+    in property <string> title: "Vortex Tracker";
+    in property <string> prompt;
+    in-out property <string> text;
+    callback done(bool);   // OK (with `text`) or Cancel
+}
+
+export component InputQueryWindow inherits WinDialog {
+    title: InputQueryForm.title;
+    client-width: 300px;
+    client-height: 104px;
+    close => { InputQueryForm.shown = false; InputQueryForm.done(false); }
+    cancelled => { InputQueryForm.shown = false; InputQueryForm.done(false); }
+    accepted => { InputQueryForm.shown = false; InputQueryForm.done(true); }
+
+    init => { box.grab-focus(); }
+    WinLabel { x: 12px; y: 12px; width: 276px; height: 13px; text: InputQueryForm.prompt; }
+    box := WinTextBox {
+        x: 12px; y: 32px; width: 276px;
+        text <=> InputQueryForm.text;
+        accepted => { InputQueryForm.shown = false; InputQueryForm.done(true); }
+    }
+    WinButton {
+        x: 134px; y: 68px; width: 73px; height: 25px;
+        text: "OK";
+        clicked => { InputQueryForm.shown = false; InputQueryForm.done(true); }
+    }
+    WinButton {
+        x: 215px; y: 68px; width: 73px; height: 25px;
+        text: "Cancel";
+        clicked => { InputQueryForm.shown = false; InputQueryForm.done(false); }
+    }
+}

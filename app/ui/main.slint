@@ -4,7 +4,7 @@
 // Menu items and toolbar buttons go through MainWindow.action(name); the
 // song window's controls through the globals in song.slint.
 
-import { Win, ToolTip, ToolButton, ToolSeparator, WinButton, ToolTipLayer, WinListRow } from "win.slint";
+import { Win, ToolTip, ToolButton, ToolSeparator, WinButton, ToolTipLayer, WinListRow, ContextMenu, ContextMenuLayer, MenuEntry } from "win.slint";
 import { Theme, GlView, GlInput, PositionCell, PatternsTab, BrowserItem, SamOrnTab, SongOptions, SongInfo, ChipView, SongWindows,
          PatternsPage, SamOrnPage, OptionsPage, InfoPage } from "song.slint";
 import { OptionsWindow, OptionsForm } from "dialogs/options_form.slint";
@@ -17,14 +17,15 @@ import { ExportZXWindow, ExportZXForm } from "dialogs/export_zx.slint";
 import { GlobalTransWindow, GlobalTransForm } from "dialogs/global_trans.slint";
 import { ToggleSamplesWindow, ToggleSamplesForm } from "dialogs/toggle_samples.slint";
 import { UnloopWindow, UnloopForm } from "dialogs/unloop.slint";
+import { InputQueryWindow, InputQueryForm } from "dialogs/input_query.slint";
 import { FxmParamsWindow, FxmParamsForm } from "dialogs/fxm_params.slint";
 import { ProgressBarWindow, ProgressBarForm } from "dialogs/progress.slint";
 import { PluginPanel, PluginParam, PluginManagerDialog, PluginEntry } from "plugin_panel.slint";
 
 export { Theme, GlView, GlInput, PositionCell, PatternsTab, BrowserItem, SamOrnTab, SongOptions, SongInfo, ChipView, SongWindows }
-export { PluginParam, PluginEntry, ToolTip, WinListRow }
+export { PluginParam, PluginEntry, ToolTip, WinListRow, ContextMenu, MenuEntry }
 export { OptionsForm, AboutForm, TrackInfoForm, TracksManagerForm, TurboSoundForm, ExportWavOptionsForm, ExportZXForm,
-         GlobalTransForm, ToggleSamplesForm, UnloopForm, FxmParamsForm, ProgressBarForm }
+         GlobalTransForm, ToggleSamplesForm, UnloopForm, FxmParamsForm, ProgressBarForm, InputQueryForm }
 
 // One tab of the song window's TabControl.
 component SongTab inherits Rectangle {
@@ -70,12 +71,14 @@ component SongWindow inherits Rectangle {
         }
         WinButton {
             x: parent.width - 2 * 45px - 16px; y: 2px; width: 45px; height: 20px;
-            toggle: true; controlled: true; text: "Mute"; checked: root.data.mute;
+            toggle: true; controlled: true; text: "Mute"; checked: false;
+            state-color: root.data.mute ? Win.state-red : transparent;
             clicked => { SongWindows.mute-toggled(root.chip, !self.checked); }
         }
         WinButton {
             x: parent.width - 45px - 14px; y: 2px; width: 45px; height: 20px;
-            toggle: true; controlled: true; text: "Solo"; checked: root.data.solo;
+            toggle: true; controlled: true; text: "Solo"; checked: false;
+            state-color: root.data.solo ? Win.state-yellow : transparent;
             clicked => { SongWindows.solo-toggled(root.chip, !self.checked); }
         }
     }
@@ -397,8 +400,10 @@ export component MainWindow inherits Window {
     if ExportWavOptionsForm.shown: ExportWavOptionsWindow { x: 0; y: 0; width: root.width; height: root.height; }
     if ExportZXForm.shown: ExportZXWindow { x: 0; y: 0; width: root.width; height: root.height; }
     if UnloopForm.shown: UnloopWindow { x: 0; y: 0; width: root.width; height: root.height; }
+    if InputQueryForm.shown: InputQueryWindow { x: 0; y: 0; width: root.width; height: root.height; }
     if FxmParamsForm.shown: FxmParamsWindow { x: 0; y: 0; width: root.width; height: root.height; }
     if AboutForm.shown: AboutWindow { x: 0; y: 0; width: root.width; height: root.height; }
     if ProgressBarForm.shown: ProgressBarWindow { x: 0; y: 0; width: root.width; height: root.height; }
+    ContextMenuLayer { x: 0; y: 0; width: root.width; height: root.height; }
     ToolTipLayer { }
 }

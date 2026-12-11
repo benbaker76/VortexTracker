@@ -2,9 +2,12 @@
 // its TracksKeyDown_* helpers, ChangeNote, ChangeTracks, TracksMidiNoteOn/Off,
 // TracksMoveCursorMouse, Tracks_MouseWheel*, Tracks_KeyUp, AddUndo, DoUndo,
 // Save*Undo/Redo, CopyToModplug/Renoise/FamiTracker, PasteModPlugPattern,
-// PasteRenoisePattern, PasteFamiTrackerPattern, Expand/CompressPattern),
+// PasteRenoisePattern, PasteFamiTrackerPattern, Expand/CompressPattern,
+// SplitPattern, PackPattern, DoSwapChannels, RenumberPatterns, CleanPatterns,
+// AutoNumeratePatterns, ChangePatternsLength),
 // Tracks.cs (selection, jumps, CopyToClipboard, PasteFromClipboard,
-// ClearSelection) and MainForm.cs (TransposeSelection, TransposeColumns).
+// ClearSelection) and MainForm.cs (TransposeSelection, TransposeColumns,
+// SetPositionColor, ResetColors_Click).
 //
 // Keys (the C# defaults: menu shortcuts, the HotKeys table, ChildWin_KeyDown
 // and Tracks_KeyDown, in the order WinForms saw them):
@@ -924,9 +927,13 @@ void PatternEditor::SaveTrackRedo()
         return;
     UndoRecord& u = *s.changeList[static_cast<size_t>(s.changeCount - 1)];
     u.newPatterns.clear();
-    for (int i = 0; i < vt::MaxPatternCount; i++)
+    u.newNilPatterns.clear();
+    for (int i = 0; i < vt::MaxPatternCount; i++) {
         if (const vt::Pattern* p = s.vtm->Patterns[static_cast<size_t>(i)].get())
             u.newPatterns.emplace_back(i, *p);
+        else
+            u.newNilPatterns.push_back(i);
+    }
     u.newParams.position = s.positionIndex;
     u.newParams.cursorX = s.cursorX;
     u.newParams.cursorY = s.cursorY;
@@ -1033,6 +1040,7 @@ EditorRequests PatternEditor::Undo()
     r.modified = true;
     r.redraw = true;
     synchronizeModules();
+    undoPair(u, false, r);
     return r;
 }
 
@@ -1125,6 +1133,8 @@ EditorRequests PatternEditor::Redo()
             std::swap(*u.positions, m.Positions);
         for (auto& [n, p] : u.newPatterns)
             validatePattern(n) = p;
+        for (int n : u.newNilPatterns)
+            m.Patterns[static_cast<size_t>(n)].reset();
         applyUndoParams(cp, r);
         r.positionsModified = r.modified = r.lengthChanged = true;
         break;
@@ -1133,7 +1143,27 @@ EditorRequests PatternEditor::Redo()
     r.modified = true;
     r.redraw = true;
     synchronizeModules();
+    undoPair(u, true, r);
     return r;
+}
+
+// The other half of a two-chip record (SwapChannels across chips): undone /
+// redone with it, the current chip staying the one asked.
+void PatternEditor::undoPair(const UndoRecord& u, bool redo, EditorRequests& r)
+{
+    const int other = u.pairedChip;
+    if (pairing_ || other < 0 || other >= chipCount_ || other == chip_)
+        return;
+    const ChipState& o = chips_[static_cast<size_t>(other)];
+    const int index = redo ? o.changeCount : o.changeCount - 1;
+    if (index < 0 || index >= o.changeTop || o.changeList[static_cast<size_t>(index)]->pairedChip != chip_)
+        return;
+    const int me = chip_;
+    pairing_ = true;
+    chip_ = other;
+    r.Merge(redo ? Redo() : Undo());
+    chip_ = me;
+    pairing_ = false;
 }
 
 // ---------------------------------------------------------------------------
@@ -2606,8 +2636,8 @@ EditorRequests PatternEditor::OnMouse(const MouseEvent& e, int col, int row)
         r.handled = true;
         if (!trackPlaying)
             moveCursorMouse(col, row, e.mods.shift, false, e.button == MouseButton::Right, r);
-        if (e.mods.control && e.button == MouseButton::Left)
-            openSampleOrnament(r);  // Ctrl+click (C# OpenSampleOrnament)
+        if (e.mods.control && e.button == MouseButton::Left && ctrlClickOpens)
+            openSampleOrnament(r);  // Ctrl+click (C# OpenSampleOrnament, unless DisableCtrlClick)
         break;
     case MouseEvent::Type::Release:
         if (e.button == MouseButton::Left)
@@ -3673,6 +3703,747 @@ EditorRequests PatternEditor::CompressPattern()
         p.Lines[static_cast<size_t>(i)] = vt::Line();
     checkTracksAfterSizeChanged(newLen);
     r.modified = r.lengthChanged = r.positionChanged = r.redraw = true;
+    return r;
+}
+
+
+// ---------------------------------------------------------------------------
+// Split, pack, swap channels (the C# ChildForm's pattern menu commands)
+
+namespace {
+
+// The original's TPatternsPacker (PatternPacker.pas of Vortex Tracker 2.x),
+// which the C# LibVT/PatternPacker.cs broke in porting (ResPattern never
+// allocated, the block pointers turned into struct copies, loops one past
+// the arrays) and libvt's vt::PatternsPacker keeps as the C# wrote it. The
+// lines from..to are cut into blocks of equally spaced non-empty lines; each
+// block is written without its empty lines and with a speed command
+// (step x speed) at its start and the speed back at its end. Corrections:
+// the result's lines start empty (the original cleared only the channels),
+// a range with no notes cannot be packed (the original indexed an empty
+// block list), and the block list cannot grow without end.
+class Packer {
+public:
+    vt::Pattern* pattern = nullptr;
+    int fromLine = -1;
+    int toLine = -1;
+    std::function<int(int)> speedAfterLine;  // C# RerollToLineNum + PlayArgs.Delay
+
+    bool CantPack()
+    {
+        if (!pattern || fromLine < 0 || toLine < 0)
+            return false;
+        init();
+        bool notes = false;
+        for (int i = fromLine; i <= toLine && !notes; i++)
+            notes = !isEmptyLine(i);
+        const bool result = !notes || !emptyLinesEnough();
+        if (!result)
+            validated_ = true;
+        return result;
+    }
+
+    void Process()
+    {
+        if (!validated_ || !findBlocks())
+            return;
+        packBlocks();
+        pattern->Length = res_.Length;
+        pattern->Lines = res_.Lines;
+
+        toLine = dest_.back().endLine;
+        init();
+        if (!emptyLinesEnough() || !findBlocks())
+            return;
+        packBlocks();
+        pattern->Length = res_.Length;
+        pattern->Lines = res_.Lines;
+    }
+
+private:
+    struct Block {
+        int startLine = 0;
+        int endLine = 0;
+        int speed = 0;
+        int baseSpeed = 0;
+        int step = 0;
+    };
+
+    vt::Pattern res_;
+    bool validated_ = false;
+    bool entirePattern_ = false;
+    int current_ = 0;  // CurrentBlockNum (SrcBlock / DestBlock)
+    std::vector<Block> src_, dest_;
+    int restLines_ = 0;
+
+    static bool isEmptyChan(const vt::ChannelLine& c)
+    {
+        return c.Note == -1 && c.Sample == 0 && c.Ornament == 0 && c.Volume == 0 && c.Envelope == 0 &&
+               c.AdditionalCommand.Number == 0 && c.AdditionalCommand.Delay == 0 &&
+               c.AdditionalCommand.Parameter == 0;
+    }
+    bool isEmptyLine(int line) const
+    {
+        const vt::Line& l = pattern->Lines[static_cast<size_t>(line)];
+        return isEmptyChan(l.Channel[0]) && isEmptyChan(l.Channel[1]) && isEmptyChan(l.Channel[2]) && l.Noise == 0 &&
+               l.Envelope == 0;
+    }
+    vt::Line& resLine(int line) { return res_.Lines[static_cast<size_t>(line)]; }
+    bool lineHasSpeedCommand(int line)
+    {
+        const vt::Line& l = resLine(line);
+        return l.Channel[0].AdditionalCommand.Number == 0xB || l.Channel[1].AdditionalCommand.Number == 0xB ||
+               l.Channel[2].AdditionalCommand.Number == 0xB;
+    }
+    bool emptyLinesEnough() const
+    {
+        for (int i = fromLine; i <= toLine; i++)
+            if (isEmptyLine(i))
+                return true;
+        return false;
+    }
+
+    void init()
+    {
+        restLines_ = 0;
+        src_.clear();
+        dest_.clear();
+        res_.Lines.fill(vt::Line());
+        entirePattern_ = fromLine == 0 && toLine == pattern->Length - 1;
+        // FromLine to a non-empty line
+        if (isEmptyLine(fromLine))
+            for (int i = fromLine; i <= pattern->Length - 1; i++)
+                if (!isEmptyLine(i)) {
+                    fromLine = i;
+                    break;
+                }
+        if (isEmptyLine(toLine))
+            for (int i = toLine; i >= fromLine; i--)
+                if (!isEmptyLine(i)) {
+                    restLines_ = toLine - i;
+                    toLine = i;
+                    break;
+                }
+    }
+
+    bool findBlocks()
+    {
+        int emptyLineCounter = 0;
+        int line = fromLine;
+        int b = 0;
+        while (line <= toLine) {
+            if (isEmptyLine(line)) {
+                line++;
+                emptyLineCounter++;
+                continue;
+            }
+            // a non-empty line right after another starts a new block
+            if (emptyLineCounter == 0) {
+                if (line > fromLine && !src_.empty()) {
+                    src_[static_cast<size_t>(b)].endLine = line - 1;
+                    dest_[static_cast<size_t>(b)].endLine = line - 1;
+                }
+                b = static_cast<int>(src_.size());
+                src_.push_back({line, -1, 0, 0, 0});
+                dest_.push_back({line, -1, 0, 0, 0});
+                line++;
+                continue;
+            }
+            emptyLineCounter = 0;
+            line++;
+        }
+        if (src_.empty())
+            return false;
+        if (src_[static_cast<size_t>(b)].endLine == -1) {
+            src_[static_cast<size_t>(b)].endLine = line - 1;
+            dest_[static_cast<size_t>(b)].endLine = line - 1;
+        }
+
+        // A non-empty line off a block's step: it starts a new block
+        b = 0;
+        for (;;) {
+            calculateBlockSpeed(b);
+            const Block sb = src_[static_cast<size_t>(b)];
+            line = sb.startLine;
+            do {
+                if (line == sb.startLine) {
+                    line += sb.step;
+                    continue;
+                }
+                if (!isEmptyLine(line - 1)) {
+                    if (static_cast<int>(src_.size()) >= vt::MaxPatternLength)
+                        return false;
+                    src_.insert(src_.begin() + b + 1, src_[static_cast<size_t>(b)]);
+                    dest_.insert(dest_.begin() + b + 1, dest_[static_cast<size_t>(b)]);
+                    src_[static_cast<size_t>(b + 1)].startLine = line - 1;
+                    dest_[static_cast<size_t>(b + 1)].startLine = line - 1;
+                    src_[static_cast<size_t>(b)].endLine = line - 2;
+                    dest_[static_cast<size_t>(b)].endLine = line - 2;
+                    break;
+                }
+                line += sb.step;
+            } while (line < sb.endLine);
+            b++;
+            if (b > static_cast<int>(src_.size()) - 1)
+                break;
+        }
+
+        // Empty lines at the bottom: a block of their own
+        if (restLines_ > 0) {
+            Block rb;
+            rb.startLine = src_[static_cast<size_t>(b - 1)].endLine + 1;
+            rb.endLine = rb.startLine + restLines_ - 1;
+            src_.push_back(rb);
+            dest_.push_back(rb);
+            calculateBlockSpeed(b);
+        }
+        return true;
+    }
+
+    int getBlockSpeed(int b)
+    {
+        Block& sb = src_[static_cast<size_t>(b)];
+        if (sb.endLine - sb.startLine <= 1) {
+            sb.step = sb.endLine - sb.startLine;
+            return sb.baseSpeed;
+        }
+        int notEmptyLine = -1;
+        sb.step = sb.endLine - sb.startLine;
+        // the smallest distance between the block's non-empty lines
+        for (int i = sb.startLine; i <= sb.endLine; i++) {
+            if (isEmptyLine(i))
+                continue;
+            if (notEmptyLine == -1) {
+                notEmptyLine = i;
+                continue;
+            }
+            sb.step = std::min(sb.step, i - notEmptyLine);
+            notEmptyLine = i;
+        }
+        return sb.step * sb.baseSpeed;
+    }
+
+    void calculateBlockSpeed(int b)
+    {
+        Block& sb = src_[static_cast<size_t>(b)];
+        sb.baseSpeed = speedAfterLine(sb.startLine);
+        sb.speed = getBlockSpeed(b);
+        Block& db = dest_[static_cast<size_t>(b)];
+        db.speed = sb.speed;
+        db.baseSpeed = sb.baseSpeed;
+        db.step = sb.step;
+    }
+
+    void updateSpeedCommands(int line)
+    {
+        const Block& db = dest_[static_cast<size_t>(current_)];
+        vt::Line& l = resLine(line);
+        if (line == db.endLine && lineHasSpeedCommand(line))
+            return;
+        for (auto& c : l.Channel)
+            if (c.AdditionalCommand.Number == 0xB) {
+                c.AdditionalCommand.Parameter = static_cast<uint8_t>(c.AdditionalCommand.Parameter + db.speed);
+                return;
+            }
+    }
+
+    void setSpeedCommand(int line, int speed, bool startSpeed)
+    {
+        const Block& db = dest_[static_cast<size_t>(current_)];
+        if (!startSpeed && speed == db.speed)
+            return;
+        if (line == db.endLine && lineHasSpeedCommand(line))
+            return;
+        vt::Line& l = resLine(line);
+        if (startSpeed && lineHasSpeedCommand(line)) {
+            for (auto& c : l.Channel)
+                if (c.AdditionalCommand.Number == 0xB) {
+                    c.AdditionalCommand.Parameter = static_cast<uint8_t>(speed);
+                    return;
+                }
+            return;
+        }
+        vt::AdditionalCommand& a = l.Channel[0].AdditionalCommand.Number == 0   ? l.Channel[0].AdditionalCommand
+                                   : l.Channel[1].AdditionalCommand.Number == 0 ? l.Channel[1].AdditionalCommand
+                                                                                : l.Channel[2].AdditionalCommand;
+        a.Number = 0xB;
+        a.Delay = 0;
+        a.Parameter = static_cast<uint8_t>(speed);
+    }
+
+    void packBlock()
+    {
+        const Block& sb = src_[static_cast<size_t>(current_)];
+        Block& db = dest_[static_cast<size_t>(current_)];
+        if (current_ > 0)
+            db.startLine = dest_[static_cast<size_t>(current_ - 1)].endLine + 1;
+        int srcLine = sb.startLine;
+        const int blockLength = sb.endLine - sb.startLine;
+        const int step = std::max(1, sb.step);
+        db.endLine = blockLength == 0 ? db.startLine : db.startLine + blockLength / step;
+
+        // one line: copied as it is
+        if (db.startLine == db.endLine) {
+            resLine(db.startLine) = pattern->Lines[static_cast<size_t>(srcLine)];
+            return;
+        }
+        for (int line = db.startLine; line <= db.endLine; line++) {
+            resLine(line) = pattern->Lines[static_cast<size_t>(srcLine)];
+            updateSpeedCommands(line);
+            if (line < db.endLine)
+                srcLine += step;
+        }
+        setSpeedCommand(db.startLine, db.speed, true);      // the block's speed
+        setSpeedCommand(db.endLine, db.baseSpeed, false);   // and the speed back after it
+    }
+
+    void speedCommandsCleaner()
+    {
+        int lastSpeed = -1;
+        for (int line = 0; line < vt::MaxPatternLength; line++) {
+            if (!lineHasSpeedCommand(line))
+                continue;
+            int speed = 0;
+            vt::AdditionalCommand* cmd = nullptr;
+            for (auto& c : resLine(line).Channel)
+                if (c.AdditionalCommand.Number == 0xB) {
+                    speed = c.AdditionalCommand.Parameter;
+                    cmd = &c.AdditionalCommand;
+                    break;
+                }
+            if (lastSpeed == -1) {
+                lastSpeed = speed;
+                continue;
+            }
+            if (speed == lastSpeed && cmd) {
+                cmd->Number = 0;
+                cmd->Parameter = 0;
+            }
+            lastSpeed = speed;
+        }
+    }
+
+    void packBlocks()
+    {
+        for (int b = 0; b < static_cast<int>(src_.size()); b++) {
+            current_ = b;
+            packBlock();
+        }
+        if (entirePattern_) {
+            res_.Length = dest_.back().endLine + 1;
+        } else {
+            for (int i = 0; i < dest_.front().startLine; i++)
+                resLine(i) = pattern->Lines[static_cast<size_t>(i)];
+            int line = dest_.back().endLine;
+            for (int srcLine = src_.back().endLine + 1; srcLine <= pattern->Length - 1; srcLine++) {
+                line++;
+                resLine(line) = pattern->Lines[static_cast<size_t>(srcLine)];
+            }
+            res_.Length = line + 1;
+        }
+        speedCommandsCleaner();
+    }
+};
+
+} // namespace
+
+int PatternEditor::speedAfterLine(int line) const
+{
+    // C# RerollToLineNum: the player from the song's start to the shown
+    // position, then through the pattern's lines up to `line`.
+    const ChipState& s = st();
+    const vt::VTM& m = *s.vtm;
+    int delay = m.InitialDelay;
+    if (s.positionIndex > 0 && s.positionIndex < m.Positions.Length)
+        vt::VTModule::GetPositionTime(m, s.positionIndex, delay);
+    const vt::Pattern* p = ShownPattern();
+    if (!p)
+        return delay;
+    for (int j = 0; j <= line && j < vt::MaxPatternLength; j++)
+        for (int k = 2; k >= 0; k--) {
+            const vt::AdditionalCommand& ac = p->Lines[static_cast<size_t>(j)].Channel[static_cast<size_t>(k)].AdditionalCommand;
+            if (ac.Number == 11 && ac.Parameter != 0) {
+                delay = ac.Parameter;
+                break;
+            }
+        }
+    return delay;
+}
+
+EditorRequests PatternEditor::PackPattern()
+{
+    auto lock = vt::WaveOutAPI::LockAudio();
+    EditorRequests r;
+    r.handled = true;
+    if (!Module())
+        return r;
+    ChipState& s = st();
+    int fromLine, toLine;
+    if (!IsSelected()) {
+        fromLine = 0;
+        toLine = patternLength() - 1;
+    } else {
+        fromLine = std::min(s.selectionY, CurrentPatternLine());
+        toLine = std::max(s.selectionY, CurrentPatternLine());
+    }
+    if (toLine - fromLine < 2) {
+        r.message = "Pattern Block Too Small to Pack.";
+        return r;
+    }
+    Packer packer;
+    packer.pattern = &validatePattern(s.patternIndex);
+    packer.fromLine = fromLine;
+    packer.toLine = toLine;
+    packer.speedAfterLine = [this](int line) { return speedAfterLine(line); };
+    if (packer.CantPack())
+        return r;
+    SavePatternUndo();
+    packer.Process();
+    s.shownFrom = fromLine;
+    s.cursorY = centerLineIndex_;
+    checkTracksAfterSizeChanged(patternLength());
+    SavePatternRedo();
+    r.modified = r.lengthChanged = r.positionChanged = r.redraw = true;
+    return r;
+}
+
+EditorRequests PatternEditor::SplitPattern()
+{
+    auto lock = vt::WaveOutAPI::LockAudio();
+    EditorRequests r;
+    r.handled = true;
+    if (!Module())
+        return r;
+    ChipState& s = st();
+    vt::VTM& m = *s.vtm;
+    const int line = s.selectionY;
+    const int position = s.positionIndex;
+    // The C# went on when InsertPosition could not insert (a full list, no
+    // free pattern number) and split into whatever was there; a line at or
+    // past the pattern's end made a pattern of no lines.
+    if (line <= 0 || position < 0 || position >= m.Positions.Length || m.Positions.Length > vt::MaxPositionIndex)
+        return r;
+    const int curPattern = s.patternIndex;
+    const int curLength = patternLength();
+    if (line >= curLength)
+        return r;
+    // C# GetNewPatternNumber
+    const int newPattern = *std::max_element(m.Positions.Value.begin(), m.Positions.Value.end()) + 1;
+    if (newPattern > vt::MaxPatternIndex)
+        return r;
+
+    SaveTrackUndo();
+
+    // C# InsertPosition(false, false, false): position + 1 shows the new pattern
+    const int dest = position + 1;
+    m.Positions.Length++;
+    for (int i = m.Positions.Length - 1; i > dest; i--) {
+        m.Positions.Value[static_cast<size_t>(i)] = m.Positions.Value[static_cast<size_t>(i - 1)];
+        m.Positions.Colors[static_cast<size_t>(i)] = m.Positions.Colors[static_cast<size_t>(i - 1)];
+    }
+    if (dest <= m.Positions.Loop)  // C# ShiftLoopPosition(POS_COPY)
+        m.Positions.Loop++;
+    m.Positions.Value[static_cast<size_t>(dest)] = newPattern;
+    m.Positions.Colors[static_cast<size_t>(dest)] = 0;
+
+    // The lines from `line` on to the new pattern (C#: TracksOp on each
+    // channel with the envelope and noise columns, as many lines as the
+    // Tracks Manager's line box said; here all of them), then cleared here.
+    vt::Pattern& cur = validatePattern(curPattern);
+    vt::Pattern& np = validatePattern(newPattern);
+    for (int i = 0; i < vt::MaxPatternLength; i++)
+        np.Lines[static_cast<size_t>(i)] = i + line < vt::MaxPatternLength ? cur.Lines[static_cast<size_t>(i + line)]
+                                                                           : vt::Line();
+    for (int i = line; i < vt::MaxPatternLength; i++)
+        cur.Lines[static_cast<size_t>(i)] = vt::Line();
+    cur.Length = line;
+    np.Length = curLength - line;
+
+    s.shownFrom = 0;
+    s.cursorY = centerLineIndex_;
+    s.cursorX = 8;
+    RemoveSelection();
+    selectPosition2(dest, r);
+    SaveTrackRedo();
+    synchronizeModules();
+    r.modified = r.lengthChanged = r.positionChanged = r.positionsModified = r.redraw = true;
+    return r;
+}
+
+EditorRequests PatternEditor::SwapChannels(bool right)
+{
+    auto lock = vt::WaveOutAPI::LockAudio();
+    EditorRequests r;
+    r.handled = true;
+    if (!Module())
+        return r;
+    const int me = chip_;
+    ChipState& s = st();
+    const int fromX = std::min(s.selectionX, s.cursorX);
+    const int toX = std::max(s.selectionX, s.cursorX);
+    auto chanOf = [](int x) { return x <= 20 ? 0 : x <= 34 ? 1 : 2; };
+    const int fromChan = chanOf(fromX);
+    const int toChan = chanOf(toX);
+    const int numChans = toChan - fromChan + 1;
+    const bool selected = IsSelected();
+    const int fromLine = std::min(s.selectionY, CurrentPatternLine());
+    const int toLine = std::max(s.selectionY, CurrentPatternLine());
+
+    // allocMap[i]: where shown channel i goes
+    std::array<int, 3> allocMap{0, 1, 2};
+    if (numChans == 3)
+        allocMap = right ? std::array<int, 3>{1, 2, 0} : std::array<int, 3>{2, 0, 1};
+    else if (numChans == 2)
+        allocMap = fromChan == 0 ? std::array<int, 3>{1, 0, 2} : std::array<int, 3>{0, 2, 1};
+
+    int other = me;
+    int target = toChan;
+    if (numChans == 1) {
+        // one channel swaps with its neighbour; past the ends with the
+        // next / previous chip's (C#: TSWindow), or round on one chip
+        target = right ? fromChan + 1 : fromChan - 1;
+        if (target == 3) {
+            target = 0;
+            if (chipCount_ > 1)
+                other = (me + 1) % chipCount_;
+        } else if (target == -1) {
+            target = 2;
+            if (chipCount_ > 1)
+                other = (me + chipCount_ - 1) % chipCount_;
+        }
+        std::swap(allocMap[static_cast<size_t>(target)], allocMap[static_cast<size_t>(fromChan)]);
+    }
+
+    vt::Pattern& pat = validatePattern(s.patternIndex);
+    SavePatternUndo();
+
+    // the cursor follows a single channel (C#: the selection moves to it)
+    auto moveCursor = [&](ChipState& t) {
+        if (selected) {
+            t.selectionX = 8 + target * 14;
+            t.cursorX = 20 + target * 14;
+        } else {
+            const int x = std::max(s.cursorX, 8);
+            t.cursorX = 8 + (x - 8) % 14 + target * 14;
+            t.selectionX = t.cursorX;
+        }
+    };
+
+    if (other == me) {
+        for (int l = fromLine; l <= toLine; l++) {
+            vt::Line& line = pat.Lines[static_cast<size_t>(l)];
+            const std::array<vt::ChannelLine, 3> original = line.Channel;
+            for (int i = 0; i < 3; i++) {
+                if (allocMap[static_cast<size_t>(i)] == i)
+                    continue;
+                const int copyFrom = chanAlloc[static_cast<size_t>(i)];
+                const int copyTo = chanAlloc[static_cast<size_t>(allocMap[static_cast<size_t>(i)])];
+                line.Channel[static_cast<size_t>(copyTo)] = original[static_cast<size_t>(copyFrom)];
+            }
+        }
+        if (numChans == 1)
+            moveCursor(s);
+        SavePatternRedo();
+    } else {
+        // Across chips: the other chip's shown pattern, the same lines. (The
+        // C# took the other chip's channel without ChanAlloc, and its
+        // cursor's place in the channel from the other chip's cursor.)
+        ChipState& o = chips_[static_cast<size_t>(other)];
+        st().changeList[static_cast<size_t>(s.changeCount - 1)]->pairedChip = other;
+        chip_ = other;
+        vt::Pattern& otherPat = validatePattern(o.patternIndex);
+        SavePatternUndo();
+        o.changeList[static_cast<size_t>(o.changeCount - 1)]->pairedChip = me;
+        const size_t fc = static_cast<size_t>(chanAlloc[static_cast<size_t>(fromChan)]);
+        const size_t tc = static_cast<size_t>(chanAlloc[static_cast<size_t>(target)]);
+        for (int l = fromLine; l <= toLine; l++)
+            std::swap(pat.Lines[static_cast<size_t>(l)].Channel[fc], otherPat.Lines[static_cast<size_t>(l)].Channel[tc]);
+        o.selectionY = s.selectionY;
+        o.selectionVisible = s.selectionVisible;
+        o.shownFrom = s.shownFrom;
+        o.cursorY = s.cursorY;
+        moveCursor(o);
+        SavePatternRedo();
+        chip_ = me;
+        SavePatternRedo();
+        // the cursor goes to the other chip (C#: otherModule.Focus())
+        chip_ = other;
+        r.chipChanged = r.positionChanged = true;
+    }
+    r.modified = r.redraw = true;
+    return r;
+}
+
+// ---------------------------------------------------------------------------
+// Position list commands
+
+EditorRequests PatternEditor::RenumberPatterns()
+{
+    auto lock = vt::WaveOutAPI::LockAudio();
+    EditorRequests r;
+    r.handled = true;
+    if (!Module())
+        return r;
+    ChipState& s = st();
+    vt::VTM& m = *s.vtm;
+    SaveTrackUndo();
+
+    // the new number of each old one, in the order of first use
+    std::array<int, vt::MaxPatternCount> newNumber;
+    newNumber.fill(-1);
+    std::array<std::unique_ptr<vt::Pattern>, vt::MaxPatternCount> newPatterns;
+    int next = 0;
+    for (int i = 0; i < m.Positions.Length; i++) {
+        const int old = m.Positions.Value[static_cast<size_t>(i)];
+        if (old < 0 || old > vt::MaxPatternIndex || newNumber[static_cast<size_t>(old)] >= 0)
+            continue;
+        newNumber[static_cast<size_t>(old)] = next;
+        newPatterns[static_cast<size_t>(next)] = std::move(m.Patterns[static_cast<size_t>(old)]);
+        next++;
+    }
+    for (int i = 0; i < vt::MaxPatternCount; i++)
+        m.Patterns[static_cast<size_t>(i)] = std::move(newPatterns[static_cast<size_t>(i)]);
+    // C# ChangePositionValueNoUndo on each position
+    for (int i = 0; i < m.Positions.Length; i++) {
+        int& v = m.Positions.Value[static_cast<size_t>(i)];
+        if (v >= 0 && v <= vt::MaxPatternIndex) {
+            v = newNumber[static_cast<size_t>(v)];
+            validatePattern(v);
+        }
+    }
+    // the shown position keeps showing its pattern
+    if (s.positionIndex >= 0 && s.positionIndex < m.Positions.Length)
+        s.patternIndex = m.Positions.Value[static_cast<size_t>(s.positionIndex)];
+    else if (s.patternIndex >= 0 && s.patternIndex <= vt::MaxPatternIndex &&
+             newNumber[static_cast<size_t>(s.patternIndex)] >= 0)
+        s.patternIndex = newNumber[static_cast<size_t>(s.patternIndex)];
+    checkTracksAfterSizeChanged(patternLength());
+    SaveTrackRedo();
+    r.modified = r.positionsModified = r.positionChanged = r.redraw = true;
+    return r;
+}
+
+EditorRequests PatternEditor::CleanPatterns(int fromPosition, int toPosition)
+{
+    auto lock = vt::WaveOutAPI::LockAudio();
+    EditorRequests r;
+    r.handled = true;
+    if (!Module())
+        return r;
+    ChipState& s = st();
+    vt::VTM& m = *s.vtm;
+    fromPosition = std::max(fromPosition, 0);
+    toPosition = std::min(toPosition, m.Positions.Length - 1);
+    if (fromPosition > toPosition)
+        return r;
+    SaveTrackUndo();
+    std::array<bool, vt::MaxPatternCount> done{};
+    for (int i = fromPosition; i <= toPosition; i++) {
+        const int p = m.Positions.Value[static_cast<size_t>(i)];
+        if (p < 0 || p > vt::MaxPatternIndex || done[static_cast<size_t>(p)])
+            continue;
+        done[static_cast<size_t>(p)] = true;
+        vt::VTModule::CleanPattern(m.Patterns[static_cast<size_t>(p)].get());
+    }
+    checkTracksAfterSizeChanged(patternLength());
+    SaveTrackRedo();
+    r.modified = r.lengthChanged = r.positionChanged = r.redraw = true;
+    return r;
+}
+
+EditorRequests PatternEditor::AutoNumeratePatterns(int position)
+{
+    auto lock = vt::WaveOutAPI::LockAudio();
+    EditorRequests r;
+    r.handled = true;
+    if (!Module())
+        return r;
+    ChipState& s = st();
+    vt::VTM& m = *s.vtm;
+    const int start = m.Positions.Length;
+    if (position < start || position > vt::MaxPositionIndex)
+        return r;
+    int patternNumber = -1;  // the original: MaxIntValue(Positions.Value)
+    for (int i = 0; i < start; i++)
+        patternNumber = std::max(patternNumber, m.Positions.Value[static_cast<size_t>(i)]);
+    if (patternNumber + 1 > vt::MaxPatternIndex)
+        return r;
+    // the new patterns are as long as the last position's
+    const int lastPattern = m.Positions.Value[static_cast<size_t>(start > 0 ? start - 1 : 0)];
+    const vt::Pattern* last = pattern(lastPattern);
+    const int lastLength = last ? last->Length : vt::DefaultPatternLength;
+
+    SaveTrackUndo();
+    for (int i = start; i <= position; i++) {
+        if (++patternNumber > vt::MaxPatternIndex)
+            break;
+        validatePattern(patternNumber).Length = lastLength;
+        m.Positions.Value[static_cast<size_t>(i)] = patternNumber;
+        m.Positions.Colors[static_cast<size_t>(i)] = 0;
+        m.Positions.Length = i + 1;
+    }
+    selectPosition2(m.Positions.Length - 1, r);
+    SaveTrackRedo();
+    synchronizeModules();
+    r.modified = r.lengthChanged = r.positionChanged = r.positionsModified = r.redraw = true;
+    return r;
+}
+
+EditorRequests PatternEditor::ChangePatternsLength(int length, int fromPosition, int toPosition)
+{
+    auto lock = vt::WaveOutAPI::LockAudio();
+    EditorRequests r;
+    r.handled = true;
+    if (!Module())
+        return r;
+    ChipState& s = st();
+    vt::VTM& m = *s.vtm;
+    if (fromPosition < 0)
+        fromPosition = toPosition = s.positionIndex;
+    fromPosition = std::max(fromPosition, 0);
+    toPosition = std::min(toPosition, m.Positions.Length - 1);
+    if (fromPosition > toPosition)
+        return r;
+    length = std::clamp(length, 1, vt::MaxPatternLength);
+    SaveTrackUndo();
+    for (int i = fromPosition; i <= toPosition; i++)
+        validatePattern(m.Positions.Value[static_cast<size_t>(i)]).Length = length;
+    checkTracksAfterSizeChanged(patternLength());
+    SaveTrackRedo();
+    r.modified = r.lengthChanged = r.positionChanged = r.redraw = true;
+    return r;
+}
+
+EditorRequests PatternEditor::SetPositionColor(int fromPosition, int toPosition, int color)
+{
+    auto lock = vt::WaveOutAPI::LockAudio();
+    EditorRequests r;
+    r.handled = true;
+    if (!Module())
+        return r;
+    fromPosition = std::max(fromPosition, 0);
+    toPosition = std::min(toPosition, vt::MaxPositionIndex);
+    if (fromPosition > toPosition)
+        return r;
+    SavePositionsUndo();
+    for (int i = fromPosition; i <= toPosition; i++)
+        st().vtm->Positions.Colors[static_cast<size_t>(i)] = color;
+    SavePositionsRedo();
+    r.modified = r.positionsModified = r.redraw = true;
+    return r;
+}
+
+EditorRequests PatternEditor::ResetPositionColors()
+{
+    auto lock = vt::WaveOutAPI::LockAudio();
+    EditorRequests r;
+    r.handled = true;
+    if (!Module())
+        return r;
+    SavePositionsUndo();
+    st().vtm->Positions.Colors.fill(0);
+    SavePositionsRedo();
+    r.modified = r.positionsModified = r.redraw = true;
     return r;
 }
 

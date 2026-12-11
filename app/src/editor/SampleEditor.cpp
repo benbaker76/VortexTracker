@@ -203,7 +203,7 @@ void SampleEditor::commit(SamOrnRequests& r)
     if (SameSample(before, after))
         return;
     undo_.resize(undoPos_);
-    undo_.push_back({sampleIndex_, before, after, snapCursor_, {cursorX, cursorY, shownFrom}});
+    undo_.push_back({sampleIndex_, before, after, snapCursor_, {cursorX, cursorY, shownFrom}, {}});
     if (undo_.size() > 500)
         undo_.erase(undo_.begin());
     undoPos_ = undo_.size();
@@ -241,6 +241,10 @@ SamOrnRequests SampleEditor::Undo()
     if (!CanUndo())
         return r;
     const UndoEntry& u = undo_[--undoPos_];
+    if (!u.swaps.empty()) {
+        replaySwaps(u, true, r);
+        return r;
+    }
     restore(u.before, u.cursorBefore, u.index, r);
     return r;
 }
@@ -251,6 +255,10 @@ SamOrnRequests SampleEditor::Redo()
     if (!CanRedo())
         return r;
     const UndoEntry& u = undo_[undoPos_++];
+    if (!u.swaps.empty()) {
+        replaySwaps(u, false, r);
+        return r;
+    }
     restore(u.after, u.cursorAfter, u.index, r);
     return r;
 }
@@ -704,6 +712,7 @@ void SampleEditor::copyToBuffer(bool all, SamOrnRequests& r)
 {
     if (!vtm_ || (!all && !isSelecting && !isColSelecting))
         return;
+    copiedSample = sampleIndex_;  // C# Samples.CopiedSample (never set there)
     SamOrnClipboard& clip = SamOrnClipboard::Get();
     clip.last = LastClipboard::Samples;
     vt::Sample& s = validate();
@@ -2047,4 +2056,102 @@ SamOrnRequests SampleEditor::Replace(int index, const vt::Sample& value, bool un
     return r;
 }
 
+
+// --- swap and pack (the samples grid's menu) --------------------------------
+
+// C# ChildForm.SwapSamples: the two slots and the numbers in the patterns.
+void SampleEditor::swapSlots(int a, int b)
+{
+    vt::Sample::ValidateSample(a, *vtm_);
+    vt::Sample::ValidateSample(b, *vtm_);
+    std::swap(vtm_->Samples[static_cast<size_t>(a)], vtm_->Samples[static_cast<size_t>(b)]);
+    for (auto& p : vtm_->Patterns) {
+        if (!p)
+            continue;
+        for (auto& line : p->Lines)
+            for (auto& c : line.Channel) {
+                if (c.Sample == a)
+                    c.Sample = static_cast<uint8_t>(b);
+                else if (c.Sample == b)
+                    c.Sample = static_cast<uint8_t>(a);
+            }
+    }
+}
+
+void SampleEditor::pushSwaps(std::vector<std::pair<int, int>> swaps, SamOrnRequests& r)
+{
+    copiedSample = -1;
+    if (swaps.empty())
+        return;
+    const vt::Sample* shown = ShownSample();
+    const vt::Sample cur = shown ? *shown : vt::Sample();
+    const Cursor c{cursorX, cursorY, shownFrom};
+    undo_.resize(undoPos_);
+    undo_.push_back({sampleIndex_, cur, cur, c, c, std::move(swaps)});
+    if (undo_.size() > 500)
+        undo_.erase(undo_.begin());
+    undoPos_ = undo_.size();
+    isSelecting = false;
+    r.modified = r.redraw = r.lengthLoopChanged = true;
+}
+
+void SampleEditor::replaySwaps(const UndoEntry& u, bool undo, SamOrnRequests& r)
+{
+    if (!vtm_)
+        return;
+    auto lock = vt::WaveOutAPI::LockAudio();
+    if (undo)
+        for (auto it = u.swaps.rbegin(); it != u.swaps.rend(); ++it)
+            swapSlots(it->first, it->second);
+    else
+        for (const auto& [a, b] : u.swaps)
+            swapSlots(a, b);
+    isSelecting = false;
+    r.modified = r.redraw = r.lengthLoopChanged = true;
+}
+
+SamOrnRequests SampleEditor::Swap(int a, int b)
+{
+    SamOrnRequests r;
+    if (!vtm_ || a < 1 || b < 1 || a > 31 || b > 31 || a == b)
+        return r;
+    auto lock = vt::WaveOutAPI::LockAudio();
+    swapSlots(a, b);
+    pushSwaps({{a, b}}, r);
+    return r;
+}
+
+SamOrnRequests SampleEditor::SwapWithCopied() { return Swap(copiedSample, sampleIndex_); }
+
+SamOrnRequests SampleEditor::Pack()
+{
+    SamOrnRequests r;
+    if (!vtm_)
+        return r;
+    auto lock = vt::WaveOutAPI::LockAudio();
+    std::vector<std::pair<int, int>> swaps;
+    for (;;) {
+        int kz = 0;  // the first empty one
+        for (int i = 1; i < 32; i++)
+            if (vt::VTModule::IsSampleEmpty(*vtm_, i)) {
+                kz = i;
+                break;
+            }
+        if (kz == 0)
+            break;
+        int knz = 0;  // the first used one after it
+        for (int i = kz + 1; i < 32; i++)
+            if (!vt::VTModule::IsSampleEmpty(*vtm_, i)) {
+                knz = i;
+                break;
+            }
+        if (knz == 0)
+            break;
+        swapSlots(kz, knz);
+        swaps.emplace_back(kz, knz);
+    }
+    pushSwaps(std::move(swaps), r);
+    r.redraw = true;
+    return r;
+}
 } // namespace editor

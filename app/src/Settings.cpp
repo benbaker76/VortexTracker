@@ -34,6 +34,7 @@ void Settings::Load()
         return;
     try {
         vt::IniFile ini(path);
+        themeList.Read(ini);
         audioDevice = ini.GetValue("Audio", "Device", audioDevice);
         sampleRate = std::clamp(ini.GetValue<int>("Audio", "SampleRate", sampleRate), 8000, 192000);
         ym = ini.GetValue<bool>("Chip", "YM", ym);
@@ -147,6 +148,7 @@ void Settings::Save() const
         ini.SetValue("Files", "LastFolder", lastFolder);
         for (size_t i = 0; i < recentFiles.size(); i++)
             ini.SetValue("Files", "Recent" + std::to_string(i), recentFiles[i]);
+        themeList.Write(ini);
         ini.SaveToFile(FilePath());
 #ifdef __EMSCRIPTEN__
         web::SyncFS();

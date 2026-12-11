@@ -110,6 +110,33 @@
     } catch (e) { setStatus('Cannot read ' + path, true); }
   }
 
+  // web::PickFile (a pattern / sample / ornament / theme to load): the file is
+  // copied into /vortex/Files and its path handed to vt_web_picked_file
+  function pickFile(accept) {
+    var inp = $('anyfile');
+    if (!inp) return 0;
+    if (navigator.userActivation && !navigator.userActivation.isActive) {
+      setStatus('The browser blocked the file picker: click the button again.', true);
+      return 0;
+    }
+    inp.accept = accept || '';
+    inp.onchange = async function () {
+      var f = inp.files.length ? inp.files[0] : null;
+      inp.value = '';
+      $('canvas').focus();
+      if (!f) return;
+      try {
+        try { FS.mkdir(DIR + '/Files'); } catch (e) {}
+        var path = DIR + '/Files/' + safeName(f.name);
+        FS.writeFile(path, new Uint8Array(await f.arrayBuffer()));
+        sync();
+        Module.ccall('vt_web_picked_file', null, ['string'], [path]);
+      } catch (e) { setStatus('Cannot read ' + f.name + ': ' + e.message, true); }
+    };
+    inp.click();
+    return 1;
+  }
+
   function openPicker() {   // web::ShowOpenDialog (File > Open): needs a recent user gesture
     var inp = $('songfile');
     if (!inp) return 0;
@@ -371,7 +398,7 @@ registerProcessor('vortex-out', VortexOut);`;
 
   var web = {
     running: false,
-    setStatus: setStatus, message: message, sync: syncSoon, download: download, openPicker: openPicker,
+    setStatus: setStatus, message: message, sync: syncSoon, download: download, openPicker: openPicker, pickFile: pickFile,
     setFullscreen: setFullscreen, relayout: relayout, importFiles: importFiles,
     dataDir: DIR, songsDir: SONGS,
     started: function () {   // the program runs (onRuntimeInitialized, and web::Init)

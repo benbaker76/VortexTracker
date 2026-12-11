@@ -56,6 +56,10 @@ void SetHooks(Hooks hooks);
 // SongsDir() and handed to Hooks::openFile. false if the browser refused
 // (no recent user gesture): the page says to use its Open button.
 bool ShowOpenDialog();
+// The browser's file picker for any file (`accept`: ".vtp,.txt"): the file
+// is copied into DataDir()/Files and its path handed to `done` (on the main
+// thread, from the browser event). false if the browser refused.
+bool PickFile(const std::string& accept, std::function<void(const std::string& path)> done);
 // Hands a file of the virtual file system to the browser as a download.
 void Download(const std::string& path);
 // Writes the persistent folder to IndexedDB (soon, asynchronously). Call it

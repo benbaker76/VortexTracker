@@ -698,6 +698,115 @@ void TestFileBrowser()
     fs::remove_all(dir);
 }
 
+void TestSwapAndPack()
+{
+    // samples: swap exchanges the samples and their numbers in the patterns
+    auto vtm = NewModule();
+    vtm->Patterns[0] = std::make_unique<vt::Pattern>();
+    vtm->Patterns[3] = std::make_unique<vt::Pattern>();
+    vt::Pattern& p0 = *vtm->Patterns[0];
+    p0.Lines[0].Channel[0].Sample = 2;
+    p0.Lines[1].Channel[1].Sample = 5;
+    p0.Lines[2].Channel[2].Sample = 7;
+    p0.Lines[100].Channel[0].Sample = 2;  // past the length too
+    vtm->Patterns[3]->Lines[0].Channel[0].Sample = 5;
+    vt::Sample::ValidateSample(2, *vtm);
+    vtm->Samples[2]->Length = 7;
+    SampleEditor se;
+    se.SetModule(vtm.get());
+    SamOrnRequests r = se.Swap(2, 5);
+    CHECK(r.modified && r.redraw);
+    CHECK(vtm->Samples[5] && vtm->Samples[5]->Length == 7);
+    CHECK(vtm->Samples[2] && vtm->Samples[2]->Length == 1);
+    CHECK(p0.Lines[0].Channel[0].Sample == 5);
+    CHECK(p0.Lines[1].Channel[1].Sample == 2);
+    CHECK(p0.Lines[2].Channel[2].Sample == 7);
+    CHECK(p0.Lines[100].Channel[0].Sample == 5);
+    CHECK(vtm->Patterns[3]->Lines[0].Channel[0].Sample == 2);
+    CHECK(se.CanUndo());
+    se.Undo();
+    CHECK(vtm->Samples[2]->Length == 7);
+    CHECK(p0.Lines[0].Channel[0].Sample == 2);
+    CHECK(vtm->Patterns[3]->Lines[0].Channel[0].Sample == 5);
+    se.Redo();
+    CHECK(vtm->Samples[5]->Length == 7);
+    CHECK(p0.Lines[0].Channel[0].Sample == 5);
+    se.Undo();
+    // nothing for 0 or the same sample
+    CHECK(!se.Swap(0, 3).modified);
+    CHECK(!se.Swap(4, 4).modified);
+    // the copied sample with the shown one
+    CHECK(se.copiedSample == -1);
+    se.SetSampleIndex(2);
+    se.CopyAll();
+    CHECK(se.copiedSample == 2);
+    se.SetSampleIndex(9);
+    se.SwapWithCopied();
+    CHECK(se.copiedSample == -1);
+    CHECK(vtm->Samples[9]->Length == 7);
+    CHECK(p0.Lines[0].Channel[0].Sample == 9);
+    se.Undo();
+
+    // pack: 2 and 7 used (5 empty) -> 1 and 2
+    vt::Sample::ValidateSample(7, *vtm);
+    vtm->Samples[7]->Length = 3;
+    r = se.Pack();
+    CHECK(r.modified);
+    CHECK(vtm->Samples[1]->Length == 7);
+    CHECK(vtm->Samples[2]->Length == 3);
+    CHECK(vt::VTModule::IsSampleEmpty(*vtm, 7));
+    CHECK(p0.Lines[0].Channel[0].Sample == 1);
+    CHECK(p0.Lines[2].Channel[2].Sample == 2);
+    CHECK(p0.Lines[1].Channel[1].Sample != 1 && p0.Lines[1].Channel[1].Sample != 2);
+    se.Undo();  // one step
+    CHECK(vtm->Samples[2]->Length == 7);
+    CHECK(vtm->Samples[7]->Length == 3);
+    CHECK(p0.Lines[0].Channel[0].Sample == 2);
+    CHECK(p0.Lines[1].Channel[1].Sample == 5);
+    CHECK(p0.Lines[2].Channel[2].Sample == 7);
+    se.Redo();
+    CHECK(vtm->Samples[1]->Length == 7);
+    // packed already: no undo step
+    se.Pack();
+    se.Undo();
+    CHECK(vtm->Samples[2]->Length == 7);
+
+    // ornaments
+    auto vo = NewModule();
+    vo->Patterns[0] = std::make_unique<vt::Pattern>();
+    vt::Pattern& q = *vo->Patterns[0];
+    q.Lines[0].Channel[0].Ornament = 3;
+    q.Lines[1].Channel[2].Ornament = 6;
+    OrnamentEditor oe;
+    oe.SetModule(vo.get());
+    oe.SetOrnamentIndex(3);
+    oe.SetLength(4);
+    CHECK(vo->Ornaments[3] && vo->Ornaments[3]->Length == 4);
+    oe.Swap(3, 6);
+    CHECK(vo->Ornaments[6]->Length == 4);
+    CHECK(vo->Ornaments[3]->Length == 1);
+    CHECK(q.Lines[0].Channel[0].Ornament == 6);
+    CHECK(q.Lines[1].Channel[2].Ornament == 3);
+    oe.Undo();
+    CHECK(vo->Ornaments[3]->Length == 4);
+    CHECK(q.Lines[0].Channel[0].Ornament == 3);
+    oe.Pack();
+    CHECK(vo->Ornaments[1]->Length == 4);
+    CHECK(q.Lines[0].Channel[0].Ornament == 1);
+    oe.Undo();
+    CHECK(q.Lines[0].Channel[0].Ornament == 3);
+    // copied ornament; the grid menu's Cut takes the whole ornament
+    oe.SetOrnamentIndex(3);
+    oe.CutAll();
+    CHECK(oe.copiedOrnament == 3);
+    CHECK(vo->Ornaments[3]->Length == 1);
+    CHECK(vt::Main::BuffOrnament && vt::Main::BuffOrnament->Length == 4);
+    oe.SetOrnamentIndex(5);
+    oe.SwapWithCopied();
+    CHECK(oe.copiedOrnament == -1);
+    CHECK(q.Lines[0].Channel[0].Ornament == 5);
+}
+
 } // namespace
 
 int main()
@@ -713,6 +822,7 @@ int main()
     TestPatternPastes();
     TestTestLine();
     TestFileBrowser();
+    TestSwapAndPack();
     std::printf("%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

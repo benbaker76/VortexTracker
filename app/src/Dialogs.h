@@ -48,13 +48,16 @@ struct DialogHost {
     std::function<std::vector<std::string>()> midiOutputs;
     std::function<std::vector<std::pair<std::string, std::string>>()> serialPorts;  // (name, label)
     std::function<std::vector<std::string>()> fontFaces;     // gfx::MsdfText::FaceNames()
-    std::function<std::vector<std::string>()> themeNames;    // editor::PatternTheme::VTThemeNames()
+    // File dialogs (filters: {description, "ext;ext"}): open calls back with
+    // the path; save calls `write` with the chosen path (false + error: failed).
+    using Filters = std::vector<std::pair<std::string, std::string>>;
+    std::function<void(const Filters&, std::function<void(const std::string&)>)> pickOpen;
+    std::function<void(const Filters&, const std::string& fileName,
+                       std::function<bool(const std::string&, std::string&)>)>
+        pickSave;
     // Options' "..." (Startup Template Song): pick a file, then call back
     // with its path (not called when cancelled).
     std::function<void(std::function<void(const std::string&)>)> browseFile;
-    // A theme colour was picked (swatch index as in options_form.slint, 0xRRGGBB).
-    // Unset: the swatch shows it, nothing else changes.
-    std::function<void(int, unsigned)> themeColorChanged;
     // The FXM parameters dialog's Start Conversion: load `path` again (the
     // new parameters are used through FXM2VTM::FXMDialog).
     std::function<void(const std::string&)> reopen;
@@ -63,6 +66,9 @@ struct DialogHost {
 // Wires every dialog's callbacks. `ui` and host's pointers must outlive the dialogs.
 void Init(const MainWindow& ui, DialogHost host);
 DialogHost& Host();
+
+// Delphi's InputQuery: a prompt and a text box; `done` gets the text on OK.
+void AskText(const std::string& prompt, const std::string& initial, std::function<void(const std::string&)> done);
 
 // ---- File / Options -------------------------------------------------------
 void ShowOptions();

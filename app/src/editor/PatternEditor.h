@@ -68,6 +68,28 @@ enum class ChangeAction {
     ChangePositionsAndPatterns, // SaveTrackUndo / SaveTrackRedo (positions + every pattern)
 };
 
+// C# ColorThemes.GridColor: the colour numbers MainForm.SetPositionColor
+// stores in vt::Position::Colors (0 = no colour). The position list's
+// "Set Color" submenu lists them as Light5, Light4, Light3, Light2, Light1,
+// Default, Red, Green, Blue, Maroon, Purple, Gray, Teal (Black, 8, has a
+// handler, PositionColorBlackClick, but no menu item).
+enum class PositionColor : int {
+    Default = 0,  // GridColor.White
+    Red = 1,
+    Green = 2,
+    Blue = 3,
+    Maroon = 4,
+    Purple = 5,
+    Gray = 6,
+    Teal = 7,
+    Black = 8,
+    Light1 = 9,
+    Light2 = 10,
+    Light3 = 11,
+    Light4 = 12,
+    Light5 = 13,
+};
+
 // What the host must do after an event. Several may be set at once.
 struct EditorRequests {
     bool handled = false;          // the editor used the key / mouse event
@@ -170,6 +192,11 @@ public:
         std::unique_ptr<vt::Position> positions;  // swapped with the module's (InsertPosition, ChangePositionsAndPatterns)
         std::vector<std::pair<int, vt::Pattern>> oldPatterns, newPatterns;  // ChangePositionsAndPatterns
         std::vector<int> nilPatterns;             // patterns that did not exist before it
+        std::vector<int> newNilPatterns;          // patterns that did not exist after it (redo removes them)
+        // SwapChannels across chips: the other chip whose top record is this
+        // one's pair; undo/redo of one does the other too (C# OtherMDI,
+        // which the C# set but never read).
+        int pairedChip = -1;
     };
 
     PatternEditor();
@@ -291,6 +318,77 @@ public:
     EditorRequests InsertLine(bool allColumns);  // Insert / Ctrl+I
     EditorRequests RemoveLine(bool allColumns);  // Backspace / Ctrl+Backspace, Ctrl+Y
     EditorRequests ClearLine(bool allColumns);   // Ctrl+Delete
+    // C# ChildForm.SplitPattern (Edit > Split Pattern): the lines from the
+    // selection's anchor line (C# Tracks.SelectionY; the cursor line when
+    // nothing is selected) to the end move to a new pattern (the next unused
+    // number) in a new position after the shown one, which is then shown.
+    // Nothing at line 0, past the pattern's end, with a full position list or
+    // no free pattern number. Undoable (SaveTrackUndo/Redo).
+    EditorRequests SplitPattern();
+    // C# ChildForm.PackPattern (Edit > Pattern Packer): the selection's lines
+    // (all the pattern when nothing is selected) lose their empty lines, the
+    // speed (Bxx) commands keeping the timing: a port of the original's
+    // TPatternsPacker (PatternPacker.pas). Message "Pattern Block Too Small to
+    // Pack." under 3 lines; nothing when there is no empty line to remove.
+    // Undoable (SavePatternUndo/Redo).
+    EditorRequests PackPattern();
+    // C# ChildForm.DoSwapChannels (Edit > Swap Channels Left / Right; the C#
+    // actions' shortcuts were Ctrl+Left / Ctrl+Right, which this editor's
+    // keys use to move by field). The selected lines (the cursor line when
+    // nothing is selected) of the selected channels: three rotate, two swap,
+    // one swaps with its neighbour - past the first / last channel, with the
+    // previous / next chip's last / first channel (TurboSound; the cursor
+    // goes there: chipChanged), or with the other end on one chip.
+    // Undoable (SavePatternUndo/Redo; across chips, one undo step on both).
+    EditorRequests SwapChannels(bool right);
+
+    // ---- Position list commands (the C# MainForm PopupMenu1 items) ----------
+    // The host's position list passes its selection (fromPosition..toPosition,
+    // one position: from == to). The MainForm guarded Renumber and Clean with
+    // "not while the module plays" (WaveOutAPI::IsPlaying && AY::PlayMode ==
+    // PlayModule): the host does that.
+    //
+    // C# ChildForm.RenumberPatterns ("Renumber Patterns"): the patterns are
+    // numbered 0, 1, 2... in the order of their first position; patterns no
+    // position uses are dropped (as the original). Undoable: the C# saved only
+    // the position list (SavePositionsUndo), so undo lost the patterns; this
+    // saves the patterns too (SaveTrackUndo/Redo).
+    EditorRequests RenumberPatterns();
+    // C# ChildForm.CleanPatterns ("Clean Selected Pattern(s)"): every pattern
+    // of positions fromPosition..toPosition is emptied and gets the default
+    // length (VTModule.CleanPattern). Undoable (SaveTrackUndo/Redo).
+    EditorRequests CleanPatterns(int fromPosition, int toPosition);
+    // C# ChildForm.AutoNumeratePatterns ("Fill Empty Positions"): `position`
+    // is the position list's selection's left cell (C# Selection.Left), past
+    // the list's end; the positions from the end to it get new patterns
+    // numbered on from the highest used one, as long as the last position's
+    // pattern. Nothing if `position` is in the list. Undoable (C#:
+    // SavePositionsUndo only, leaving the new patterns' lengths; here
+    // SaveTrackUndo/Redo). C#'s counter started at Int32.MaxValue and
+    // overflowed; the original started at the highest pattern number used.
+    // Stops at the last pattern number (C# left the rest of the new positions
+    // at pattern 0; here the list ends there).
+    EditorRequests AutoNumeratePatterns(int position);
+    // C# ChildForm.ChangePatternsLength ("Change Patterns Length..."): the
+    // patterns of positions fromPosition..toPosition (-1: the shown position)
+    // get `length` lines. The MainForm asked first, again until the answer is
+    // a number in range: InputQuery(product name, "Enter New Length For
+    // Selected Patterns From 1 to 256", initially empty).
+    // Undoable (SaveTrackUndo/Redo).
+    EditorRequests ChangePatternsLength(int length, int fromPosition = -1, int toPosition = -1);
+    // C# MainForm.SetPositionColor ("Set Color" submenu): the colour of
+    // positions from..to (vt::Position::Colors; see PositionColor). The C#
+    // then unselected the positions (UnselectPositions). Undoable here
+    // (SavePositionsUndo/Redo; the C# was not).
+    EditorRequests SetPositionColor(int fromPosition, int toPosition, int color);
+    EditorRequests SetPositionColor(int fromPosition, int toPosition, PositionColor color)
+    {
+        return SetPositionColor(fromPosition, toPosition, static_cast<int>(color));
+    }
+    // C# MainForm.ResetColors_Click ("Reset Color"): every position's colour
+    // back to 0, whatever is selected. The C# asked first: MessageBox "Delete
+    // All Colors?" (Yes / No; No does nothing). Undoable here.
+    EditorRequests ResetPositionColors();
 
     // Undo records for edits made outside this editor (the position list,
     // the tracks manager, pattern length...), as C# did it: call ...Undo()
@@ -325,13 +423,15 @@ public:
     int stdAutoEnvIndex = 0;
     void ToggleStdAutoEnv();    // Alt+E: the next standard ratio
     bool useLastNoteParams = false;  // C# DupNoteParams (Shift+Esc)
+    bool ctrlClickOpens = true;      // Ctrl+click opens the sample/ornament (C# !MainForm.DisableCtrlClick)
     // MoveBetweenPatterns is vt::Main::MoveBetweenPatterns (Shift+`);
     // EnvelopeAsNote, DecBaseLinesOn, DecBaseNoiseOn are vt::Main's too.
     int hlStep = 4;             // highlight every hlStep lines (256: none); C# Tracks.HLStep
     bool autoHL = false;        // C# AutoHL: hlStep from the pattern length (5, 3 or 4)
     void CalcHLStep();
     std::array<int, 3> chanAlloc{0, 1, 2};  // C# MainForm.ChanAlloc: module channel of each shown column
-    std::array<bool, 3> muted{};            // C# ChannelState[].Muted (per chip in C#; drawn by the view)
+    std::array<int, 3> llTemplate{};  // C# LLTemplate, a chip's (0 none, 1..9)
+    std::array<std::array<bool, 3>, 3> muted{};  // C# ChannelState[].Muted, a chip's channels (drawn by the view)
     // True while the module or a pattern plays (C# IsTrackPlaying): the caret
     // and the selection are hidden and the mouse does not move the cursor.
     bool trackPlaying = false;
@@ -392,6 +492,8 @@ private:
     void switchToNextWindow(bool right, bool tab, EditorRequests& r);
     void checkTracksAfterSizeChanged(int newLength);
     void getColsToEdit(bool& envelope, bool& noise, std::array<bool, 3>& tone, bool allPat) const;
+    void undoPair(const UndoRecord& u, bool redo, EditorRequests& r);
+    int speedAfterLine(int line) const;  // C# RerollToLineNum + PlayArgs.Delay: the speed in force after `line`
 
     void keyDoCursorDown(const Modifiers& m, EditorRequests& r);
     void keyDoCursorUp(const Modifiers& m, EditorRequests& r);
@@ -426,6 +528,7 @@ private:
     int centerLineIndex_ = 16;
     int octave_ = 1;
     bool undoWorking_ = false;
+    bool pairing_ = false;  // undoing / redoing a record's pair (UndoRecord::pairedChip)
     bool synchronizing_ = false;
     bool mouseLeft_ = false, mouseRight_ = false;
     bool mouseDown_ = false;  // C# Control.MouseButtons (Left or Right) while a key is handled

@@ -46,9 +46,11 @@
 #include <cmath>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <memory>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -90,6 +92,14 @@ struct App {
     std::array<ChipView, 3> chipViews{};
     std::shared_ptr<slint::VectorModel<ChipView>> chipModel;
     bool chipRowsStale = false;
+    // the channel buttons of each chip's window (C# ChanButtons; _s the
+    // states saved by the song Mute / Solo buttons)
+    struct ChanButtons {
+        int mute = 0, t = 0, n = 0, e = 0, solo = 0;  // 0 off, 1 on, 2 on by another's solo
+    };
+    std::array<std::array<ChanButtons, 3>, 3> chan{}, chanSaved{};
+    // the open context menu's handler (an item's id)
+    std::function<void(const std::string&)> menuHandler;
     bool running = true;
     bool dirty = true;          // the GL scene needs drawing again
     Uint64 start = 0;
@@ -101,6 +111,9 @@ struct App {
     std::array<editor::FileBrowser, 2> browsers{editor::FileBrowser("vts"), editor::FileBrowser("vto")};
     std::vector<std::string> browserRoots[2];
     std::vector<std::string> demoSongs;
+    // auto backups (C# BackupTimer / ChangeBackupVersion)
+    uint64_t lastBackup = 0, lastBackupVersion = 0;
+    int backupVersion = 1;
     bool exporting = false;  // a WAV export answers libvt through vt::Headless
     // what ApplySettings last opened, so a live Options change reopens only what changed
     std::string appliedFace, appliedAudioDevice, appliedMidiIn, appliedMidiOut;
@@ -125,12 +138,11 @@ uint32_t KeyFor(uint32_t ground)
 // The editors' colours from the settings, and the colour key to match.
 void ApplyTheme(App& app)
 {
-    // a C# theme by name; none set (an older settings file): the
-    // screenshots' FruityLoops
-    editor::PatternTheme theme =
-        editor::PatternTheme::FromVT(app.settings.theme.empty() ? "FruityLoops" : app.settings.theme);
+    // the theme by name (unknown: the list's first)
+    const themes::ColorTheme& ct = app.settings.themeList.Get(app.settings.theme);
+    editor::PatternTheme theme = themes::ToPatternTheme(ct);
     theme.drawSeparators = !app.settings.disableSeparators;
-    app.editors.SetTheme(theme);
+    app.editors.SetTheme(theme, themes::ToSamOrnTheme(ct));
     const uint32_t key = KeyFor(theme.ground);
     (*app.ui)->global<Theme>().set_key(
         slint::Color::from_rgb_uint8((key >> 16) & 0xFF, (key >> 8) & 0xFF, key & 0xFF));
@@ -138,11 +150,12 @@ void ApplyTheme(App& app)
         adapter->SetKeyColor(key);
     auto rgb = [](uint32_t c) { return slint::Color::from_rgb_uint8((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF); };
     const Theme& t = (*app.ui)->global<Theme>();
-    t.set_sam_orn_background(rgb(theme.ground));
-    t.set_sam_orn_sel_background(rgb(theme.selLineBackground));
-    t.set_sam_orn_text(rgb(theme.lineNum));
-    t.set_sam_orn_sel_text(rgb(theme.selLineText));
-    t.set_full_screen_background(rgb(theme.ground));
+    auto role = [&](themes::Role r) { return rgb(ct.c[static_cast<size_t>(r)]); };
+    t.set_sam_orn_background(role(themes::SamOrnBackground));
+    t.set_sam_orn_sel_background(role(themes::SamOrnSelBackground));
+    t.set_sam_orn_text(role(themes::SamOrnText));
+    t.set_sam_orn_sel_text(role(themes::SamOrnSelText));
+    t.set_full_screen_background(role(themes::FullScreenBackground));
     app.dirty = true;
 }
 
@@ -268,11 +281,11 @@ ChipView NewChipView()
     v.autohl_w = 97;
     v.channel_names = std::make_shared<slint::VectorModel<slint::SharedString>>(
         std::vector<slint::SharedString>{"A", "B", "C"});
-    v.ch_mute = Bools({false, false, false});
-    v.ch_solo = Bools({false, false, false});
-    v.tone_off = Bools({false, false, false});
-    v.noise_off = Bools({false, false, false});
-    v.env_off = Bools({false, false, false});
+    v.ch_mute = Ints({0, 0, 0});
+    v.ch_solo = Ints({0, 0, 0});
+    v.tone_off = Ints({0, 0, 0});
+    v.noise_off = Ints({0, 0, 0});
+    v.env_off = Ints({0, 0, 0});
     v.so_tone_shift = Bools({false, false});
     v.so_browser_visible = Bools({true, true});
     v.join_label = "-- - --";
@@ -294,6 +307,9 @@ void FillChip(App& app, int c, ChipView& v)
     v.auto_step = pe.autoStep;
     v.auto_step_value = pe.autoStepValue;
     v.auto_env = pe.autoEnv;
+    v.auto_env_a = pe.autoEnv0;
+    v.auto_env_b = pe.autoEnv1;
+    v.lowlight = pe.llTemplate[static_cast<size_t>(std::clamp(c, 0, 2))];
     v.tone_table = m ? static_cast<int>(m->NoteTable) : 2;
     v.title = slint::SharedString(m ? m->Title : "");
     v.author = slint::SharedString(m ? m->Author : "");
@@ -309,7 +325,16 @@ void FillChip(App& app, int c, ChipView& v)
     v.envelope_as_note = vt::Main::EnvelopeAsNote;
     v.use_last_note_params = pe.useLastNoteParams;
     v.move_between_patterns = vt::Main::MoveBetweenPatterns;
-    v.join_enabled = false;
+    // C# JoinTracks_Update: the other chips' numbers ("T2 - T3")
+    {
+        std::string others[2] = {"--", "--"};
+        int k = 0;
+        for (int o = 0; o < app.song.ChipCount() && k < 2; o++)
+            if (o != c)
+                others[k++] = "T" + std::to_string(o + 1);
+        v.join_label = slint::SharedString(others[0] + " - " + others[1]);
+    }
+    v.join_enabled = app.song.ChipCount() < 3 && !app.exporting;
     // Samples / Ornaments tabs
     editor::SampleEditor& se = app.editors.Samples(c);
     editor::OrnamentEditor& oe = app.editors.Ornaments(c);
@@ -369,6 +394,162 @@ void PushChip(App& app, int c)
     app.dirty = true;
 }
 
+// ---- the channel buttons (C# ChildForm channel handlers) ----------------------
+// Mute / T / N / E / Solo for each channel of each chip; a solo mutes (state
+// 2) every other channel of every chip. The player hears them through the
+// modules' ChannelStates; the pattern view greys muted channels.
+
+int ChipsShown(const App& app) { return std::max(1, std::min(3, app.song.ChipCount())); }
+
+bool CheckMute(const App& app)
+{
+    for (int c = 0; c < ChipsShown(app); c++)
+        for (const auto& b : app.chan[static_cast<size_t>(c)])
+            if (b.mute == 1 || b.t == 1 || b.n == 1 || b.e == 1)
+                return true;
+    return false;
+}
+
+bool CheckSolo(const App& app)
+{
+    for (int c = 0; c < ChipsShown(app); c++)
+        for (const auto& b : app.chan[static_cast<size_t>(c)])
+            if (b.solo != 0)
+                return true;
+    return false;
+}
+
+void ApplySolo(App& app)
+{
+    const bool solo = CheckSolo(app);
+    for (int c = 0; c < ChipsShown(app); c++)
+        for (auto& b : app.chan[static_cast<size_t>(c)]) {
+            if (solo) {
+                if (b.mute == 0 && b.solo == 0)
+                    b.mute = b.t = b.n = b.e = 2;
+            } else {
+                for (int* v : {&b.mute, &b.t, &b.n, &b.e})
+                    if (*v == 2)
+                        *v = 0;
+            }
+        }
+}
+
+// C# UpdateChannelsState / ApplyChannelsButtons, for every chip.
+void ApplyChannels(App& app)
+{
+    const bool mute = CheckMute(app), solo = CheckSolo(app);
+    for (int c = 0; c < 3; c++) {
+        const size_t ci = static_cast<size_t>(c);
+        vt::VTM* m = app.song.Module(c);
+        ChipView& v = app.chipViews[ci];
+        std::vector<int> ms, ss, ts, ns, es;
+        for (int i = 0; i < 3; i++) {
+            const auto& b = app.chan[ci][static_cast<size_t>(i)];
+            if (m) {
+                m->ChannelStates[static_cast<size_t>(i)].GlobalTone = b.t == 0;
+                m->ChannelStates[static_cast<size_t>(i)].GlobalNoise = b.n == 0;
+                m->ChannelStates[static_cast<size_t>(i)].GlobalEnvelope = b.e == 0;
+            }
+            app.editors.Patterns().muted[ci][static_cast<size_t>(i)] = b.mute != 0;
+            ms.push_back(b.mute);
+            ss.push_back(b.solo);
+            ts.push_back(b.t);
+            ns.push_back(b.n);
+            es.push_back(b.e);
+        }
+        v.ch_mute = std::make_shared<slint::VectorModel<int>>(ms);
+        v.ch_solo = std::make_shared<slint::VectorModel<int>>(ss);
+        v.tone_off = std::make_shared<slint::VectorModel<int>>(ts);
+        v.noise_off = std::make_shared<slint::VectorModel<int>>(ns);
+        v.env_off = std::make_shared<slint::VectorModel<int>>(es);
+        v.mute = mute;
+        v.solo = solo;
+        PushChip(app, c);
+    }
+}
+
+// what: 0 mute, 1 solo, 2 tone, 3 noise, 4 envelope
+void ChannelToggle(App& app, int chip, int ch, int what)
+{
+    if (chip < 0 || chip >= 3 || ch < 0 || ch >= 3)
+        return;
+    auto& b = app.chan[static_cast<size_t>(chip)][static_cast<size_t>(ch)];
+    switch (what) {
+    case 0:  // C# MuteOn_Click
+        b.mute = b.mute == 0 ? 1 : 0;
+        b.t = b.n = b.e = b.mute;
+        b.solo = 0;
+        if (b.mute == 0 && CheckSolo(app))
+            b.solo = 1;
+        break;
+    case 1:  // C# SoloOn_Click
+        b.solo = b.solo == 0 ? 1 : 0;
+        b.mute = b.t = b.n = b.e = 0;
+        break;
+    default: {  // C# TNEOn_Click
+        int& v = what == 2 ? b.t : what == 3 ? b.n : b.e;
+        v = v == 0 ? 1 : 0;
+        b.mute = b.t != 0 && b.n != 0 && b.e != 0 ? b.t : 0;
+        if (b.mute != 0)
+            b.solo = 0;
+        else if (CheckSolo(app) && v == 0)
+            b.solo = 1;
+        break;
+    }
+    }
+    ApplySolo(app);
+    ApplyChannels(app);
+}
+
+// C# AllMute_Click / AllSolo_Click: the song buttons clear every chip's
+// mutes (solos), or bring back what they cleared.
+void AllMuteSolo(App& app, bool solo)
+{
+    const bool on = solo ? CheckSolo(app) : CheckMute(app);
+    for (int c = 0; c < ChipsShown(app); c++)
+        for (int i = 0; i < 3; i++) {
+            auto& b = app.chan[static_cast<size_t>(c)][static_cast<size_t>(i)];
+            auto& s = app.chanSaved[static_cast<size_t>(c)][static_cast<size_t>(i)];
+            if (solo) {
+                if (on) {
+                    s.solo = b.solo;
+                    b.solo = 0;
+                } else {
+                    b.solo = s.solo;
+                }
+            } else if (on) {
+                s.mute = b.mute;
+                s.t = b.t;
+                s.n = b.n;
+                s.e = b.e;
+                b.mute = b.t = b.n = b.e = 0;
+            } else {
+                b.mute = s.mute;
+                b.t = s.t;
+                b.n = s.n;
+                b.e = s.e;
+            }
+        }
+    ApplySolo(app);
+    ApplyChannels(app);
+}
+
+// C# TracksKeyDown_DoMuteDismuteChannels: Caps Lock / Numpad * solos the
+// channel under the cursor, or ends every solo.
+void SoloChannelKey(App& app, int chip, int ch)
+{
+    if (CheckSolo(app)) {
+        for (auto& chipButtons : app.chan)
+            for (auto& b : chipButtons)
+                b.solo = 0;
+    } else if (chip >= 0 && chip < 3 && ch >= 0 && ch < 3) {
+        app.chan[static_cast<size_t>(chip)][static_cast<size_t>(ch)].solo = 1;
+    }
+    ApplySolo(app);
+    ApplyChannels(app);
+}
+
 // A new song: a window a chip, made afresh.
 void RebuildChips(App& app)
 {
@@ -382,6 +563,9 @@ void RebuildChips(App& app)
     }
     app.chipModel = std::make_shared<slint::VectorModel<ChipView>>(rows);
     (*app.ui)->global<SongWindows>().set_current(app.editors.CurrentChip());
+    app.chan = {};
+    app.chanSaved = {};
+    ApplyChannels(app);
     (*app.ui)->global<SongWindows>().set_chips(app.chipModel);
     app.channelGeometry = {};
     app.sized = false;
@@ -463,6 +647,29 @@ editor::KeyEvent ToEditorKey(const slint::private_api::KeyEvent& e)
 std::string Extension(const std::string& path);
 
 // Unsaved changes: save them, drop them, or stay. true: go on.
+void ShowMessage(App& app, const std::string& text)
+{
+#ifdef __EMSCRIPTEN__
+    (void)app;
+    web::Message(text);
+#else
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Vortex Tracker", text.c_str(), app.window);
+#endif
+}
+
+bool AskYesNo(App& app, const std::string& text)
+{
+    const SDL_MessageBoxButtonData b[] = {
+        {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "Yes"},
+        {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "No"},
+    };
+    const SDL_MessageBoxData data{SDL_MESSAGEBOX_INFORMATION, app.window, "Vortex Tracker", text.c_str(), 2, b, nullptr};
+    int pressed = 0;
+    if (!SDL_ShowMessageBox(&data, &pressed))
+        return false;
+    return pressed == 1;
+}
+
 bool ConfirmDiscard(App& app)
 {
     if (!app.modified)
@@ -741,6 +948,94 @@ void SaveAs(App& app, Output kind)
 #endif
 }
 
+// ---- file dialogs for the Load / Save buttons ----------------------------------
+// filters: {description, "ext;ext"}; `done` runs on the UI thread with the
+// chosen path. On the web a load picks a browser file (copied into the
+// persistent folder); a save writes into it and downloads the file.
+struct FileFilter {
+    std::string name, pattern;
+};
+
+#ifndef __EMSCRIPTEN__
+struct PendingDialog {
+    std::vector<FileFilter> filters;
+    std::vector<SDL_DialogFileFilter> sdl;
+    std::function<void(const std::string&)> done;
+};
+
+void SDLCALL PendingDialogDone(void* user, const char* const* files, int)
+{
+    std::unique_ptr<PendingDialog> d(static_cast<PendingDialog*>(user));
+    if (!files || !files[0])
+        return;
+    std::string path = files[0];
+    auto done = std::move(d->done);
+    slint::invoke_from_event_loop([done, path] { done(path); });
+}
+
+PendingDialog* MakeDialog(const std::vector<FileFilter>& filters, std::function<void(const std::string&)> done)
+{
+    auto* d = new PendingDialog{filters, {}, std::move(done)};
+    for (const FileFilter& f : d->filters)
+        d->sdl.push_back({f.name.c_str(), f.pattern.c_str()});
+    return d;
+}
+#endif
+
+void PickOpen(App& app, const std::vector<FileFilter>& filters, std::function<void(const std::string&)> done)
+{
+#ifdef __EMSCRIPTEN__
+    std::string accept;
+    for (const FileFilter& f : filters) {
+        std::stringstream ss(f.pattern);
+        std::string ext;
+        while (std::getline(ss, ext, ';'))
+            if (ext != "*")
+                accept += (accept.empty() ? "." : ",.") + ext;
+    }
+    web::PickFile(accept, [&app, done](const std::string& path) {
+        slint::invoke_from_event_loop([done, path] { done(path); });
+        app.dirty = true;
+    });
+#else
+    PendingDialog* d = MakeDialog(filters, std::move(done));
+    const std::string start = app.settings.lastFolder;
+    SDL_ShowOpenFileDialog(&PendingDialogDone, d, app.window, d->sdl.data(), static_cast<int>(d->sdl.size()),
+                           start.empty() ? nullptr : start.c_str(), false);
+#endif
+}
+
+// `write` makes the file at the path it is given; false and a message on failure.
+void PickSave(App& app, const std::vector<FileFilter>& filters, const std::string& fileName,
+              std::function<bool(const std::string&, std::string&)> write)
+{
+    auto finish = [&app, write](const std::string& path) {
+        std::string error;
+        if (!write(path, error)) {
+            SetStatus(app, error.empty() ? "Can't write " + path : error);
+            return false;
+        }
+        SetStatus(app, "Saved " + std::filesystem::path(path).filename().string());
+        return true;
+    };
+#ifdef __EMSCRIPTEN__
+    std::error_code ec;
+    const std::string dir = std::string(web::DataDir()) + "/Files";
+    std::filesystem::create_directories(dir, ec);
+    const std::string path = dir + "/" + fileName;
+    if (finish(path)) {
+        web::SyncFS();
+        web::Download(path);
+    }
+#else
+    PendingDialog* d = MakeDialog(filters, [finish](const std::string& path) { finish(path); });
+    std::string start = app.settings.lastFolder.empty() ? fileName
+                                                         : (std::filesystem::path(app.settings.lastFolder) / fileName).string();
+    SDL_ShowSaveFileDialog(&PendingDialogDone, d, app.window, d->sdl.data(), static_cast<int>(d->sdl.size()),
+                           start.c_str());
+#endif
+}
+
 template <class T>
 int IndexOf(const std::vector<T>& list, const T& value, int otherwise = 0)
 {
@@ -777,6 +1072,7 @@ void ConfigureHardware(App& app)
 // The settings put to work: after a live change in Options, its Cancel, or OK.
 void ApplySettings(App& app)
 {
+    app.editors.Patterns().ctrlClickOpens = !app.settings.disableCtrlClick;
     Settings& s = app.settings;
     s.ApplyToEngine();
     ApplyTheme(app);
@@ -848,7 +1144,19 @@ dialogs::DialogHost MakeDialogHost(App& app)
             faces.emplace_back(f);
         return faces;
     };
-    h.themeNames = [] { return editor::PatternTheme::VTThemeNames(); };
+    auto filters = [](const dialogs::DialogHost::Filters& f) {
+        std::vector<FileFilter> out;
+        for (const auto& [name, pattern] : f)
+            out.push_back({name, pattern});
+        return out;
+    };
+    h.pickOpen = [&app, filters](const dialogs::DialogHost::Filters& f, std::function<void(const std::string&)> done) {
+        PickOpen(app, filters(f), std::move(done));
+    };
+    h.pickSave = [&app, filters](const dialogs::DialogHost::Filters& f, const std::string& name,
+                                 std::function<bool(const std::string&, std::string&)> write) {
+        PickSave(app, filters(f), name, std::move(write));
+    };
     h.reopen = [&app](const std::string& path) { OpenFile(app, path); };
 #ifndef __EMSCRIPTEN__
     h.browseFile = [&app](std::function<void(const std::string&)> done) {
@@ -1053,32 +1361,47 @@ void EditCommand(App& app, const std::string& what)
     switch (ed.CurrentTab()) {
     case EditorHost::Tab::Patterns: {
         editor::PatternEditor& pe = ed.Patterns();
-        if (what == "undo") pe.Undo();
-        else if (what == "redo") pe.Redo();
-        else if (what == "cut") pe.Cut();
-        else if (what == "copy") pe.Copy();
-        else if (what == "paste") pe.Paste();
-        else if (what == "copy-openmpt") pe.CopyToModPlug();
-        else if (what == "copy-renoise") pe.CopyToRenoise();
-        else if (what == "copy-famitracker") pe.CopyToFamiTracker();
+        static const std::pair<const char*, int> transposes[] = {
+            {"transpose+1", 1},   {"transpose-1", -1},   {"transpose+3", 3},  {"transpose-3", -3},
+            {"transpose+5", 5},   {"transpose-5", -5},   {"transpose+12", 12}, {"transpose-12", -12}};
+        editor::EditorRequests r;
+        if (what == "undo") r = pe.Undo();
+        else if (what == "redo") r = pe.Redo();
+        else if (what == "cut") r = pe.Cut();
+        else if (what == "copy") r = pe.Copy();
+        else if (what == "paste") r = pe.Paste();
+        else if (what == "merge") r = pe.Paste(true);
+        else if (what == "copy-openmpt") r = pe.CopyToModPlug();
+        else if (what == "copy-renoise") r = pe.CopyToRenoise();
+        else if (what == "copy-famitracker") r = pe.CopyToFamiTracker();
+        else if (what == "expand-pattern") r = pe.ExpandPattern();
+        else if (what == "shrink-pattern") r = pe.CompressPattern();
+        else if (what == "split-pattern") r = pe.SplitPattern();
+        else if (what == "pack-pattern") r = pe.PackPattern();
+        else if (what == "swap-channels-left") r = pe.SwapChannels(false);
+        else if (what == "swap-channels-right") r = pe.SwapChannels(true);
+        for (const auto& [name, n] : transposes)
+            if (what == name)
+                r = pe.TransposeSelection(n);
+        ed.Handle(r);
         break;
     }
     case EditorHost::Tab::Samples: {
         editor::SampleEditor& se = ed.Samples();
-        if (what == "undo") se.Undo();
-        else if (what == "redo") se.Redo();
-        else if (what == "cut") se.Cut();
-        else if (what == "copy") se.Copy();
-        else if (what == "paste") se.Paste();
+        if (what == "undo") ed.Handle(se.Undo());
+        else if (what == "redo") ed.Handle(se.Redo());
+        else if (what == "cut") ed.Handle(se.Cut());
+        else if (what == "copy") ed.Handle(se.Copy());
+        else if (what == "paste") ed.Handle(se.Paste());
         break;
     }
     case EditorHost::Tab::Ornaments: {
         editor::OrnamentEditor& oe = ed.Ornaments();
-        if (what == "undo") oe.Undo();
-        else if (what == "redo") oe.Redo();
-        else if (what == "cut") oe.Cut();
-        else if (what == "copy") oe.Copy();
-        else if (what == "paste") oe.Paste();
+        if (what == "undo") ed.Handle(oe.Undo());
+        else if (what == "redo") ed.Handle(oe.Redo());
+        else if (what == "cut") ed.Handle(oe.Cut());
+        else if (what == "copy") ed.Handle(oe.Copy());
+        else if (what == "paste") ed.Handle(oe.Paste());
         break;
     }
     default:
@@ -1117,15 +1440,389 @@ void Play(App& app, const std::string& how)
     app.dirty = true;
 }
 
+// C# Tracks.DoHint: what the field under the caret takes, in the status bar
+// and (unless Options' Disable Hints) as the tracks' tooltip.
+void ShowTracksHint(App& app)
+{
+    const std::string hint = app.editors.Patterns().Hint();
+    std::string line = hint;
+    std::replace(line.begin(), line.end(), '\n', ' ');
+    if (!hint.empty())
+        SetStatus(app, line);
+    (*app.ui)->global<GlInput>().set_hint(slint::SharedString(app.settings.disableHints ? "" : hint));
+}
+
+// ---- context menus (the original's ContextMenuStrips) ----------------------------
+struct MenuItem {
+    std::string id, text, shortcut;
+    bool enabled = true, checked = false, separator = false, submenu = false;
+};
+MenuItem Item(std::string id, std::string text, std::string shortcut = "", bool enabled = true)
+{
+    return {std::move(id), std::move(text), std::move(shortcut), enabled};
+}
+MenuItem Separator()
+{
+    MenuItem m;
+    m.separator = true;
+    return m;
+}
+MenuItem Submenu(std::string text)
+{
+    MenuItem m;
+    m.text = std::move(text);
+    m.submenu = true;
+    return m;
+}
+
+// x, y: logical window pixels.
+void ShowMenu(App& app, float x, float y, const std::vector<MenuItem>& items, const std::vector<MenuItem>& sub,
+              std::function<void(const std::string&)> handler)
+{
+    auto model = [](const std::vector<MenuItem>& v) {
+        std::vector<MenuEntry> out;
+        for (const MenuItem& m : v)
+            out.push_back({slint::SharedString(m.id), slint::SharedString(m.text), slint::SharedString(m.shortcut),
+                           m.enabled, m.checked, m.separator, m.submenu});
+        return std::make_shared<slint::VectorModel<MenuEntry>>(out);
+    };
+    // the check column, the text, a gap and the shortcut, at ~7 px a character
+    auto width = [](const std::vector<MenuItem>& v) {
+        size_t text = 0, keys = 0;
+        for (const MenuItem& m : v) {
+            text = std::max(text, m.text.size());
+            keys = std::max(keys, m.submenu ? size_t{1} : m.shortcut.size());
+        }
+        return std::max(120.0f, 6.0f + 28.0f + 7.0f * static_cast<float>(text) + 28.0f + 7.0f * static_cast<float>(keys) + 14.0f);
+    };
+    const ContextMenu& cm = (*app.ui)->global<ContextMenu>();
+    cm.set_width(width(items));
+    cm.set_sub_width(width(sub));
+    cm.set_items(model(items));
+    cm.set_sub_items(model(sub));
+    cm.set_x(x);
+    cm.set_y(y);
+    app.menuHandler = std::move(handler);
+    cm.set_visible(true);
+    app.dirty = true;
+}
+
+void Action(App& app, const std::string& a);
+// C# JoinTracks_Execute: another module (picked from a file here: the
+// original listed its other open windows) joins as the next chip.
+void JoinChip(App& app)
+{
+    if (app.song.ChipCount() >= 3)
+        return;
+    PickOpen(app, {{"Modules", "vt2;pt3;pt2;pt1;stc;stp;sqt;asc;psc;psm;fls;ftc;gtr;fxm;ay;txt"}, {"All files", "*"}},
+             [&app](const std::string& path) {
+                 Song other;
+                 std::string error;
+                 if (!other.Load(path, error)) {
+                     SetStatus(app, error);
+                     return;
+                 }
+                 int added = 0;
+                 for (auto& m : other.TakeModules())
+                     if (app.song.AddChip(std::move(m)))
+                         added++;
+                 if (!added)
+                     return;
+                 const std::string keep = app.song.Path();
+                 SongChanged(app);
+                 app.song.SetPath(keep);
+                 app.modified = true;
+                 SetStatus(app, "Joined " + std::filesystem::path(path).filename().string() + " (" +
+                                    std::to_string(app.song.ChipCount()) + " chips)");
+             });
+}
+
+// C# LoadPattern: a .vtp's [Pattern] section into the shown pattern of `chip`.
+void LoadPatternFile(App& app, int chip, const std::string& path)
+{
+    std::ifstream in(path, std::ios::binary);
+    std::vector<std::string> lines;
+    for (std::string l; std::getline(in, l);) {
+        if (!l.empty() && l.back() == '\r')
+            l.pop_back();
+        lines.push_back(l);
+    }
+    auto equalsNoCase = [](const std::string& a, const char* b) {
+        return a.size() == std::strlen(b) &&
+               std::equal(a.begin(), a.end(), b, [](char x, char y) { return std::toupper(x) == std::toupper(y); });
+    };
+    size_t i = 0;
+    while (i < lines.size() && !equalsNoCase(lines[i], "[PATTERN]"))
+        i++;
+    if (i == lines.size()) {
+        SetStatus(app, "Pattern Data Not Found");
+        return;
+    }
+    size_t k = i + 1;
+    while (k < lines.size() && !equalsNoCase(lines[k], "DECNOISE") && !equalsNoCase(lines[k], "HEXNOISE"))
+        k++;
+    if (k == lines.size()) {
+        SetStatus(app, "Noise Mode (DECNOISE/HEXNOISE) Not Specified");
+        return;
+    }
+    const bool decNoise = equalsNoCase(lines[k], "DECNOISE");
+    std::vector<std::string> data(lines.begin() + static_cast<std::ptrdiff_t>(k + 1), lines.end());
+    auto pattern = std::make_unique<vt::Pattern>();
+    if (vt::Pattern::LoadPatternDataTxt(data, *pattern, decNoise) != 0) {
+        SetStatus(app, "Bad File Structure");
+        return;
+    }
+    app.editors.SetCurrentChip(chip);
+    editor::PatternEditor& pe = app.editors.Patterns();
+    vt::VTM* m = app.song.Module(chip);
+    if (!m)
+        return;
+    pe.SavePatternUndo();
+    {
+        auto lock = vt::WaveOutAPI::LockAudio();
+        m->Patterns[static_cast<size_t>(pe.PatternIndex())] = std::move(pattern);
+    }
+    pe.SavePatternRedo();
+    pe.SelectPattern(pe.PatternIndex());
+    app.modified = true;
+    PatternFieldsChanged(app);
+}
+
+void SetLowLight(App& app, int chip, int n)
+{
+    if (chip < 0 || chip >= 3)
+        return;
+    app.editors.Patterns().llTemplate[static_cast<size_t>(chip)] = std::clamp(n, 0, 9);
+    RefreshChips(app);
+}
+
+// The position list's menu items on position `pos` of `chip` (C# MainForm
+// PopupMenu1 handlers; the selection is the one position here).
+void PositionCommand(App& app, int chip, int pos, const std::string& id)
+{
+    EditorHost& ed = app.editors;
+    ed.SetCurrentChip(chip);
+    editor::PatternEditor& pe = ed.Patterns();
+    using Op = EditorHost::PositionOp;
+    auto done = [&app](const editor::EditorRequests& r) {
+        app.editors.Handle(r);
+        app.modified = true;
+        PositionsChanged(app);
+        PatternFieldsChanged(app);
+    };
+    // the menu's order: Light5..Light1, Default, Red, Green, Blue, Maroon, Purple, Gray, Teal
+    static const editor::PositionColor colors[] = {
+        editor::PositionColor::Light5, editor::PositionColor::Light4, editor::PositionColor::Light3,
+        editor::PositionColor::Light2, editor::PositionColor::Light1, editor::PositionColor::Default,
+        editor::PositionColor::Red,    editor::PositionColor::Green,  editor::PositionColor::Blue,
+        editor::PositionColor::Maroon, editor::PositionColor::Purple, editor::PositionColor::Gray,
+        editor::PositionColor::Teal};
+    // C#: Renumber and Clean are off while the whole module plays
+    const bool modulePlays = app.song.Playing() && vt::AY::PlayMode == vt::PlayModes::PlayModule;
+    if (id.rfind("pos-color:", 0) == 0) {
+        const int i = std::atoi(id.c_str() + 10);
+        if (i >= 0 && i < 13)
+            done(pe.SetPositionColor(pos, pos, colors[i]));
+    } else if (id == "pos-reset-colors") {
+        if (AskYesNo(app, "Delete All Colors?"))
+            done(pe.ResetPositionColors());
+    } else if (id == "pos-insert") {
+        ed.EditPosition(Op::Insert, pos);
+        done({});
+    } else if (id == "pos-delete") {
+        ed.EditPosition(Op::Delete, pos);
+        done({});
+    } else if (id == "pos-duplicate") {
+        ed.EditPosition(Op::Duplicate, pos);
+        done({});
+    } else if (id == "pos-clone") {
+        ed.EditPosition(Op::Clone, pos);
+        done({});
+    } else if (id == "pos-set-loop") {
+        ed.EditPosition(Op::SetLoop, pos);
+        done({});
+    } else if (id == "pos-renumber") {
+        if (!modulePlays)
+            done(pe.RenumberPatterns());
+    } else if (id == "pos-clean") {
+        if (!modulePlays)
+            done(pe.CleanPatterns(pos, pos));
+    } else if (id == "pos-fill-empty") {
+        done(pe.AutoNumeratePatterns(pos));
+    } else if (id == "pos-patterns-length") {
+        // C# ChangePatternsLength1_Click: InputQuery until a number 1..256
+        dialogs::AskText("Enter New Length For Selected Patterns From 1 to 256", "",
+                         [&app, chip, pos, done](const std::string& text) {
+                             char* end = nullptr;
+                             const long n = std::strtol(text.c_str(), &end, 10);
+                             if (text.empty() || *end != 0 || n < 1 || n > 256) {
+                                 PositionCommand(app, chip, pos, "pos-patterns-length");
+                                 return;
+                             }
+                             app.editors.SetCurrentChip(chip);
+                             done(app.editors.Patterns().ChangePatternsLength(static_cast<int>(n), pos, pos));
+                         });
+    }
+}
+
+// C# SamplesMenu / OrnamentsMenu: the strip's right-click menu (the cell
+// under the pointer is selected first).
+void ShowStripMenu(App& app, int chip, bool orn, float x, float y)
+{
+    EditorHost& ed = app.editors;
+    editor::SampleEditor& se = ed.Samples(chip);
+    editor::OrnamentEditor& oe = ed.Ornaments(chip);
+    const int shown = orn ? oe.OrnamentIndex() : se.SampleIndex();
+    const int copied = orn ? oe.copiedOrnament : se.copiedSample;
+    // the strips' labels: 1..9 then A..V
+    auto cell = [](int n) {
+        return n < 10 ? std::string(1, static_cast<char>('0' + n)) : std::string(1, static_cast<char>('A' + n - 10));
+    };
+    const std::string what = orn ? "Ornament" : "Sample";
+    const bool canSwap = copied >= 1 && copied != shown;
+    const std::string swap = "Swap " + what + "s " + (canSwap ? cell(copied) + "<>" + cell(shown) : std::string("..."));
+    ShowMenu(app, x, y,
+             {Item("cut", "Cut " + what), Item("copy", "Copy " + what), Item("paste", "Paste " + what), Separator(),
+              Item("clear", "Clear " + what), Separator(), Item("swap", swap, "", canSwap),
+              Item("pack", "Pack " + what + "s")},
+             {}, [&app, chip, orn](const std::string& id) {
+                 EditorHost& ed = app.editors;
+                 ed.SetCurrentChip(chip);
+                 editor::SamOrnRequests r;
+                 if (orn) {
+                     editor::OrnamentEditor& oe = ed.Ornaments(chip);
+                     if (id == "cut") r = oe.CutAll();
+                     else if (id == "copy") r = oe.CopyAll();
+                     else if (id == "paste") r = oe.PasteWhole();
+                     else if (id == "clear") r = oe.Clear();
+                     else if (id == "swap") r = oe.SwapWithCopied();
+                     else if (id == "pack") r = oe.Pack();
+                 } else {
+                     editor::SampleEditor& se = ed.Samples(chip);
+                     if (id == "cut") r = se.Cut();
+                     else if (id == "copy") r = se.CopyAll();
+                     else if (id == "paste") r = se.PasteWhole();
+                     else if (id == "clear") r = se.Clear();
+                     else if (id == "swap") r = se.SwapWithCopied();
+                     else if (id == "pack") r = se.Pack();
+                 }
+                 ed.Handle(r);
+                 if (r.modified)
+                     app.modified = true;
+                 FieldsChanged(app);
+                 dialogs::PositionsChanged();  // Toggle Samples' used list
+             });
+}
+
+// C# MainForm.PopupMenu2: the tracks' right-click menu.
+void ShowTracksMenu(App& app, float x, float y)
+{
+    editor::PatternEditor& pe = app.editors.Patterns();
+    ShowMenu(app, x, y,
+             {Item("undo", "Undo", "Ctrl+Z", pe.CanUndo()), Item("redo", "Redo", "Ctrl+Shift+Z", pe.CanRedo()),
+              Separator(), Item("copy", "Copy", "Ctrl+C"), Item("cut", "Cut", "Ctrl+X"),
+              Item("paste", "Paste", "Ctrl+V"), Item("merge", "Merge"), Separator(), Submenu("Copy To..."),
+              Separator(), Item("transpose+1", "Transpose +1"), Item("transpose-1", "Transpose -1"),
+              Item("transpose+3", "Transpose +3"), Item("transpose-3", "Transpose -3"),
+              Item("transpose+5", "Transpose +5"), Item("transpose-5", "Transpose -5"),
+              Item("transpose+12", "Transpose +12"), Item("transpose-12", "Transpose -12"), Separator(),
+              Item("expand-pattern", "Expand Pattern"), Item("shrink-pattern", "Shrink Pattern"),
+              Item("split-pattern", "Split Pattern"), Item("pack-pattern", "Pattern Packer"), Separator(),
+              Item("swap-channels-left", "Swap Channels Left"), Item("swap-channels-right", "Swap Channels Right")},
+             {Item("copy-openmpt", "OpenMPT", "Ctrl+Shift+M"), Item("copy-renoise", "Renoise", "Ctrl+Shift+R"),
+              Item("copy-famitracker", "FamiTracker", "Ctrl+Shift+F")},
+             [&app](const std::string& id) { Action(app, id); });
+}
+
+// C# MainForm.PopupMenu1: the position list's menu, on position `pos`.
+void ShowPositionMenu(App& app, int chip, int pos, float x, float y)
+{
+    static const char* colors[] = {"Light5", "Light4", "Light3", "Light2", "Light1", "Default", "Red",
+                                   "Green",  "Blue",   "Maroon", "Purple", "Gray",   "Teal"};
+    std::vector<MenuItem> sub;
+    for (int i = 0; i < 13; i++)
+        sub.push_back(Item("pos-color:" + std::to_string(i), colors[i]));
+    ShowMenu(app, x, y,
+             {Submenu("Set Color"), Item("pos-reset-colors", "Reset Color"), Separator(),
+              Item("pos-set-loop", "Set Loop Position"), Separator(), Item("pos-insert", "Insert Position", "Ins"),
+              Item("pos-delete", "Delete Position", "Del"), Item("pos-duplicate", "Duplicate Position"),
+              Item("pos-clone", "Clone Position"), Separator(), Item("pos-patterns-length", "Change Patterns Length..."),
+              Separator(), Item("pos-renumber", "Renumber Patterns"), Item("pos-fill-empty", "Fill Empty Positions"),
+              Item("pos-clean", "Clean Selected Pattern(s)")},
+             sub, [&app, chip, pos](const std::string& id) { PositionCommand(app, chip, pos, id); });
+}
+
+// C# ChildForm.LowLightMenu1 (AutoLL).
+void ShowLowLightMenu(App& app, int chip, float x, float y)
+{
+    static const char* names[] = {"0: Disabled",     "1: [x][ ]",       "2: [ ][x]",       "3: [x][ ][ ]",
+                                  "4: [ ][x][ ]",    "5: [ ][ ][x]",    "6: [x][ ][ ][ ]", "7: [ ][x][ ][ ]",
+                                  "8: [ ][ ][x][ ]", "9: [ ][ ][ ][x]"};
+    std::vector<MenuItem> items;
+    const int cur = app.editors.Patterns().llTemplate[static_cast<size_t>(chip)];
+    for (int i = 0; i < 10; i++) {
+        MenuItem m = Item(std::to_string(i), names[i]);
+        m.checked = i == cur;
+        items.push_back(m);
+    }
+    ShowMenu(app, x, y, items, {}, [&app, chip](const std::string& id) {
+        SetLowLight(app, chip, std::atoi(id.c_str()));
+    });
+}
+
 void Action(App& app, const std::string& a)
 {
     MainWindow& ui = **app.ui;
-    if (a == "new") {
+    if (a == "new" || a == "new-ts" || a == "new-ts3") {
         if (ConfirmDiscard(app)) {
-            app.song.New();
+            app.song.New(a == "new-ts3" ? 3 : a == "new-ts" ? 2 : 1);
             app.modified = false;
             SongChanged(app);
         }
+    } else if (a == "join") {
+        JoinChip(app);
+    } else if (a == "save-template") {
+        // C# SaveAsTemplate_Execute: the song becomes the startup template
+        const std::string path =
+            (std::filesystem::path(Settings::FilePath()).parent_path() / "template.vt2").string();
+        std::string error;
+        const std::string keep = app.song.Path();
+        if (app.song.Save(path, true, error)) {
+            app.song.SetPath(keep);
+            app.settings.templateSong = path;
+            app.settings.startupAction = 0;
+            app.settings.Save();
+            ShowMessage(app, "Done. Song Is Successfully Saved as a Startup Template.");
+        } else {
+            SetStatus(app, error);
+        }
+    } else if (a == "save-as-modules") {
+        // C# SaveAsTwoModules_Execute: each chip a module of its own
+        // (NAME.1.vt2, NAME.2.vt2...; C# asked for each file in turn)
+        if (app.song.ChipCount() < 2) {
+            SetStatus(app, "Not a TurboSound song.");
+            return;
+        }
+        const std::string stem =
+            app.song.Path().empty() ? "Untitled" : std::filesystem::path(app.song.Path()).stem().string();
+        PickSave(app, {{"Vortex Tracker text module", "vt2"}}, stem + ".vt2",
+                 [&app](const std::string& path, std::string& error) {
+                     const std::filesystem::path p(path);
+                     std::string names;
+                     for (int c = 0; c < app.song.ChipCount(); c++) {
+                         std::filesystem::path out = p.parent_path() / (p.stem().string() + "." +
+                                                                         std::to_string(c + 1) + ".vt2");
+                         std::ofstream f(out, std::ios::binary | std::ios::trunc);
+                         if (!f) {
+                             error = "Can't write " + out.string();
+                             return false;
+                         }
+                         vt::VTModule::VTM2TextFile(f, *app.song.Module(c), false, 3);
+                         names += (names.empty() ? "" : ", ") + out.filename().string();
+                     }
+                     SetStatus(app, "Saved " + names);
+                     return true;
+                 });
     } else if (a == "open") {
         static const SDL_DialogFileFilter filters[] = {
             {"Modules", "vt2;pt3;pt2;pt1;stc;stp;sqt;asc;psc;psm;fls;ftc;gtr;fxm;ay;txt"},
@@ -1183,7 +1880,10 @@ void Action(App& app, const std::string& a)
         vt::AY::LoopAllowed = ui.get_looping();
     } else if (a == "toggle-looping-all") {
         vt::Main::LoopAllAllowed = ui.get_looping_all();
-    } else if (a == "undo" || a == "redo" || a == "cut" || a == "copy" || a == "paste" || a.rfind("copy-", 0) == 0) {
+    } else if (a == "undo" || a == "redo" || a == "cut" || a == "copy" || a == "paste" || a == "merge" ||
+               a.rfind("copy-", 0) == 0 || a.rfind("transpose", 0) == 0 || a == "expand-pattern" ||
+               a == "shrink-pattern" || a == "split-pattern" || a == "pack-pattern" || a == "swap-channels-left" ||
+               a == "swap-channels-right") {
         EditCommand(app, a);
     } else if (a == "plugin-manager") {
         RefreshPluginList(app);
@@ -1203,6 +1903,19 @@ void Action(App& app, const std::string& a)
         SDL_MaximizeWindow(app.window);
     } else if (a == "normal") {
         SDL_RestoreWindow(app.window);
+    } else if (a == "menu:tracks") {  // for scripted screenshots
+        ShowTracksMenu(app, 200, 300);
+    } else if (a == "menu:positions") {
+        ShowPositionMenu(app, app.editors.CurrentChip(), 0, 100, 200);
+    } else if (a == "menu:lowlight") {
+        ShowLowLightMenu(app, app.editors.CurrentChip(), 8, 250);
+    } else if (a.rfind("lowlight:", 0) == 0) {
+        SetLowLight(app, app.editors.CurrentChip(), std::atoi(a.c_str() + 9));
+    } else if (a.rfind("channel:", 0) == 0) {
+        // channel:CHIP:CHANNEL:WHAT (0 mute 1 solo 2 tone 3 noise 4 envelope)
+        int chip = 0, ch = 0, what = 0;
+        if (std::sscanf(a.c_str(), "channel:%d:%d:%d", &chip, &ch, &what) == 3)
+            ChannelToggle(app, chip, ch, what);
     } else {
         SetStatus(app, "Not implemented yet: " + a);
     }
@@ -1242,15 +1955,11 @@ void WireUi(App& app)
         PushChip(app, chip);
         FieldsChanged(app);
     });
-    song.on_mute_toggled([&app](int chip, bool on) {
-        app.chipViews[static_cast<size_t>(chip)].mute = on;
-        PushChip(app, chip);
-        SetStatus(app, "Not implemented yet: mute a song");
+    song.on_mute_toggled([&app](int, bool) {
+        AllMuteSolo(app, false);
     });
-    song.on_solo_toggled([&app](int chip, bool on) {
-        app.chipViews[static_cast<size_t>(chip)].solo = on;
-        PushChip(app, chip);
-        SetStatus(app, "Not implemented yet: solo a song");
+    song.on_solo_toggled([&app](int, bool) {
+        AllMuteSolo(app, true);
     });
     // the Options and Info tabs: straight into the chip's module
     const SongOptions& so = ui.global<SongOptions>();
@@ -1337,8 +2046,29 @@ void WireUi(App& app)
 
     // ---- the Patterns tab ----
     const PatternsTab& pt = ui.global<PatternsTab>();
-    pt.on_load([&app](int chip) { app.editors.SetCurrentChip(chip); Action(app, "open"); });
-    pt.on_save([&app](int chip) { app.editors.SetCurrentChip(chip); Action(app, "save"); });
+    // C# LoadPatternButton_Click / SavePatternButton_Click: the shown pattern
+    // from / to a .vtp text file
+    pt.on_load([&app](int chip) {
+        app.editors.SetCurrentChip(chip);
+        PickOpen(app, {{"Pattern Files", "vtp"}, {"Text Files", "txt"}, {"All Files", "*"}},
+                 [&app, chip](const std::string& path) { LoadPatternFile(app, chip, path); });
+    });
+    pt.on_save([&app](int chip) {
+        app.editors.SetCurrentChip(chip);
+        const int p = app.editors.Patterns().PatternIndex(chip);
+        PickSave(app, {{"Pattern Files", "vtp"}, {"Text Files", "txt"}, {"All Files", "*"}},
+                 "Pattern " + std::to_string(p) + ".vtp", [&app, chip, p](const std::string& path, std::string& error) {
+                     const vt::VTM* m = app.song.Module(chip);
+                     std::ofstream out(path, std::ios::binary | std::ios::trunc);
+                     if (!m || !out) {
+                         error = "Can't write " + path;
+                         return false;
+                     }
+                     out << "[Pattern]\r\n" << (vt::Main::DecBaseNoiseOn ? "DecNoise" : "HexNoise") << "\r\n";
+                     vt::VTM::SavePattern(out, *m, p, editor::PatternEditor::TracksCursorXLeft());
+                     return static_cast<bool>(out);
+                 });
+    });
     pt.on_pattern_edited([&app](int chip, int p) { app.editors.SetCurrentChip(chip);
         app.editors.Patterns().SelectPattern(p);
         PatternFieldsChanged(app);
@@ -1520,6 +2250,54 @@ void WireUi(App& app)
         if (i >= 0 && i < static_cast<int>(app.demoSongs.size()))
             OpenFile(app, app.demoSongs[static_cast<size_t>(i)]);
     });
+    // C# Load/Save Sample / Ornament buttons
+    st.on_load([&app](int chip, int kind) {
+        app.editors.SetCurrentChip(chip);
+        const bool orn = kind == 1;
+        PickOpen(app,
+                 {{orn ? "Ornament Files" : "Sample Files", orn ? "vto" : "vts"}, {"Text Files", "txt"}, {"All Files", "*"}},
+                 [&app, chip, orn](const std::string& path) {
+                     app.editors.SetCurrentChip(chip);
+                     std::string error;
+                     if (!app.editors.LoadFile(orn, path, error))
+                         SetStatus(app, error);
+                     FieldsChanged(app);
+                 });
+    });
+    st.on_save([&app](int chip, int kind) {
+        app.editors.SetCurrentChip(chip);
+        const bool orn = kind == 1;
+        const int n = orn ? app.editors.Ornaments(chip).OrnamentIndex() : app.editors.Samples(chip).SampleIndex();
+        PickSave(app,
+                 {{orn ? "Ornament Files" : "Sample Files", orn ? "vto" : "vts"}, {"Text Files", "txt"}, {"All Files", "*"}},
+                 (orn ? "Ornament " : "Sample ") + std::to_string(n) + (orn ? ".vto" : ".vts"),
+                 [&app, chip, orn, n](const std::string& path, std::string& error) {
+                     const vt::VTM* m = app.song.Module(chip);
+                     std::ofstream out(path, std::ios::binary | std::ios::trunc);
+                     if (!m || !out) {
+                         error = "Can't write " + path;
+                         return false;
+                     }
+                     out << (orn ? "[Ornament]\r\n" : "[Sample]\r\n");
+                     if (orn)
+                         vt::VTM::SaveOrnament(out, *m, n);
+                     else
+                         vt::VTM::SaveSample(out, *m, n);
+                     // into the shown browser folder: list it again
+                     for (int k = 0; k < 2; k++)
+                         if (std::filesystem::path(path).parent_path() ==
+                             std::filesystem::path(app.browsers[static_cast<size_t>(k)].currentDir)) {
+                             app.browsers[static_cast<size_t>(k)].InitDir();
+                             RefreshBrowser(app, k);
+                         }
+                     return static_cast<bool>(out);
+                 });
+    });
+    st.on_recalc_tones([&app](int chip, bool on) {
+        app.editors.Samples(chip).recalcTones = on;
+        app.chipViews[static_cast<size_t>(chip)].recalc_tones = on;
+        PushChip(app, chip);
+    });
     st.on_unloop([&app](int chip, int) { app.editors.SetCurrentChip(chip);
         dialogs::ShowUnloop([&app](int count, bool calcSlides) {
             app.editors.Samples().Unloop(count, calcSlides);
@@ -1551,6 +2329,48 @@ void WireUi(App& app)
     };
     ed.onMessage = [&app](const std::string& m) { SetStatus(app, m); };
     ed.onFieldsChanged = [&app] { FieldsChanged(app); };
+    ed.onSoloChannel = [&app](int chip, int ch) { SoloChannelKey(app, chip, ch); };
+    pt.on_channel_toggle([&app](int chip, int ch, int what) { ChannelToggle(app, chip, ch, what); });
+    pt.on_join([&app](int chip) {
+        app.editors.SetCurrentChip(chip);
+        JoinChip(app);
+    });
+    // C# DisconnectButton_Click: the chip leaves the TurboSound song
+    pt.on_disconnect([&app](int chip) {
+        if (app.song.ChipCount() < 2 || !AskYesNo(app, "Are You Sure You Want to Disconnect the Track?"))
+            return;
+        const std::string keep = app.song.Path();
+        app.song.RemoveChip(chip);
+        SongChanged(app);
+        app.song.SetPath(keep);
+        app.modified = true;
+    });
+    pt.on_position_menu([&app](int chip, int pos, float x, float y) {
+        app.editors.SetCurrentChip(chip);
+        ShowPositionMenu(app, chip, pos, x, y);
+    });
+    pt.on_lowlight_menu([&app](int chip, float x, float y) { ShowLowLightMenu(app, chip, x, y); });
+    // C# AutoEnv0Button / AutoEnv1Button / AutoEnvToggleButton
+    pt.on_auto_env_clicked([&app](int chip, int which) {
+        app.editors.SetCurrentChip(chip);
+        editor::PatternEditor& pe = app.editors.Patterns();
+        if (which == 1) {
+            pe.ToggleStdAutoEnv();
+        } else {
+            pe.autoEnv = true;
+            pe.stdAutoEnvIndex = -1;
+            int& v = which == 0 ? pe.autoEnv0 : pe.autoEnv1;
+            v = v == 9 ? 1 : v + 1;
+        }
+        RefreshChips(app);
+    });
+    (*app.ui)->global<ContextMenu>().on_activated([&app](const slint::SharedString& id) {
+        auto handler = std::move(app.menuHandler);
+        app.menuHandler = nullptr;
+        if (handler)
+            handler(std::string(id));
+        app.dirty = true;
+    });
 
     // ---- the GL views ----
     const GlInput& gl = ui.global<GlInput>();
@@ -1576,6 +2396,8 @@ void WireUi(App& app)
             return false;
         app.editors.KeyDown(chip, ToView(v), k);
         PatternFieldsChanged(app);
+        if (ToView(v) == EditorHost::View::Pattern)
+            ShowTracksHint(app);
         return true;
     });
     gl.on_key_released([&app](int chip, GlView v, const slint::private_api::KeyEvent& e) {
@@ -1605,6 +2427,17 @@ void WireUi(App& app)
         m.y = y * scale;
         app.editors.Mouse(chip, ToView(v), m);
         PatternFieldsChanged(app);
+        if (m.type == editor::MouseEvent::Type::Press && ToView(v) == EditorHost::View::Pattern)
+            ShowTracksHint(app);
+        // the original's ContextMenuStrips open on the right button's release
+        if (m.type == editor::MouseEvent::Type::Release && m.button == editor::MouseButton::Right && chip >= 0 &&
+            chip < 3) {
+            const gfx::Rect& r = app.views[static_cast<size_t>(chip)][static_cast<size_t>(v)];
+            if (ToView(v) == EditorHost::View::Pattern)
+                ShowTracksMenu(app, r.x + x, r.y + y);
+            else if (ToView(v) == EditorHost::View::SampleStrip || ToView(v) == EditorHost::View::OrnamentStrip)
+                ShowStripMenu(app, chip, ToView(v) == EditorHost::View::OrnamentStrip, r.x + x, r.y + y);
+        }
     });
     gl.on_scrolled([&app](int chip, GlView v, float x, float y, float, float dy) {
         editor::MouseEvent m;
@@ -1662,7 +2495,11 @@ void LayoutViews(App& app, float scale)
             PushChip(app, c);
         }
     }
-    const gfx::Rect& p = app.views[0][0];
+    // any chip's pattern view gives the width
+    gfx::Rect p{};
+    for (int c = 0; c < chips && p.w <= 0; c++)
+        if (app.editors.TabOf(c) == EditorHost::Tab::Patterns)
+            p = app.views[static_cast<size_t>(c)][0];
     // the window as wide as the pattern editor, once
     if (!app.sized && p.w > 0) {
         app.sized = true;
@@ -1697,6 +2534,41 @@ void UpdateTimes(App& app)
         ui.set_status_ints(slint::SharedString(ints));
     if (std::string(ui.get_status_time()) != time)
         ui.set_status_time(slint::SharedString(time));
+}
+
+// C# BackupTimer_Tick / SaveModuleBackup: every AutoBackupsMins minutes an
+// edited song with a file of its own (not a demo song) is saved beside it
+// as "NAME ver 001.vt2"; the version goes up every 25 minutes of editing
+// (ChangeBackupVersion).
+void AutoBackup(App& app)
+{
+    const uint64_t now = SDL_GetTicks();
+    if (app.lastBackup == 0)
+        app.lastBackup = app.lastBackupVersion = now;
+    if (app.modified && now - app.lastBackupVersion >= 1500000) {
+        app.backupVersion++;
+        app.lastBackupVersion = now;
+    }
+    if (!app.settings.autoBackups || now - app.lastBackup < static_cast<uint64_t>(std::max(1, app.settings.backupMinutes)) * 60000)
+        return;
+    app.lastBackup = now;
+    const std::string& path = app.song.Path();
+    if (!app.modified || path.empty() || app.song.Empty() || app.exporting ||
+        std::find(app.demoSongs.begin(), app.demoSongs.end(), path) != app.demoSongs.end())
+        return;
+    std::filesystem::path p(path);
+    std::string stem = p.stem().string();
+    const size_t ver = stem.find(" ver ");  // a backup was opened: its song's name
+    if (ver != std::string::npos)
+        stem.resize(ver);
+    char suffix[24];
+    std::snprintf(suffix, sizeof suffix, " ver %03d.vt2", app.backupVersion);
+    const std::string backup = (p.parent_path() / (stem + suffix)).string();
+    const std::string keep = app.song.Path();
+    std::string error;
+    if (!app.song.Save(backup, true, error))
+        SetStatus(app, "Backup not saved: " + error);
+    app.song.SetPath(keep);
 }
 
 // The editor follows the sound being heard.
@@ -1792,6 +2664,7 @@ void Frame(App& app)
                 Play(app, "stop");
         });
     FollowPlayback(app);
+    AutoBackup(app);
     if (app.plugins)
         app.plugins->Pump();
     // the caret blinks every half second
@@ -2048,10 +2921,20 @@ int main(int argc, char** argv)
     // after the first frame, so the window is drawn before anything can ask
     // a question
     app.afterFirstFrame = [openPath, playAtStart, startTab, startPlugin, startActions] {
+        if (!openPath.empty()) {
+            OpenFile(app, openPath);
+        } else if (app.settings.startupAction == 0 && !app.settings.templateSong.empty() &&
+                   std::filesystem::exists(app.settings.templateSong)) {
+            // C# StartupAction 0: the template, as a new untitled song
+            std::string error;
+            if (app.song.Load(app.settings.templateSong, error)) {
+                app.song.SetPath("");
+                SongChanged(app);
+                app.modified = false;
+            }
+        }
         for (const std::string& a : startActions)
             Action(app, a);
-        if (!openPath.empty())
-            OpenFile(app, openPath);
         if (!startPlugin.empty() && app.plugins) {
             const int i = app.plugins->Find(startPlugin);
             if (i >= 0) {

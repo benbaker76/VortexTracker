@@ -2,6 +2,8 @@
 // folder (SDL_GetPrefPath; the browser's IndexedDB-backed one on the web).
 #pragma once
 
+#include "Themes.h"
+
 #include <string>
 #include <vector>
 
@@ -19,7 +21,8 @@ struct Settings {
     std::string face = "consolamono"; // one of gfx::MsdfText::FaceNames(): the original used Consolas
     int fontSize = 16;                // points, as the original's TrackFontSize (minimum 12)
     bool followPlay = true;
-    std::string theme = "FruityLoops";  // a C# colour theme by name (the original's screenshots); empty: built-in dark
+    std::string theme = "FruityLoops";  // a colour theme by name (the original's screenshots' one)
+    themes::ThemeList themeList;        // [ColorThemes]: the built-in ones and the user's
     // [Plugins]
     std::string plugins = "OrGen";    // the enabled ones, "a;b"
 

@@ -17,7 +17,7 @@ set(VT_WEB_DIR ${CMAKE_CURRENT_LIST_DIR})
 
 set(VT_WEB_EXPORTS
     _main _malloc _free
-    _vt_web_audio_render _vt_web_open_file _vt_web_song_path _vt_web_midi_ready
+    _vt_web_audio_render _vt_web_open_file _vt_web_picked_file _vt_web_song_path _vt_web_midi_ready
     _rtmidi_onMidiMessageProc)      # RtMidi's Web MIDI input calls it through ccall
 list(JOIN VT_WEB_EXPORTS "," _vt_web_exports)
 

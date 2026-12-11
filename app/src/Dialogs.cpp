@@ -32,6 +32,9 @@
 
 namespace dialogs {
 
+// (defined below, outside the file's anonymous namespace)
+void AskText(const std::string& prompt, const std::string& initial, std::function<void(const std::string&)> done);
+
 namespace {
 
 const MainWindow* g_ui = nullptr;
@@ -201,33 +204,39 @@ slint::Color Rgb(uint32_t c)
     return slint::Color::from_rgb_uint8((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF);
 }
 
-// The swatches (options_form.slint's table) from the theme. The rewrite's
-// sample/ornament editors take their colours from the pattern roles, so
-// those swatches show the roles they use.
+// options_form.slint's swatch index -> the theme's role (C# SetupColorBars)
+constexpr themes::Role SwatchRole[36] = {
+    themes::Background,       themes::SelLineBackground, themes::HighlBackground,    themes::OutBackground,
+    themes::OutHlBackground,  themes::SamOrnBackground,  themes::SamOrnSelBackground, themes::Text,
+    themes::SelLineText,      themes::HighlText,         themes::OutText,            themes::SamOrnText,
+    themes::SamOrnSelText,    themes::LineNum,           themes::SelLineNum,         themes::HighlLineNum,
+    themes::SamOrnLineNum,    themes::SamOrnSelLineNum,  themes::Envelope,           themes::SelEnvelope,
+    themes::Noise,            themes::SelNoise,          themes::SamNoise,           themes::SamSelNoise,
+    themes::Note,             themes::SelNote,           themes::NoteParams,         themes::SelNoteParams,
+    themes::NoteCommands,     themes::SelNoteCommands,   themes::Separators,         themes::OutSeparators,
+    themes::SamOrnSeparators, themes::SamOrnTone,        themes::SamOrnSelTone,      themes::FullScreenBackground,
+};
+
+// The swatches from the theme (C# SetupColorBars).
 void FillColors(const std::string& themeName)
 {
-    editor::PatternTheme t;
-    if (!themeName.empty())
-        t = editor::PatternTheme::FromVT(themeName);
-    const uint32_t c[36] = {
-        t.ground,        t.selLineBackground, t.highlBackground, t.outBackground,  t.outHlBackground,
-        t.ground,        t.selLineBackground,                                                          // 5, 6 sam/orn
-        t.text,          t.selLineText,       t.highlText,       t.outText,        t.lineNum,
-        t.selLineText,                                                                                 // 11, 12
-        t.lineNum,       t.selLineNum,        t.highlLineNum,    t.lineNum,        t.selLineNum,       // 13..17
-        t.envelope,      t.selEnvelope,                                                                // 18, 19
-        t.noise,         t.selNoise,          t.noise,           t.selNoise,                           // 20..23
-        t.note,          t.selNote,           t.noteParams,      t.selNoteParams,                      // 24..27
-        t.noteCommands,  t.selNoteCommands,                                                            // 28, 29
-        t.separators,    t.outSeparators,     t.separators,                                            // 30..32
-        t.noteParams,    t.selNoteParams,                                                              // 33, 34
-        t.ground,                                                                                      // 35
-    };
+    const themes::ColorTheme& t = g_host.settings->themeList.Get(themeName);
     std::vector<slint::Color> v;
-    for (uint32_t x : c)
-        v.push_back(Rgb(x));
+    for (themes::Role r : SwatchRole)
+        v.push_back(Rgb(t.c[static_cast<size_t>(r)]));
     g_colors = std::make_shared<slint::VectorModel<slint::Color>>(v);
     Ui().global<OptionsForm>().set_colors(g_colors);
+}
+
+// The theme list (C# FillColorThemesList), the current one selected.
+void FillThemes()
+{
+    const Settings& s = *g_host.settings;
+    g_themes = s.themeList.Names();
+    const OptionsForm& o = Ui().global<OptionsForm>();
+    o.set_themes(Strings(g_themes));
+    o.set_theme(IndexOf(g_themes, s.themeList.Get(s.theme).name, 0));
+    FillColors(s.theme);
 }
 
 std::string Pick(const std::vector<std::string>& list, int index)
@@ -354,9 +363,7 @@ void FillOptions()
     o.set_table_name(S(vt::VTModule::NoteTableNames[static_cast<size_t>(std::clamp(s.defaultTable, 0, 5))]));
     o.set_priority(s.priority);
     // Appearance
-    g_themes = g_host.themeNames ? g_host.themeNames() : std::vector<std::string>{};
-    o.set_themes(Strings(g_themes));
-    o.set_theme(IndexOf(g_themes, s.theme, -1));
+    FillThemes();
     g_fonts = g_host.fontFaces ? g_host.fontFaces() : std::vector<std::string>{};
     o.set_fonts(Strings(g_fonts));
     o.set_font(IndexOf(g_fonts, s.face, -1));
@@ -457,15 +464,65 @@ void WireOptions()
             ApplyOptions();
         });
     });
+    // C# Load/Save/Rename/Delete/Copy ThemeButton_Click (ColorThemes)
     o.on_theme_button([](const slint::SharedString& what) {
-        // The C#'s theme files (.vtt): the rewrite has only the built-in themes so far
-        Status("Color themes: \"" + std::string(what) + "\" is not available yet");
+        Settings& s = *g_host.settings;
+        const std::string cur = s.themeList.Get(s.theme).name;
+        auto use = [](const std::string& name) {
+            g_host.settings->theme = name;
+            FillThemes();
+            if (g_host.applySettings)
+                g_host.applySettings();
+        };
+        const std::string w(what);
+        if (w == "save") {
+            if (g_host.pickSave)
+                g_host.pickSave({{"Vortex Tracker Theme", "vtt"}, {"All Files", "*"}}, cur + ".vtt",
+                                [cur](const std::string& path, std::string& error) {
+                                    if (themes::ThemeList::SaveVtt(path, g_host.settings->themeList.Get(cur)))
+                                        return true;
+                                    error = "Can't write " + path;
+                                    return false;
+                                });
+        } else if (w == "load") {
+            if (g_host.pickOpen)
+                g_host.pickOpen({{"Vortex Tracker Theme", "vtt"}, {"All Files", "*"}}, [use](const std::string& path) {
+                    const std::string name = g_host.settings->themeList.LoadVtt(path);
+                    if (name.empty())
+                        Status("Not a Vortex Tracker theme: " + path);
+                    else
+                        use(name);
+                });
+        } else if (w == "duplicate" || w == "rename") {
+            const bool rename = w == "rename";
+            AskText(rename ? "Enter a new name" : "Enter new theme name", rename ? cur : "",
+                    [rename, cur, use](const std::string& name) {
+                        themes::ThemeList& list = g_host.settings->themeList;
+                        if (!list.ValidName(name)) {
+                            Status("A theme needs a name of its own.");
+                            return;
+                        }
+                        if (rename ? list.Rename(cur, name) : list.Clone(cur, name))
+                            use(list.Get(name).name);
+                    });
+        } else if (w == "delete") {
+            if (s.themeList.All().size() <= 1 || !g_host.confirm || !g_host.confirm("Are you sure?"))
+                return;
+            s.themeList.Remove(cur);
+            use(s.themeList.All().front().name);
+        }
     });
     o.on_color_chosen([](int index, slint::Color c) {
-        if (g_colors && index >= 0 && index < static_cast<int>(g_colors->row_count()))
+        if (index < 0 || index >= 36)
+            return;
+        if (g_colors && index < static_cast<int>(g_colors->row_count()))
             g_colors->set_row_data(static_cast<size_t>(index), c);
-        if (g_host.themeColorChanged)
-            g_host.themeColorChanged(index, (unsigned(c.red()) << 16) | (unsigned(c.green()) << 8) | c.blue());
+        // the current theme changes (C# UpdateCurrentTheme)
+        Settings& s = *g_host.settings;
+        s.themeList.Get(s.theme).c[static_cast<size_t>(SwatchRole[index])] =
+            (unsigned(c.red()) << 16) | (unsigned(c.green()) << 8) | c.blue();
+        if (g_host.applySettings)
+            g_host.applySettings();
     });
     o.on_get_device_list([] {
         // "Default Device" and the output devices
@@ -768,6 +825,22 @@ void Init(const MainWindow& ui, DialogHost host)
 }
 
 DialogHost& Host() { return g_host; }
+
+// Delphi's InputQuery (input_query.slint); `done` only on OK.
+void AskText(const std::string& prompt, const std::string& initial, std::function<void(const std::string&)> done)
+{
+    const InputQueryForm& f = Ui().global<InputQueryForm>();
+    f.set_title("Vortex Tracker");
+    f.set_prompt(S(prompt));
+    f.set_text(S(initial));
+    f.on_done([done](bool ok) {
+        if (ok && done)
+            done(std::string(Ui().global<InputQueryForm>().get_text()));
+    });
+    f.set_shown(true);
+}
+
+
 
 void ShowOptions()
 {

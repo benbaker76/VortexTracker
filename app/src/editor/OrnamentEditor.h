@@ -18,6 +18,7 @@
 
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace vt {
@@ -85,6 +86,29 @@ public:
     SamOrnRequests SetOctave(int octave);
     // A plugin's ornament, as one undo step when undoable.
     SamOrnRequests Replace(int index, const vt::Ornament& value, bool undoable);
+    // The ornaments grid's menu "Cut" (C# CutOrnament1_Click): copy the whole
+    // ornament, then clear it (Cut above is the Edit menu's).
+    SamOrnRequests CutAll();
+    // C# ChildForm.SwapOrnaments (the ornaments grid's menu, "Swap Ornaments
+    // a<>b"): ornaments a and b (1..31) change places, and so do their
+    // numbers in every pattern of the module (all 256 lines; the C# only
+    // the lines within each pattern's length). One undo step (C#
+    // AddUndo(SwapOrnaments)). The pattern view must be redrawn too.
+    SamOrnRequests Swap(int a, int b);
+    // SwapOrnaments1_Click: the copied ornament with the shown one; resets
+    // copiedOrnament.
+    SamOrnRequests SwapWithCopied();
+    // C# PackOrnaments1_Click ("Pack Ornaments"): the ornaments move down
+    // over the empty ones (VTModule::IsOrnamentEmpty) by swaps; the patterns
+    // follow. One undo step (the C#: one per swap). Resets copiedOrnament.
+    SamOrnRequests Pack();
+    // C# Ornaments.CopiedOrnament: the ornament shown when Copy / Copy all /
+    // Cut last took it (or a part), -1 none. The grid's menu item reads
+    // "Swap Ornaments <copied><><shown>" and is enabled while copiedOrnament
+    // >= 0 and != OrnamentIndex(); otherwise "Swap Ornaments ...", disabled.
+    // (The C# never set it, so the item was always disabled.)
+    int copiedOrnament = -1;
+
     SamOrnRequests Undo();
     SamOrnRequests Redo();
     bool CanUndo() const { return undoPos_ > 0; }
@@ -112,6 +136,7 @@ private:
         int index = 1;
         vt::Ornament before, after;
         Cursor cursorBefore, cursorAfter;
+        std::vector<std::pair<int, int>> swaps;  // Swap / Pack: these swaps, in order (undo: reversed)
     };
 
     vt::Ornament& validate();
@@ -130,6 +155,10 @@ private:
     void clearShown();
     void clearSelection(SamOrnRequests& r);
     bool validCell(int col, int row) const;
+
+    void swapSlots(int a, int b);  // the swap itself, patterns included
+    void pushSwaps(std::vector<std::pair<int, int>> swaps, SamOrnRequests& r);
+    void replaySwaps(const UndoEntry& u, bool undo, SamOrnRequests& r);
 
     vt::VTM* vtm_ = nullptr;
     int ornamentIndex_ = 1;

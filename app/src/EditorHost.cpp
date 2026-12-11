@@ -98,21 +98,8 @@ void EditorHost::SetTab(int chip, Tab tab)
         onRedraw();
 }
 
-void EditorHost::SetTheme(const editor::PatternTheme& t)
+void EditorHost::SetTheme(const editor::PatternTheme& t, const editor::SamOrnTheme& so)
 {
-    editor::SamOrnTheme so = sampleViews_[0].Theme();
-    so.background = t.ground;
-    so.selBackground = t.selLineBackground;
-    so.text = t.text;
-    so.selText = t.selLineText;
-    so.lineNum = t.lineNum;
-    so.selLineNum = t.selLineNum;
-    so.noise = t.noise;
-    so.selNoise = t.selNoise;
-    so.separators = t.separators;
-    so.tone = t.noteParams;
-    so.selTone = t.selNoteParams;
-    so.highlBackground = t.highlBackground;
     for (int c = 0; c < Chips; c++) {
         patternViews_[static_cast<size_t>(c)].SetTheme(t);
         sampleViews_[static_cast<size_t>(c)].SetTheme(so);
@@ -368,8 +355,10 @@ void EditorHost::Mouse(int chip, View v, const editor::MouseEvent& e)
         editor::StripView& strip = v == View::SampleStrip ? sampleStrips_[i] : ornamentStrips_[i];
         if (e.type == editor::MouseEvent::Type::Wheel) {
             strip.Scroll(-e.wheelDelta);
-        } else if (e.type == editor::MouseEvent::Type::Press && e.button == editor::MouseButton::Left) {
-            if (strip.OnScrollbar(e.y)) {
+        } else if (e.type == editor::MouseEvent::Type::Press &&
+                   (e.button == editor::MouseButton::Left || e.button == editor::MouseButton::Right)) {
+            // a right click selects the cell too, before its menu (C# SamplesGrid_MouseUp)
+            if (e.button == editor::MouseButton::Left && strip.OnScrollbar(e.y)) {
                 strip.ScrollTo(e.x);
             } else if (const int n = strip.HitTest(e.x)) {
                 if (v == View::SampleStrip)
@@ -567,6 +556,8 @@ void EditorHost::previewStop()
 
 void EditorHost::handle(const editor::EditorRequests& r)
 {
+    if (r.toggleSoloChannel && r.soloChannel >= 0 && onSoloChannel)
+        onSoloChannel(patterns_.Chip(), r.soloChannel);
     if (r.stopPreview)
         previewStop();
     if ((r.previewLine || r.playPatternFromLine) && song_ && !SongPlaying()) {

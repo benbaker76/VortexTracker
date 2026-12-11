@@ -58,7 +58,7 @@ public:
     void SetFocus(int chip, View v);
     // The colours of all three editors (the sample/ornament editors take
     // theirs from the pattern editor's roles).
-    void SetTheme(const editor::PatternTheme& theme);
+    void SetTheme(const editor::PatternTheme& theme, const editor::SamOrnTheme& samOrn);
     uint32_t Ground() const { return patternViews_[0].Theme().ground; }
     void Draw(gfx::MsdfText& text, float seconds);
 
@@ -103,9 +103,14 @@ public:
     std::function<void(int chip, Tab)> onTabChanged; // an editor switched a window's tab
     std::function<void(const std::string&)> onMessage;
     std::function<void()> onFieldsChanged;           // sample/ornament number, length, loop, octave
+    std::function<void(int chip, int channel)> onSoloChannel;  // Caps Lock / Numpad * in the tracks
     std::function<bool()> isPlaying;                 // the module or a pattern plays
 
     bool Focused() const { return true; }
+
+    // What a command run from outside (a menu) asks for, as if its key did.
+    void Handle(const editor::EditorRequests& r) { handle(r); }
+    void Handle(const editor::SamOrnRequests& r) { handle(r); }
 
 private:
     void handle(const editor::EditorRequests& r);

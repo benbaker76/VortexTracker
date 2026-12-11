@@ -53,6 +53,20 @@ const VTThemeEntry VTThemes[] = {
 
 uint32_t Invert(uint32_t c) { return c ^ 0xFFFFFF; }
 
+// C# Tracks.BlendColor: `ratio` of the way from a to b.
+uint32_t Blend(uint32_t a, uint32_t b, double ratio)
+{
+    auto ch = [&](int shift) {
+        const double v = ratio * ((b >> shift) & 0xFF) + (1 - ratio) * ((a >> shift) & 0xFF);
+        return static_cast<uint32_t>(std::lround(v)) << shift;
+    };
+    return ch(16) | ch(8) | ch(0);
+}
+
+// C# ChildForm.LLTemplates: a '+' line keeps its colours, the others are
+// low-lit; template n (1..9) is entry n-1, 0 none.
+const char* const LLTemplates[] = {"+ ", " +", "+  ", " + ", "  +", "+   ", " +  ", "  + ", "   +"};
+
 const vt::Pattern& EmptyPattern()
 {
     static const vt::Pattern p;
@@ -139,6 +153,7 @@ struct PatternView::Frame {
     int hlStep = 4;
     std::array<int, 3> chanAlloc{0, 1, 2};
     std::array<bool, 3> muted{};
+    int llTemplate = 0;
     int playLine = -1;
     vt::NoteTableType noteTable = vt::NoteTableType::ASM;
 };
@@ -192,7 +207,8 @@ void PatternView::Draw(gfx::MsdfText& text, const PatternEditor& ed, int chip, i
     f.caret = caretOn && chip == ed.Chip() && !ed.IsSelected(chip) && !ed.trackPlaying;
     f.hlStep = ed.hlStep <= 0 ? 256 : ed.hlStep;
     f.chanAlloc = ed.chanAlloc;
-    f.muted = ed.muted;
+    f.muted = ed.muted[static_cast<size_t>(std::clamp(chip, 0, 2))];
+    f.llTemplate = ed.llTemplate[static_cast<size_t>(std::clamp(chip, 0, 2))];
     f.playLine = playLineIndex;
     f.noteTable = m->NoteTable;
     drawFrame(text, f);
@@ -238,9 +254,19 @@ void PatternView::drawFrame(gfx::MsdfText& text, const Frame& f)
     const vt::Pattern& pat = f.pattern ? *f.pattern : EmptyPattern();
     const int hl = f.hlStep;
     auto isHL = [&](int line) { return hl != 256 && line % hl == 0; };
+    // the low-light template (C# llDown): every colour of a low-lit line
+    // 80% of the way to its ground; never the cursor line
+    const std::string ll = f.llTemplate >= 1 && f.llTemplate <= 9 ? LLTemplates[f.llTemplate - 1] : "";
+    auto lowLit = [&](int line, int row) {
+        return !ll.empty() && row != f.center && line >= 0 && ll[static_cast<size_t>(line) % ll.size()] == ' ';
+    };
 
     cells_.clear();
     std::vector<uint32_t> bg(static_cast<size_t>(count)), fg(static_cast<size_t>(count));
+    auto dim = [&]() {
+        for (size_t i = 0; i < fg.size(); i++)
+            fg[i] = Blend(fg[i], bg[i], 0.8);
+    };
 
     auto emitRow = [&](int row, const std::string& s, const std::vector<uint32_t>& b, const std::vector<uint32_t>& c) {
         const float y = rect_.y + row * ch;
@@ -286,6 +312,8 @@ void PatternView::drawFrame(gfx::MsdfText& text, const Frame& f)
                 s.replace(0, static_cast<size_t>(2 + shift), LineNumber(line2));
             std::fill(bg.begin(), bg.end(), b);
             std::fill(fg.begin(), fg.end(), th.outText);
+            if (lowLit(line2, row))
+                dim();
             emitRow(row, s, bg, fg);
             if (blank)
                 prevTop = (row + 1);
@@ -382,6 +410,8 @@ void PatternView::drawFrame(gfx::MsdfText& text, const Frame& f)
                         fg[static_cast<size_t>(c)] = cc;
             }
         }
+        if (lowLit(line, y))
+            dim();
         // the selection and the caret invert what they cover
         auto invert = [&](int a, int z) {
             for (int c = std::max(0, a); c <= z && c < count; c++) {
@@ -412,6 +442,8 @@ void PatternView::drawFrame(gfx::MsdfText& text, const Frame& f)
                 s.replace(0, static_cast<size_t>(2 + shift), LineNumber(line));
             std::fill(bg.begin(), bg.end(), b);
             std::fill(fg.begin(), fg.end(), th.outText);
+            if (lowLit(line, row))
+                dim();
             emitRow(row, s, bg, fg);
             if (blank && nextBottom == 0)
                 nextBottom = row;

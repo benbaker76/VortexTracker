@@ -7,6 +7,10 @@
 // #ADADAD button borders, white fields, a blue (#0078D7) focus and hover.
 
 export global Win {
+    // the channel buttons' states (C# _red2 / _yellow2, Delphi BGR $8080FF / $00E0FF)
+    out property <color> state-red: #ff0000;
+    out property <color> state-red2: #ff8080;
+    out property <color> state-yellow: #ffe000;
     out property <color> face: #f0f0f0;
     out property <color> window: #ffffff;
     out property <color> text: #000000;
@@ -38,7 +42,7 @@ export global ToolTip {
 }
 
 // Shows a tooltip after the pointer has rested 600 ms on `area`.
-component TipTimer {
+export component TipTimer {
     in property <string> tip;
     in property <bool> hover;
     in property <length> ax;
@@ -79,13 +83,15 @@ export component WinButton inherits Rectangle {
     in property <bool> flat;
     in property <string> tooltip;
     in property <length> font-size: Win.font-size;
+    // the original's coloured states (C# SetButColor): transparent for none
+    in property <color> state-color: transparent;
     callback clicked();
 
     height: 20px;
     min-width: 20px;
     border-width: root.flat && !ta.has-hover ? 0px : 1px;
     border-color: !root.enabled ? #bfbfbf : ta.pressed || root.checked ? Win.pressed-border : ta.has-hover ? Win.hover-border : Win.button-border;
-    background: !root.enabled ? #cccccc : ta.pressed || root.checked ? Win.pressed : ta.has-hover ? Win.hover : root.flat ? transparent : Win.button;
+    background: root.state-color != transparent ? root.state-color : !root.enabled ? #cccccc : ta.pressed || root.checked ? Win.pressed : ta.has-hover ? Win.hover : root.flat ? transparent : Win.button;
 
     HorizontalLayout {
         alignment: center;
@@ -103,7 +109,7 @@ export component WinButton inherits Rectangle {
             text: root.text;
             font-size: root.font-size;
             font-weight: root.bold ? 700 : 400;
-            color: root.enabled ? Win.text : Win.disabled-text;
+            color: !root.enabled ? Win.disabled-text : root.state-color == transparent || root.state-color == Win.state-yellow ? Win.text : #ffffff;
             vertical-alignment: center;
             horizontal-alignment: center;
         }
@@ -336,6 +342,7 @@ export component WinTextBox inherits Rectangle {
     in property <length> font-size: Win.font-size;
     callback edited(string);
     callback accepted(string);
+    public function grab-focus() { input.focus(); input.select-all(); }
     height: 20px;
     background: Win.window;
     border-width: 1px;
@@ -509,6 +516,154 @@ export component ToolTipLayer inherits Rectangle {
         horizontal-alignment: center;
         vertical-alignment: center;
     }
+}
+
+// ---- Context menus ------------------------------------------------------------
+// The original's ContextMenuStrips (positions, tracks, samples / ornaments,
+// low-light, file browser). C++ fills ContextMenu and shows it; a click on
+// an item reports its id, a click outside dismisses it. One entry may open a
+// submenu (`sub-items`, beside it when hovered), as the position list's
+// Set Color.
+
+export struct MenuEntry {
+    id: string,
+    text: string,
+    shortcut: string,
+    enabled: bool,
+    checked: bool,
+    separator: bool,
+    submenu: bool,
+}
+
+export global ContextMenu {
+    in-out property <bool> visible;
+    in property <length> x;
+    in property <length> y;
+    in property <[MenuEntry]> items;
+    in property <[MenuEntry]> sub-items;
+    // the lists' widths (C++ measures the longest text and shortcut)
+    in property <length> width: 150px;
+    in property <length> sub-width: 150px;
+    callback activated(string);
+}
+
+component MenuList inherits Rectangle {
+    in property <[MenuEntry]> entries;
+    in property <length> list-width: 150px;
+    out property <int> hovered: -1;
+    out property <length> hovered-y;
+    callback picked(MenuEntry);
+    callback hover-changed(int, length);
+    property <length> row-h: 22px;
+    property <length> sep-h: 7px;
+    property <length> text-w: 0px;
+    width: root.list-width;
+    height: list.preferred-height + 6px;
+    background: #f2f2f2;
+    border-width: 1px;
+    border-color: #a0a0a0;
+    drop-shadow-blur: 4px;
+    drop-shadow-color: #00000040;
+    drop-shadow-offset-x: 2px;
+    drop-shadow-offset-y: 2px;
+    list := VerticalLayout {
+        y: 3px;
+        width: root.width;
+        padding-left: 2px;
+        padding-right: 2px;
+        for e[i] in root.entries: Rectangle {
+            height: e.separator ? root.sep-h : root.row-h;
+            background: !e.separator && e.enabled && ta.has-hover ? #91c9f7 : transparent;
+            border-color: !e.separator && e.enabled && ta.has-hover ? #6cb2ec : transparent;
+            border-width: 1px;
+            if e.separator: Rectangle {
+                x: 28px;
+                width: parent.width - 30px;
+                height: 1px;
+                background: #d7d7d7;
+            }
+            if !e.separator: HorizontalLayout {
+                padding-left: 6px;
+                padding-right: 8px;
+                spacing: 12px;
+                Text {
+                    width: 16px;
+                    text: e.checked ? "✓" : "";
+                    font-size: Win.ui-font-size;
+                    color: Win.text;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: e.text;
+                    font-size: Win.ui-font-size;
+                    color: e.enabled ? Win.text : Win.disabled-text;
+                    vertical-alignment: center;
+                }
+                Rectangle { horizontal-stretch: 1; min-width: 16px; }
+                Text {
+                    text: e.submenu ? "›" : e.shortcut;
+                    font-size: Win.ui-font-size;
+                    color: e.enabled ? Win.text : Win.disabled-text;
+                    vertical-alignment: center;
+                }
+            }
+            ta := TouchArea {
+                enabled: !e.separator;
+                changed has-hover => {
+                    if self.has-hover {
+                        root.hovered = i;
+                        root.hovered-y = parent.y;
+                        root.hover-changed(i, parent.y);
+                    }
+                }
+                clicked => {
+                    if e.enabled && !e.submenu { root.picked(e); }
+                }
+            }
+        }
+    }
+}
+
+// Over the whole window: the open menu and, under it, a click-catcher that
+// closes it.
+export component ContextMenuLayer inherits Rectangle {
+    visible: ContextMenu.visible;
+    property <int> sub-open: -1;
+    property <length> sub-y;
+    TouchArea {
+        clicked => { ContextMenu.visible = false; }
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                ContextMenu.visible = false;
+            }
+        }
+    }
+    main := MenuList {
+        x: min(ContextMenu.x, root.width - self.width - 2px);
+        y: min(ContextMenu.y, root.height - self.height - 2px);
+        entries: ContextMenu.items;
+        list-width: ContextMenu.width;
+        picked(e) => {
+            ContextMenu.visible = false;
+            ContextMenu.activated(e.id);
+        }
+        hover-changed(i, y) => {
+            root.sub-open = ContextMenu.items[i].submenu && ContextMenu.items[i].enabled ? i : -1;
+            root.sub-y = y;
+        }
+    }
+    if root.sub-open >= 0: MenuList {
+        x: main.x + main.width + self.width < root.width ? main.x + main.width - 3px : main.x - self.width + 3px;
+        y: min(main.y + root.sub-y, root.height - self.height - 2px);
+        entries: ContextMenu.sub-items;
+        list-width: ContextMenu.sub-width;
+        picked(e) => {
+            ContextMenu.visible = false;
+            root.sub-open = -1;
+            ContextMenu.activated(e.id);
+        }
+    }
+    changed visible => { root.sub-open = -1; }
 }
 
 // ---- Dialogs (app/ui/dialogs) ------------------------------------------------

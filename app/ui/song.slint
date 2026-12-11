@@ -5,7 +5,7 @@
 // their test lines and thumbnail strips) is drawn by the app with OpenGL in
 // GlArea holes; everything else is here.
 
-import { Win, WinButton, WinLabel, WinCheckBox, WinNumUpDown, WinTextBox, WinGroupFrame, WinRadioGroup, WinComboBox } from "win.slint";
+import { Win, TipTimer, WinButton, WinLabel, WinCheckBox, WinNumUpDown, WinTextBox, WinGroupFrame, WinRadioGroup, WinComboBox } from "win.slint";
 import "../resources/fonts/Arrows.ttf";
 
 export global Theme {
@@ -23,6 +23,8 @@ export global Theme {
 export enum GlView { pattern, sample-strip, sample-test-line, sample-editor, ornament-strip, ornament-test-line, ornament-editor }
 
 export global GlInput {
+    // the current chip's tracks' hint (C# Tracks.DoHint), "" when hints are off
+    in property <string> hint;
     // the chip's window, then the view
     callback geometry(int, GlView, length, length, length, length);
     callback key-pressed(int, GlView, KeyEvent) -> bool;
@@ -53,7 +55,7 @@ export component GlArea inherits Rectangle {
         key-pressed(event) => { GlInput.key-pressed(root.chip, root.view, event) ? EventResult.accept : EventResult.reject }
         key-released(event) => { GlInput.key-released(root.chip, root.view, event) ? EventResult.accept : EventResult.reject }
         focus-changed-event => { if self.has-focus { GlInput.focused(root.chip, root.view); } }
-        TouchArea {
+        ta := TouchArea {
             pointer-event(event) => {
                 if event.kind == PointerEventKind.down { focus.focus(); }
                 GlInput.pointer(root.chip, root.view, event, self.mouse-x, self.mouse-y);
@@ -64,6 +66,12 @@ export component GlArea inherits Rectangle {
         }
     }
     public function grab-focus() { focus.focus(); }
+    TipTimer {
+        tip: root.view == GlView.pattern && root.chip == SongWindows.current ? GlInput.hint : "";
+        hover: ta.has-hover;
+        ax: root.absolute-position.x + ta.mouse-x + 12px;
+        ay: root.absolute-position.y + ta.mouse-y + 20px;
+    }
 }
 
 // ---- the position strip (C# PositionsGrid, §2.2 row 3) --------------------
@@ -227,11 +235,12 @@ export struct ChipView {
     channel-w: [length],
     autohl-w: length,
     channel-names: [string],
-    ch-mute: [bool],
-    ch-solo: [bool],
-    tone-off: [bool],
-    noise-off: [bool],
-    env-off: [bool],
+    // the channel buttons: 0 off, 1 on, 2 on by another channel's solo
+    ch-mute: [int],
+    ch-solo: [int],
+    tone-off: [int],
+    noise-off: [int],
+    env-off: [int],
     lowlight: int,
     auto-hl: bool,
     hl-step: int,
@@ -245,6 +254,7 @@ export struct ChipView {
     so-octave: [int],
     so-tone-shift: [bool],
     so-browser-visible: [bool],
+    recalc-tones: bool,
     // Options tab
     chip-freq: int,
     chip-freq-manual: string,
@@ -294,6 +304,12 @@ export global PatternsTab {
     callback option-toggled(int, int, bool);  // 0 envelope as note, 1 last note params, 2 move between patterns
 }
 
+global Chan {
+    public pure function color(state: int) -> color {
+        return state == 1 ? Win.state-red : state == 2 ? Win.state-red2 : transparent;
+    }
+}
+
 component ChannelBox inherits Rectangle {
     in property <int> chip;
     in property <ChipView> data;
@@ -307,9 +323,11 @@ component ChannelBox inherits Rectangle {
         y: 9px;
         width: root.mute-w;
         toggle: true;
-        checked: root.data.ch-mute[root.ch];
+        controlled: true;
+        checked: false;
+        state-color: Chan.color(root.data.ch-mute[root.ch]);
         text: root.mute-w < 43px ? root.data.channel-names[root.ch] : "Mute " + root.data.channel-names[root.ch];
-        tooltip: self.checked ? "Unmute Channel" : "Mute Channel";
+        tooltip: root.data.ch-mute[root.ch] != 0 ? "Unmute Channel" : "Mute Channel";
         clicked => { PatternsTab.channel-toggle(root.chip, root.ch, 0); }
     }
     for k[j] in ["T", "N", "E", "S"]: WinButton {
@@ -318,8 +336,11 @@ component ChannelBox inherits Rectangle {
         width: 20px;
         toggle: true;
         text: k;
-        checked: j == 0 ? root.data.tone-off[root.ch] : j == 1 ? root.data.noise-off[root.ch] : j == 2 ? root.data.env-off[root.ch] : root.data.ch-solo[root.ch];
-        tooltip: j == 0 ? "Mute/Unmute Tone" : j == 1 ? "Mute/Unmute Noise" : j == 2 ? "Mute/Unmute Envelope" : "Solo/Unsolo Channel";
+        controlled: true;
+        checked: false;
+        property <int> st: j == 0 ? root.data.tone-off[root.ch] : j == 1 ? root.data.noise-off[root.ch] : j == 2 ? root.data.env-off[root.ch] : root.data.ch-solo[root.ch];
+        state-color: j == 3 ? (self.st != 0 ? Win.state-yellow : transparent) : Chan.color(self.st);
+        tooltip: j == 0 ? (self.st != 0 ? "Unmute Tone" : "Mute Tone") : j == 1 ? (self.st != 0 ? "Unmute Noise" : "Mute Noise") : j == 2 ? (self.st != 0 ? "Unmute Envelope" : "Mute Envelope") : (self.st != 0 ? "Unsolo Channel" : "Solo Channel");
         clicked => { PatternsTab.channel-toggle(root.chip, root.ch, j == 0 ? 2 : j == 1 ? 3 : j == 2 ? 4 : 1); }
     }
 }
@@ -528,7 +549,7 @@ export global SamOrnTab {
     callback clear(int, int);
     callback load(int, int);
     callback save(int, int);
-    callback recalc-tones(int);
+    callback recalc-tones(int, bool);
     callback browser-toggle(int, int);
     callback drive-selected(int, int, int);
     callback file-clicked(int, int, int);
@@ -739,8 +760,8 @@ export component SamOrnPage inherits Rectangle {
         }
         if !root.orn: WinButton {
             x: parent.width - 91px - 8px; y: 8px; width: 91px; height: 23px;
-            text: "Recalc Tones";
-            clicked => { SamOrnTab.recalc-tones(root.chip); }
+            text: "Recalc Tones"; toggle: true; controlled: true; checked: root.data.recalc-tones; tooltip: "Recalculate the tones when the test line's note changes";
+            clicked => { SamOrnTab.recalc-tones(root.chip, !self.checked); }
         }
     }
 }

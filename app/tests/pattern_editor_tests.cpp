@@ -840,6 +840,272 @@ void TestFollowPlay()
     CHECK_EQ(f.ed.CurrentPatternLine(), 12);
 }
 
+void TestSplitPattern()
+{
+    Fixture f;
+    vt::Pattern& p0 = Pat(*f.m, 0);
+    p0.Lines[10].Channel[0].Note = 10;
+    p0.Lines[20].Channel[1].Note = 20;
+    p0.Lines[20].Noise = 5;
+    f.ed.SelectPosition(0);
+    // nothing at line 0
+    f.ed.SetCursor(0, 8);
+    f.ed.SplitPattern();
+    CHECK_EQ(f.m->Positions.Length, 2);
+    f.ed.SetCursor(10, 8);
+    EditorRequests r = f.ed.SplitPattern();
+    CHECK(r.modified && r.positionsModified && r.positionChanged && r.lengthChanged);
+    CHECK_EQ(f.m->Positions.Length, 3);
+    CHECK_EQ(f.m->Positions.Value[0], 0);
+    CHECK_EQ(f.m->Positions.Value[1], 2);
+    CHECK_EQ(f.m->Positions.Value[2], 1);
+    CHECK_EQ(Pat(*f.m, 0).Length, 10);
+    CHECK_EQ(Pat(*f.m, 2).Length, 54);
+    CHECK_EQ(Cell(*f.m, 2, 0, 0).Note, 10);
+    CHECK_EQ(Cell(*f.m, 2, 10, 1).Note, 20);
+    CHECK_EQ(Pat(*f.m, 2).Lines[10].Noise, 5);
+    CHECK_EQ(Cell(*f.m, 0, 10, 0).Note, -1);
+    CHECK_EQ(Cell(*f.m, 0, 20, 1).Note, -1);
+    CHECK_EQ(f.ed.PositionIndex(), 1);
+    CHECK_EQ(f.ed.PatternIndex(), 2);
+    CHECK_EQ(f.ed.CurrentPatternLine(), 0);
+    CHECK_EQ(f.ed.CursorX(), 8);
+    f.ed.Undo();
+    CHECK_EQ(f.m->Positions.Length, 2);
+    CHECK_EQ(f.m->Positions.Value[1], 1);
+    CHECK_EQ(Pat(*f.m, 0).Length, 64);
+    CHECK_EQ(Cell(*f.m, 0, 20, 1).Note, 20);
+    CHECK(!f.m->Patterns[2]);
+    f.ed.Redo();
+    CHECK_EQ(f.m->Positions.Length, 3);
+    CHECK_EQ(Pat(*f.m, 0).Length, 10);
+    CHECK_EQ(Cell(*f.m, 2, 0, 0).Note, 10);
+    // the loop position moves with the positions after it
+    Fixture g;
+    g.m->Positions.Loop = 1;
+    g.ed.SelectPosition(0);
+    g.ed.SetCursor(32, 8);
+    g.ed.SplitPattern();
+    CHECK_EQ(g.m->Positions.Loop, 2);
+}
+
+void TestPackPattern()
+{
+    Fixture f;
+    vt::Pattern& p = Pat(*f.m, 0);
+    p.Length = 8;
+    for (int i = 0; i < 8; i += 2)
+        p.Lines[static_cast<size_t>(i)].Channel[0].Note = static_cast<int8_t>(40 + i);
+    f.ed.SelectPosition(0);
+    EditorRequests r = f.ed.PackPattern();
+    CHECK(r.modified && r.lengthChanged);
+    // 8 lines at speed 3 (24 ticks) -> 4 lines at speed 6, then 3 again
+    const vt::Pattern& q = Pat(*f.m, 0);
+    CHECK_EQ(q.Length, 5);
+    CHECK_EQ(q.Lines[0].Channel[0].Note, 40);
+    CHECK_EQ(q.Lines[1].Channel[0].Note, 42);
+    CHECK_EQ(q.Lines[2].Channel[0].Note, 44);
+    CHECK_EQ(q.Lines[3].Channel[0].Note, 46);
+    CHECK_EQ(q.Lines[4].Channel[0].Note, -1);
+    CHECK_EQ(q.Lines[0].Channel[0].AdditionalCommand.Number, 0xB);
+    CHECK_EQ(q.Lines[0].Channel[0].AdditionalCommand.Parameter, 6);
+    CHECK_EQ(q.Lines[3].Channel[0].AdditionalCommand.Number, 0xB);
+    CHECK_EQ(q.Lines[3].Channel[0].AdditionalCommand.Parameter, 3);
+    int posDelay = 0;
+    CHECK_EQ(vt::VTModule::GetPositionTime(*f.m, 1, posDelay), 24);
+    f.ed.Undo();
+    CHECK_EQ(Pat(*f.m, 0).Length, 8);
+    CHECK_EQ(Cell(*f.m, 0, 2, 0).Note, 42);
+    CHECK_EQ(Cell(*f.m, 0, 0, 0).AdditionalCommand.Number, 0);
+    f.ed.Redo();
+    CHECK_EQ(Pat(*f.m, 0).Length, 5);
+    // too small a block
+    f.ed.SetCursor(0, 8);
+    f.ed.OnKeyDown(K(Key::Down, true));
+    r = f.ed.PackPattern();
+    CHECK(r.message == "Pattern Block Too Small to Pack.");
+    // nothing to remove: unchanged, no undo record
+    Fixture g;
+    for (int i = 0; i < 64; i++)
+        Pat(*g.m, 0).Lines[static_cast<size_t>(i)].Channel[1].Note = 30;
+    g.ed.PackPattern();
+    CHECK_EQ(Pat(*g.m, 0).Length, 64);
+    CHECK(!g.ed.CanUndo());
+}
+
+void TestSwapChannels()
+{
+    Fixture f;
+    f.ed.SelectPosition(0);
+    for (int c = 0; c < 3; c++)
+        Pat(*f.m, 0).Lines[0].Channel[static_cast<size_t>(c)].Note = static_cast<int8_t>(c + 1);
+    // all three channels: rotate
+    f.ed.SetCursor(0, 8);
+    f.ed.SelectAll();
+    f.ed.SwapChannels(true);
+    CHECK_EQ(Cell(*f.m, 0, 0, 0).Note, 3);
+    CHECK_EQ(Cell(*f.m, 0, 0, 1).Note, 1);
+    CHECK_EQ(Cell(*f.m, 0, 0, 2).Note, 2);
+    f.ed.Undo();
+    CHECK_EQ(Cell(*f.m, 0, 0, 0).Note, 1);
+    CHECK_EQ(Cell(*f.m, 0, 0, 2).Note, 3);
+    f.ed.SelectAll();
+    f.ed.SwapChannels(false);
+    CHECK_EQ(Cell(*f.m, 0, 0, 0).Note, 2);
+    CHECK_EQ(Cell(*f.m, 0, 0, 1).Note, 3);
+    CHECK_EQ(Cell(*f.m, 0, 0, 2).Note, 1);
+    f.ed.Undo();
+    // one channel, no selection: with its neighbour; the cursor follows
+    f.ed.SetCursor(0, 12);
+    f.ed.SwapChannels(true);
+    CHECK_EQ(Cell(*f.m, 0, 0, 0).Note, 2);
+    CHECK_EQ(Cell(*f.m, 0, 0, 1).Note, 1);
+    CHECK_EQ(f.ed.CursorX(), 26);
+    // the first channel to the left: the last one (one chip)
+    f.ed.Undo();
+    f.ed.SetCursor(0, 8);
+    f.ed.SwapChannels(false);
+    CHECK_EQ(Cell(*f.m, 0, 0, 0).Note, 3);
+    CHECK_EQ(Cell(*f.m, 0, 0, 2).Note, 1);
+    CHECK_EQ(f.ed.CursorX(), 36);
+    f.ed.Undo();
+    // two channels: they swap, lines of the selection only
+    Pat(*f.m, 0).Lines[1].Channel[1].Note = 7;
+    f.ed.SetCursor(0, 22);
+    f.ed.OnKeyDown(K(Key::Down, true));
+    for (int i = 0; i < 14; i++)
+        f.ed.OnKeyDown(K(Key::Right, true));
+    f.ed.SwapChannels(false);
+    CHECK_EQ(Cell(*f.m, 0, 0, 1).Note, 3);
+    CHECK_EQ(Cell(*f.m, 0, 0, 2).Note, 2);
+    CHECK_EQ(Cell(*f.m, 0, 1, 2).Note, 7);
+    CHECK_EQ(Cell(*f.m, 0, 0, 0).Note, 1);
+
+    // TurboSound: the last channel to the right goes to the next chip
+    auto m1 = MakeModule();
+    auto m2 = MakeModule();
+    PatternEditor ed;
+    ed.SetVisibleLines(33);
+    ed.SetModules(m1.get(), m2.get());
+    m1->Patterns[0]->Lines[5].Channel[2].Note = 11;
+    m2->Patterns[0]->Lines[5].Channel[0].Note = 22;
+    ed.SetCursor(5, 36);
+    EditorRequests r = ed.SwapChannels(true);
+    CHECK(r.chipChanged);
+    CHECK_EQ(ed.Chip(), 1);
+    CHECK_EQ(ed.CursorX(), 8);
+    CHECK_EQ(m1->Patterns[0]->Lines[5].Channel[2].Note, 22);
+    CHECK_EQ(m2->Patterns[0]->Lines[5].Channel[0].Note, 11);
+    // one undo on either chip undoes both
+    ed.Undo();
+    CHECK_EQ(m1->Patterns[0]->Lines[5].Channel[2].Note, 11);
+    CHECK_EQ(m2->Patterns[0]->Lines[5].Channel[0].Note, 22);
+    CHECK_EQ(ed.UndoCount(0), 0);
+    CHECK_EQ(ed.UndoCount(1), 0);
+    ed.Redo();
+    CHECK_EQ(m1->Patterns[0]->Lines[5].Channel[2].Note, 22);
+    CHECK_EQ(m2->Patterns[0]->Lines[5].Channel[0].Note, 11);
+    CHECK_EQ(ed.UndoCount(0), 1);
+    CHECK_EQ(ed.Chip(), 1);
+}
+
+void TestPositionCommands()
+{
+    // Renumber: by first use; unused patterns go
+    Fixture f;
+    f.m->Positions.Length = 3;
+    f.m->Positions.Value[0] = 3;
+    f.m->Positions.Value[1] = 1;
+    f.m->Positions.Value[2] = 3;
+    for (int i = 2; i < 4; i++)
+        f.m->Patterns[static_cast<size_t>(i)] = std::make_unique<vt::Pattern>();
+    Pat(*f.m, 3).Lines[0].Channel[0].Note = 33;
+    Pat(*f.m, 1).Lines[0].Channel[0].Note = 11;
+    f.ed.SelectPosition(0);
+    EditorRequests r = f.ed.RenumberPatterns();
+    CHECK(r.modified && r.positionsModified);
+    CHECK_EQ(f.m->Positions.Value[0], 0);
+    CHECK_EQ(f.m->Positions.Value[1], 1);
+    CHECK_EQ(f.m->Positions.Value[2], 0);
+    CHECK_EQ(Cell(*f.m, 0, 0, 0).Note, 33);
+    CHECK_EQ(Cell(*f.m, 1, 0, 0).Note, 11);
+    CHECK(!f.m->Patterns[2] && !f.m->Patterns[3]);
+    CHECK_EQ(f.ed.PatternIndex(), 0);
+    f.ed.Undo();
+    CHECK_EQ(f.m->Positions.Value[0], 3);
+    CHECK_EQ(Cell(*f.m, 3, 0, 0).Note, 33);
+    CHECK_EQ(Cell(*f.m, 0, 0, 0).Note, -1);
+    CHECK(f.m->Patterns[2] != nullptr);
+    f.ed.Redo();
+    CHECK_EQ(f.m->Positions.Value[0], 0);
+    CHECK(!f.m->Patterns[2] && !f.m->Patterns[3]);
+
+    // Clean: the patterns of the positions, once each
+    Fixture c;
+    Pat(*c.m, 0).Length = 10;
+    Pat(*c.m, 0).Lines[3].Channel[1].Note = 5;
+    Pat(*c.m, 1).Lines[3].Channel[1].Note = 6;
+    c.ed.CleanPatterns(0, 0);
+    CHECK_EQ(Pat(*c.m, 0).Length, vt::DefaultPatternLength);
+    CHECK_EQ(Cell(*c.m, 0, 3, 1).Note, -1);
+    CHECK_EQ(Cell(*c.m, 1, 3, 1).Note, 6);
+    c.ed.Undo();
+    CHECK_EQ(Pat(*c.m, 0).Length, 10);
+    CHECK_EQ(Cell(*c.m, 0, 3, 1).Note, 5);
+
+    // Fill empty positions: new patterns numbered on, as long as the last
+    Fixture a;
+    Pat(*a.m, 1).Length = 32;
+    r = a.ed.AutoNumeratePatterns(1);
+    CHECK(!r.modified);
+    r = a.ed.AutoNumeratePatterns(4);
+    CHECK(r.positionsModified);
+    CHECK_EQ(a.m->Positions.Length, 5);
+    CHECK_EQ(a.m->Positions.Value[2], 2);
+    CHECK_EQ(a.m->Positions.Value[4], 4);
+    CHECK_EQ(Pat(*a.m, 4).Length, 32);
+    CHECK_EQ(a.ed.PositionIndex(), 4);
+    a.ed.Undo();
+    CHECK_EQ(a.m->Positions.Length, 2);
+    CHECK(!a.m->Patterns[2]);
+    // up to the last pattern number only
+    a.m->Positions.Value[1] = vt::MaxPatternIndex - 1;
+    a.ed.AutoNumeratePatterns(5);
+    CHECK_EQ(a.m->Positions.Length, 3);
+    CHECK_EQ(a.m->Positions.Value[2], vt::MaxPatternIndex);
+
+    // Change patterns length: the positions given, or the shown one
+    Fixture l;
+    l.ed.SelectPosition(1);
+    r = l.ed.ChangePatternsLength(16, 0, 1);
+    CHECK(r.lengthChanged);
+    CHECK_EQ(Pat(*l.m, 0).Length, 16);
+    CHECK_EQ(Pat(*l.m, 1).Length, 16);
+    l.ed.ChangePatternsLength(20);
+    CHECK_EQ(Pat(*l.m, 0).Length, 16);
+    CHECK_EQ(Pat(*l.m, 1).Length, 20);
+    l.ed.Undo();
+    l.ed.Undo();
+    CHECK_EQ(Pat(*l.m, 0).Length, 64);
+    CHECK_EQ(Pat(*l.m, 1).Length, 64);
+
+    // Colours
+    Fixture k;
+    r = k.ed.SetPositionColor(0, 1, PositionColor::Red);
+    CHECK(r.modified && r.positionsModified);
+    CHECK_EQ(k.m->Positions.Colors[0], 1);
+    CHECK_EQ(k.m->Positions.Colors[1], 1);
+    k.ed.SetPositionColor(1, 1, PositionColor::Light5);
+    CHECK_EQ(k.m->Positions.Colors[1], 13);
+    k.ed.Undo();
+    CHECK_EQ(k.m->Positions.Colors[1], 1);
+    k.ed.ResetPositionColors();
+    CHECK_EQ(k.m->Positions.Colors[0], 0);
+    CHECK_EQ(k.m->Positions.Colors[1], 0);
+    k.ed.Undo();
+    CHECK_EQ(k.m->Positions.Colors[0], 1);
+}
+
 } // namespace
 
 int main()
@@ -860,6 +1126,10 @@ int main()
     TestAutoEnvAndEnvelopeNotes();
     TestPlayKeys();
     TestFollowPlay();
+    TestSplitPattern();
+    TestPackPattern();
+    TestSwapChannels();
+    TestPositionCommands();
     std::printf("%d checks, %d failed\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

@@ -26,6 +26,7 @@
 #include <array>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace vt {
@@ -112,6 +113,28 @@ public:
     SamOrnRequests SetOctave(int octave);
     // A plugin's sample, as one undo step when undoable.
     SamOrnRequests Replace(int index, const vt::Sample& value, bool undoable);
+    // C# ChildForm.SwapSamples (the samples grid's menu, "Swap Samples a<>b"):
+    // samples a and b (1..31) change places, and so do their numbers in
+    // every pattern of the module (all 256 lines; the C# only the lines
+    // within each pattern's length). One undo step (C# AddUndo(SwapSamples)).
+    // The pattern view must be redrawn too.
+    SamOrnRequests Swap(int a, int b);
+    // SwapSamples1_Click: the copied sample with the shown one; resets
+    // copiedSample.
+    SamOrnRequests SwapWithCopied();
+    // C# PackSamples1_Click ("Pack Samples"): the samples move down over
+    // the empty ones (VTModule::IsSampleEmpty) by swaps, so that the used
+    // ones are numbered from 1 without gaps; the patterns follow. One undo
+    // step (the C#: one per swap). Resets copiedSample.
+    SamOrnRequests Pack();
+    // C# Samples.CopiedSample: the sample shown when Copy / Copy all / Cut
+    // last took it (or a part), -1 none. The grid's menu item reads "Swap
+    // Samples <copied><><shown>" (the grid's sample names) and is enabled
+    // while copiedSample >= 0 and != SampleIndex(); otherwise "Swap Samples
+    // ...", disabled. (The C# never set it, so the item was always
+    // disabled; it also reset it when the samples tab was left.)
+    int copiedSample = -1;
+
     SamOrnRequests Undo();
     SamOrnRequests Redo();
     bool CanUndo() const { return undoPos_ > 0; }
@@ -149,6 +172,7 @@ private:
         int index = 1;
         vt::Sample before, after;
         Cursor cursorBefore, cursorAfter;
+        std::vector<std::pair<int, int>> swaps;  // Swap / Pack: these swaps, in order (undo: reversed)
     };
 
     vt::Sample& validate();  // C# ValidateSample2(SampleIndex)
@@ -186,6 +210,10 @@ private:
     void mouseMove(const MouseCell& m, SamOrnRequests& r);
     void wheel(const MouseCell& m, SamOrnRequests& r);
     void restore(const vt::Sample& s, const Cursor& c, int index, SamOrnRequests& r);
+
+    void swapSlots(int a, int b);  // the swap itself, patterns included
+    void pushSwaps(std::vector<std::pair<int, int>> swaps, SamOrnRequests& r);
+    void replaySwaps(const UndoEntry& u, bool undo, SamOrnRequests& r);
 
     vt::VTM* vtm_ = nullptr;
     int sampleIndex_ = 1;

@@ -24,6 +24,19 @@ EM_JS(int, js_web_open_picker, (), {
     return w ? w.openPicker() | 0 : 0;
 });
 
+EM_JS(int, js_web_pick_file, (const char* accept), {
+    var w = Module['vortexWeb'];
+    return w ? w.pickFile(UTF8ToString(accept)) | 0 : 0;
+});
+
+std::function<void(const std::string&)> g_picked;
+
+bool PickFile(const std::string& accept, std::function<void(const std::string& path)> done)
+{
+    g_picked = std::move(done);
+    return js_web_pick_file(accept.c_str()) != 0;
+}
+
 const char* DataDir() { return "/vortex"; }
 const char* SongsDir() { return "/vortex/Songs"; }
 
@@ -51,6 +64,12 @@ extern "C" EMSCRIPTEN_KEEPALIVE void vt_web_open_file(const char* path)
 {
     if (path && *path && web::g_hooks.openFile)
         web::g_hooks.openFile(path);
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE void vt_web_picked_file(const char* path)
+{
+    if (path && *path && web::g_picked)
+        web::g_picked(path);
 }
 
 extern "C" EMSCRIPTEN_KEEPALIVE const char* vt_web_song_path()

@@ -21,8 +21,16 @@ public:
     // Loads any format libvt reads. On failure the song is unchanged and
     // `error` says why.
     bool Load(const std::string& path, std::string& error);
-    // A new, empty module (one pattern, one position).
-    void New();
+    // A new, empty song: `chips` empty modules (one pattern, one position
+    // each); 2 or 3 for TurboSound (C# NewTurboSound).
+    void New(int chips = 1);
+    // TurboSound joins (C# JoinChild / DisconnectButton_Click, one song here
+    // rather than MDI windows): a module becomes the next chip (at most 3),
+    // or chip `chip` leaves the song (never the last one). Stop playing first.
+    bool AddChip(std::unique_ptr<vt::VTM> module);
+    std::unique_ptr<vt::VTM> RemoveChip(int chip);
+    // Every module, leaving the song empty (to join another song's chips).
+    std::vector<std::unique_ptr<vt::VTM>> TakeModules();
 
     // Saves as Vortex Tracker text (.vt2) or compiled PT3 (asText false),
     // TurboSound chips included, as the C# SavePT3 did. A PT3 over 64 KiB

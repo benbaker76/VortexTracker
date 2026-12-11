@@ -1,5 +1,7 @@
 #include "Song.h"
 
+#include <algorithm>
+
 #include <vt/AY.h>
 #include <vt/Headless.h>
 #include <vt/PT32VTM.h>
@@ -69,16 +71,45 @@ bool Song::Load(const std::string& path, std::string& error)
     return true;
 }
 
-void Song::New()
+void Song::New(int chips)
 {
     Stop();
     modules_.clear();
-    auto m = std::make_unique<vt::VTM>();
-    m->Patterns[0] = std::make_unique<vt::Pattern>();
-    m->Positions.Length = 1;
-    m->Positions.Value[0] = 0;
-    modules_.push_back(std::move(m));
+    for (int i = 0; i < std::clamp(chips, 1, 3); i++) {
+        auto m = std::make_unique<vt::VTM>();
+        m->Patterns[0] = std::make_unique<vt::Pattern>();
+        m->Positions.Length = 1;
+        m->Positions.Value[0] = 0;
+        modules_.push_back(std::move(m));
+    }
     path_.clear();
+}
+
+std::vector<std::unique_ptr<vt::VTM>> Song::TakeModules()
+{
+    Stop();
+    std::vector<std::unique_ptr<vt::VTM>> m = std::move(modules_);
+    modules_.clear();
+    return m;
+}
+
+bool Song::AddChip(std::unique_ptr<vt::VTM> module)
+{
+    if (!module || ChipCount() >= 3)
+        return false;
+    Stop();
+    modules_.push_back(std::move(module));
+    return true;
+}
+
+std::unique_ptr<vt::VTM> Song::RemoveChip(int chip)
+{
+    if (ChipCount() <= 1 || chip < 0 || chip >= ChipCount())
+        return nullptr;
+    Stop();
+    auto m = std::move(modules_[static_cast<size_t>(chip)]);
+    modules_.erase(modules_.begin() + chip);
+    return m;
 }
 
 void Song::PlayModule(bool loop)
