@@ -115,6 +115,9 @@ export component MainWindow inherits Window {
     callback play-pattern();
     callback stop();
     callback position-clicked(int);
+    callback position-op(int);          // 0 insert, 1 delete, 2 duplicate, 3 clone, 4 loop
+    callback position-pattern-edited(int);
+    in-out property <int> position-pattern;
     callback about();
     callback options();
     in-out property <bool> options-visible;
@@ -194,6 +197,21 @@ export component MainWindow inherits Window {
                 padding: 4px;
                 spacing: 2px;
                 Text { text: "Positions"; color: Theme.dim; }
+                HorizontalLayout {
+                    spacing: 2px;
+                    for op[i] in ["+", "−", "D", "C", "L"]: Rectangle {
+                        height: 20px;
+                        border-radius: 3px;
+                        background: pta.has-hover ? #3b4252 : #2a2d35;
+                        Text { text: op; color: Theme.text; horizontal-alignment: center; vertical-alignment: center; }
+                        pta := TouchArea { clicked => { root.position-op(i); } }
+                    }
+                }
+                SpinBox {
+                    minimum: 0; maximum: 84;
+                    value <=> root.position-pattern;
+                    edited(v) => { root.position-pattern-edited(v); }
+                }
                 Flickable {
                     vertical-stretch: 1;
                     VerticalLayout {

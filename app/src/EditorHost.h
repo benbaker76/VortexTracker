@@ -43,6 +43,11 @@ public:
     void KeyUp(const editor::KeyEvent& e);
     // Coordinates relative to the area's top-left, in framebuffer pixels.
     void Mouse(const editor::MouseEvent& e);
+    // The position list of the shown chip's module (all with undo).
+    enum class PositionOp { Insert, Delete, Duplicate, Clone, SetLoop };
+    void EditPosition(PositionOp op, int position);
+    void SetPositionPattern(int position, int pattern);
+
     void MidiNoteOn(int note);
     void MidiNoteOff(int note);
 

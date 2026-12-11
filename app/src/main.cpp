@@ -137,6 +137,7 @@ void SongChanged(App& app)
     app.position = 0;
     ui.set_current_position(0);
     app.editors.SetSong(app.song);
+    ui.set_position_pattern(m && m->Positions.Length ? m->Positions.Value[0] : 0);
     app.dirty = true;
 }
 
@@ -674,8 +675,15 @@ void WireUi(App& app)
     ui.on_position_clicked([&app](int i) {
         app.position = i;
         app.editors.Patterns().SelectPosition(i);
+        if (const vt::VTM* m = app.song.Module(0); m && i < m->Positions.Length)
+            (*app.ui)->set_position_pattern(m->Positions.Value[static_cast<size_t>(i)]);
         app.dirty = true;
     });
+    ui.on_position_op([&app](int op) {
+        app.editors.EditPosition(static_cast<EditorHost::PositionOp>(op), app.position);
+        (*app.ui)->invoke_focus_pattern();
+    });
+    ui.on_position_pattern_edited([&app](int pattern) { app.editors.SetPositionPattern(app.position, pattern); });
     ui.on_tab_selected([&app](int tab) {
         app.editors.SetTab(static_cast<EditorHost::Tab>(tab));
         (*app.ui)->invoke_focus_pattern();
@@ -716,6 +724,8 @@ void WireUi(App& app)
     ed.onPosition = [&app](int position) {
         app.position = position;
         (*app.ui)->set_current_position(position);
+        if (const vt::VTM* m = app.song.Module(0); m && position < m->Positions.Length)
+            (*app.ui)->set_position_pattern(m->Positions.Value[static_cast<size_t>(position)]);
     };
     ed.onPositionsChanged = [&app] { PositionsChanged(app); };
     ed.onPlayStop = [&app] {

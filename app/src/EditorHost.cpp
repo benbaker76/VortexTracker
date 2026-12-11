@@ -8,7 +8,9 @@
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <cmath>
+#include <memory>
 
 namespace {
 
@@ -195,6 +197,108 @@ void EditorHost::Mouse(const editor::MouseEvent& e)
         handle(samples_.Mouse(sampleView_.HitTest(local)));
     else
         handle(ornaments_.Mouse(ornamentView_.HitTest(local)));
+}
+
+void EditorHost::EditPosition(PositionOp op, int position)
+{
+    vt::VTM* m = patterns_.Module();
+    if (!m)
+        return;
+    vt::Position& p = m->Positions;
+    position = std::clamp(position, 0, std::max(0, p.Length - 1));
+    auto insertAt = [&](int at, int pattern) {
+        if (p.Length >= vt::MaxPositionCount)
+            return false;
+        for (int i = p.Length; i > at; i--) {
+            p.Value[static_cast<size_t>(i)] = p.Value[static_cast<size_t>(i - 1)];
+            p.Colors[static_cast<size_t>(i)] = p.Colors[static_cast<size_t>(i - 1)];
+        }
+        p.Value[static_cast<size_t>(at)] = pattern;
+        p.Colors[static_cast<size_t>(at)] = 0;
+        p.Length++;
+        if (p.Loop >= at && p.Length > 1 && at <= p.Loop)
+            p.Loop = std::min(p.Loop + 1, p.Length - 1);
+        return true;
+    };
+    const int current = p.Length ? p.Value[static_cast<size_t>(position)] : 0;
+    bool changed = false;
+    if (op == PositionOp::Clone) {
+        // a new pattern, a copy of this one, after it
+        int fresh = -1;
+        for (int i = 0; i < vt::MaxPatternCount && fresh < 0; i++) {
+            bool used = m->Patterns[static_cast<size_t>(i)] != nullptr;
+            for (int j = 0; j < p.Length && !used; j++)
+                used = p.Value[static_cast<size_t>(j)] == i;
+            if (!used)
+                fresh = i;
+        }
+        if (fresh < 0 || p.Length >= vt::MaxPositionCount) {
+            if (onMessage)
+                onMessage("No free pattern number to clone into.");
+            return;
+        }
+        patterns_.SaveTrackUndo();
+        const vt::Pattern* src = m->Patterns[static_cast<size_t>(current)].get();
+        m->Patterns[static_cast<size_t>(fresh)] = src ? std::make_unique<vt::Pattern>(*src)
+                                                       : std::make_unique<vt::Pattern>();
+        changed = insertAt(position + 1, fresh);
+        patterns_.SaveTrackRedo();
+    } else {
+        patterns_.SavePositionsUndo();
+        switch (op) {
+        case PositionOp::Insert:
+            changed = insertAt(p.Length ? position : 0, current);
+            break;
+        case PositionOp::Duplicate:
+            changed = insertAt(p.Length ? position + 1 : 0, current);
+            break;
+        case PositionOp::Delete:
+            if (p.Length > 1) {
+                for (int i = position; i < p.Length - 1; i++) {
+                    p.Value[static_cast<size_t>(i)] = p.Value[static_cast<size_t>(i + 1)];
+                    p.Colors[static_cast<size_t>(i)] = p.Colors[static_cast<size_t>(i + 1)];
+                }
+                p.Length--;
+                if (p.Loop > position || p.Loop >= p.Length)
+                    p.Loop = std::max(0, p.Loop - 1);
+                changed = true;
+            }
+            break;
+        case PositionOp::SetLoop:
+            p.Loop = position;
+            changed = true;
+            break;
+        default:
+            break;
+        }
+        patterns_.SavePositionsRedo();
+    }
+    if (!changed)
+        return;
+    if (!m->Patterns[static_cast<size_t>(current)])
+        m->Patterns[static_cast<size_t>(current)] = std::make_unique<vt::Pattern>();
+    handle(patterns_.SelectPosition(std::min(position + (op == PositionOp::Clone || op == PositionOp::Duplicate), p.Length - 1)));
+    if (onPositionsChanged)
+        onPositionsChanged();
+    if (onModified)
+        onModified();
+}
+
+void EditorHost::SetPositionPattern(int position, int pattern)
+{
+    vt::VTM* m = patterns_.Module();
+    if (!m || position < 0 || position >= m->Positions.Length || pattern < 0 || pattern > vt::MaxPatternIndex)
+        return;
+    patterns_.SavePositionsUndo();
+    m->Positions.Value[static_cast<size_t>(position)] = pattern;
+    if (!m->Patterns[static_cast<size_t>(pattern)])
+        m->Patterns[static_cast<size_t>(pattern)] = std::make_unique<vt::Pattern>();
+    patterns_.SavePositionsRedo();
+    handle(patterns_.SelectPosition(position));
+    if (onPositionsChanged)
+        onPositionsChanged();
+    if (onModified)
+        onModified();
 }
 
 void EditorHost::MidiNoteOn(int note)
