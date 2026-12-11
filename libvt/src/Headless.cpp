@@ -21,8 +21,13 @@ bool Headless::Dispatch(AppEventArgs& e)
 {
     switch (e.EventType) {
     case EventType::SetFromAndToPosition:
-        WaveAyumi::FromPosition = 0;
-        WaveAyumi::ToPosition = AY::PlayingModule[0]->Positions.Length - 1;
+        // ChildForm.SetFromAndToPosition: the whole module for PlayAll;
+        // otherwise the range the host put in FromPosition / ToPosition
+        // (the C# took the positions selection, or the current position)
+        if (WaveAyumi::PlayAll) {
+            WaveAyumi::FromPosition = 0;
+            WaveAyumi::ToPosition = AY::PlayingModule[0]->Positions.Length - 1;
+        }
         WaveAyumi::PositionCount = WaveAyumi::ToPosition - WaveAyumi::FromPosition + 1;
         break;
     case EventType::RestartPlayingPosition:

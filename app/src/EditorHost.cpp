@@ -301,6 +301,24 @@ void EditorHost::SetPositionPattern(int position, int pattern)
         onModified();
 }
 
+bool EditorHost::ReplaceOrnament(int index, const vt::Ornament& o, bool undoable)
+{
+    if (!ornaments_.Module())
+        return false;
+    auto lock = vt::WaveOutAPI::LockAudio();
+    handle(ornaments_.Replace(index, o, undoable));
+    return true;
+}
+
+bool EditorHost::ReplaceSample(int index, const vt::Sample& s, bool undoable)
+{
+    if (!samples_.Module())
+        return false;
+    auto lock = vt::WaveOutAPI::LockAudio();
+    handle(samples_.Replace(index, s, undoable));
+    return true;
+}
+
 void EditorHost::MidiNoteOn(int note)
 {
     switch (tab_) {

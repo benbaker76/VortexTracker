@@ -1121,4 +1121,21 @@ bool OrnamentEditor::SaveFile(const std::string& path, std::string& error) const
     return static_cast<bool>(f);
 }
 
+
+SamOrnRequests OrnamentEditor::Replace(int index, const vt::Ornament& value, bool undoable)
+{
+    SamOrnRequests r;
+    if (!vtm_ || index < 1)
+        return r;
+    if (index != ornamentIndex_)
+        r.Merge(SetOrnamentIndex(index));
+    if (undoable)
+        begin();
+    validate() = value;
+    if (undoable)
+        commit(r);
+    r.modified = r.redraw = r.lengthLoopChanged = true;
+    return r;
+}
+
 } // namespace editor

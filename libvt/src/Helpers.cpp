@@ -335,7 +335,7 @@ std::string Helpers::Utf16ToUtf8(std::u16string_view s)
         } else if (c >= 0xD800 && c <= 0xDFFF)
             AppendCodePoint(r, 0xFFFD);
         else
-            AppendCodePoint(r, c);
+            AppendCodePoint(r, static_cast<char32_t>(static_cast<uint32_t>(c)));  // a BMP character, not a surrogate
     }
     return r;
 }

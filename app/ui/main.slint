@@ -8,6 +8,8 @@
 import { Button, ComboBox, StandardListView, VerticalBox, HorizontalBox, Slider, SpinBox, LineEdit } from "std-widgets.slint";
 import { OptionsDialog, OptionsData } from "options.slint";
 import { AboutDialog } from "about.slint";
+import { PluginPanel, PluginParam, PluginManagerDialog, PluginEntry } from "plugin_panel.slint";
+export { PluginParam, PluginEntry }
 export { OptionsData }
 
 export global Theme {
@@ -109,7 +111,7 @@ export component MainWindow inherits Window {
     callback open-module();
     callback save-module();
     callback save-module-as();
-    callback export-wav();
+    callback export-as(int);
     callback quit();
     callback play-module();
     callback play-pattern();
@@ -122,6 +124,20 @@ export component MainWindow inherits Window {
     callback options();
     in-out property <bool> options-visible;
     in-out property <bool> about-visible;
+    in-out property <bool> plugin-manager-visible;
+    in property <[PluginEntry]> plugin-entries;
+    in property <string> plugin-folder;
+    in property <string> plugin-message;
+    in-out property <bool> plugin-panel-visible;
+    in property <string> plugin-title;
+    in property <[PluginParam]> plugin-params;
+    in property <string> plugin-preview;
+    callback plugin-toggled(int, bool);
+    callback plugin-open(int);
+    callback plugin-param-changed(int, float, string);
+    callback plugin-button(int);
+    callback plugin-panel-closed();
+    callback plugins-menu();
     in property <[string]> recent-files;
     callback open-recent(int);
 
@@ -152,7 +168,16 @@ export component MainWindow inherits Window {
             MenuItem { title: "Open…"; activated => { root.open-module(); } }
             MenuItem { title: "Save"; activated => { root.save-module(); } }
             MenuItem { title: "Save As…"; activated => { root.save-module-as(); } }
-            MenuItem { title: "Export WAV…"; activated => { root.export-wav(); } }
+            Menu {
+                title: "Export";
+                MenuItem { title: "WAV…"; activated => { root.export-as(1); } }
+                MenuItem { title: "YM…"; activated => { root.export-as(2); } }
+                MenuItem { title: "PSG…"; activated => { root.export-as(3); } }
+                MenuItem { title: "ZX Spectrum .TAP (player + module)…"; activated => { root.export-as(4); } }
+                MenuItem { title: "ZX Spectrum .AY…"; activated => { root.export-as(5); } }
+                MenuItem { title: "ZX Spectrum Hobeta (player + module)…"; activated => { root.export-as(6); } }
+                MenuItem { title: "Atari ST SNDH…"; activated => { root.export-as(7); } }
+            }
             Menu {
                 title: "Recent";
                 for f[i] in root.recent-files: MenuItem { title: f; activated => { root.open-recent(i); } }
@@ -167,6 +192,10 @@ export component MainWindow inherits Window {
             MenuItem { title: "Play module"; activated => { root.play-module(); } }
             MenuItem { title: "Play pattern"; activated => { root.play-pattern(); } }
             MenuItem { title: "Stop"; activated => { root.stop(); } }
+        }
+        Menu {
+            title: "Tools";
+            MenuItem { title: "Plugins…"; activated => { root.plugins-menu(); } }
         }
         Menu {
             title: "Help";
@@ -193,7 +222,7 @@ export component MainWindow inherits Window {
             vertical-stretch: 1;
             // positions
             VerticalLayout {
-                width: 90px;
+                width: 118px;
                 padding: 4px;
                 spacing: 2px;
                 Text { text: "Positions"; color: Theme.dim; }
@@ -284,6 +313,27 @@ export component MainWindow inherits Window {
         x: 0; y: 0;
         width: root.width;
         height: root.height;
+    }
+
+    if root.plugin-manager-visible: PluginManagerDialog {
+        x: 0; y: 0;
+        width: root.width;
+        height: root.height;
+        plugins: root.plugin-entries;
+        folder: root.plugin-folder;
+        message: root.plugin-message;
+        toggled(i, on) => { root.plugin-toggled(i, on); }
+        open(i) => { root.plugin-open(i); }
+        closed => { root.plugin-manager-visible = false; root.focus-pattern(); }
+    }
+
+    if root.plugin-panel-visible: PluginPanel {
+        title: root.plugin-title;
+        params: root.plugin-params;
+        preview: root.plugin-preview;
+        param-changed(i, v, t) => { root.plugin-param-changed(i, v, t); }
+        button(i) => { root.plugin-button(i); }
+        closed => { root.plugin-panel-closed(); root.focus-pattern(); }
     }
 
     if root.about-visible: AboutDialog {

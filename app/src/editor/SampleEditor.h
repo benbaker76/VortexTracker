@@ -110,6 +110,8 @@ public:
     SamOrnRequests Unloop(int count, bool calcSlides);
     SamOrnRequests SetToneShiftAsNote(bool on);
     SamOrnRequests SetOctave(int octave);
+    // A plugin's sample, as one undo step when undoable.
+    SamOrnRequests Replace(int index, const vt::Sample& value, bool undoable);
     SamOrnRequests Undo();
     SamOrnRequests Redo();
     bool CanUndo() const { return undoPos_ > 0; }

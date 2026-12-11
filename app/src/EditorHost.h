@@ -48,6 +48,10 @@ public:
     void EditPosition(PositionOp op, int position);
     void SetPositionPattern(int position, int pattern);
 
+    // Plugins' writes through the editors, so they can be undone.
+    bool ReplaceOrnament(int index, const vt::Ornament& o, bool undoable);
+    bool ReplaceSample(int index, const vt::Sample& s, bool undoable);
+
     void MidiNoteOn(int note);
     void MidiNoteOff(int note);
 

@@ -1,13 +1,14 @@
 // Vortex Tracker: the window, the loop, and the wiring between Slint, the
 // GL pattern editor, the audio device and libvt.
 //
-//     VortexTracker [module] [--screenshot file.png [--frames N]] [--play] [--options] [--about] [--tab 0|1|2]
+//     VortexTracker [module] [--screenshot file.png [--frames N]] [--play] [--options] [--about] [--tab 0|1|2] [--plugin name]
 
 #include "EditorHost.h"
 #include "Settings.h"
 #include "Song.h"
 #include "audio/AudioDevice.h"
 #include "editor/PatternView.h"
+#include "export/Exporters.h"
 #include "gfx/Gl.h"
 #include "gfx/MsdfText.h"
 #include "midi/HardwareOut.h"
@@ -15,13 +16,16 @@
 #include "midi/MidiService.h"
 #include "serial/SerialPort.h"
 #include "platform/SdlSlintPlatform.h"
+#include "plugins/PluginManager.h"
 
 #include "main.h"  // generated from ui/main.slint
 
+#include <vt/AY.h>
 #include <vt/AppEvents.h>
 #include <vt/FXM2VTM.h>
 #include <vt/Headless.h>
 #include <vt/Main.h>
+#include <vt/VTModule.h>
 #include <vt/WaveOutAPI.h>
 
 #include <SDL3/SDL.h>
@@ -62,6 +66,11 @@ struct App {
     // YM2149Fx3 output: register stream over serial, or notes over MIDI
     std::unique_ptr<hw::DeviceTransport> hwTransport;
     std::unique_ptr<hw::HardwareOut> hwOut;
+    // plugins: built-ins, and native libraries from the plugins folder
+    std::unique_ptr<plugins::PluginManager> plugins;
+    int pluginPanel = -1;
+    std::shared_ptr<slint::VectorModel<PluginParam>> pluginParams;
+    std::vector<plugins::UiParam> pluginLastUi;
     Song song;
     Settings settings;
     int position = 0;           // the position the editor shows
@@ -137,6 +146,8 @@ void SongChanged(App& app)
     app.position = 0;
     ui.set_current_position(0);
     app.editors.SetSong(app.song);
+    if (app.plugins)
+        app.plugins->Post(VT_EVENT_SONG_CHANGED);
     ui.set_position_pattern(m && m->Positions.Length ? m->Positions.Value[0] : 0);
     app.dirty = true;
 }
@@ -379,14 +390,63 @@ void SaveTo(App& app, std::string path)
     SetStatus(app, "Saved " + path);
 }
 
-void ExportWavTo(App& app, std::string path)
+// What File > Save As / Export writes.
+enum class Output { Song = 0, Wav, Ym, Psg, ZxTap, ZxAy, ZxHobeta, Sndh };
+
+const char* OutputExtension(Output o)
 {
-    if (Extension(path) != ".wav")
-        path += ".wav";
+    switch (o) {
+    case Output::Song: return ".vt2";
+    case Output::Wav: return ".wav";
+    case Output::Ym: return ".ym";
+    case Output::Psg: return ".psg";
+    case Output::ZxTap: return ".tap";
+    case Output::ZxAy: return ".ay";
+    case Output::ZxHobeta: return ".$c";
+    case Output::Sndh: return ".sndh";
+    }
+    return "";
+}
+
+void ExportTo(App& app, Output kind, std::string path)
+{
+    if (kind == Output::Song) {
+        SaveTo(app, path);
+        return;
+    }
+    if (Extension(path) != OutputExtension(kind))
+        path += OutputExtension(kind);
+    exporters::Chips chips;
+    for (int i = 0; i < app.song.ChipCount(); i++)
+        chips.push_back(app.song.Module(i));
+    if (chips.empty())
+        return;
     SetStatus(app, "Exporting " + path + "…");
     std::string error;
+    bool ok = false;
     app.exporting = true;
-    const bool ok = app.song.ExportWav(path, app.settings.ym, SampleRate, error);
+    switch (kind) {
+    case Output::Wav: {
+        exporters::WavOptions o;
+        o.ym = app.settings.ym;
+        ok = exporters::ExportWav(chips, o, path, error);
+        break;
+    }
+    case Output::Ym: ok = exporters::ExportYm(chips, path, error); break;
+    case Output::Psg: ok = exporters::ExportPsg(chips, path, error); break;
+    case Output::ZxTap:
+    case Output::ZxAy:
+    case Output::ZxHobeta: {
+        exporters::ZxOptions o;
+        o.format = kind == Output::ZxTap  ? exporters::ZxFormat::Tap
+                   : kind == Output::ZxAy ? exporters::ZxFormat::AyFile
+                                          : exporters::ZxFormat::HobetaWithPlayer;
+        ok = exporters::ExportZx(chips, o, path, error);
+        break;
+    }
+    case Output::Sndh: ok = exporters::ExportSndh(*chips[0], exporters::SndhOptions{}, path, error); break;
+    default: break;
+    }
     app.exporting = false;
     (*app.ui)->set_playing(false);
     SetStatus(app, ok ? "Exported " + path : "Export failed: " + error);
@@ -401,7 +461,7 @@ void ExportWavTo(App& app, std::string path)
 #ifndef __EMSCRIPTEN__
 struct SaveDialog {
     App* app;
-    bool wav;
+    Output kind;
 };
 
 void SDLCALL SaveDialogDone(void* user, const char* const* files, int)
@@ -411,39 +471,39 @@ void SDLCALL SaveDialogDone(void* user, const char* const* files, int)
         return;
     std::string path = files[0];
     App* app = d->app;
-    const bool wav = d->wav;
-    slint::invoke_from_event_loop([app, path, wav] {
-        if (wav)
-            ExportWavTo(*app, path);
-        else
-            SaveTo(*app, path);
-    });
+    const Output kind = d->kind;
+    slint::invoke_from_event_loop([app, path, kind] { ExportTo(*app, kind, path); });
 }
 #endif
 
-void SaveAs(App& app, bool wav)
+void SaveAs(App& app, Output kind)
 {
+    const std::string stem =
+        app.song.Path().empty() ? "Untitled" : std::filesystem::path(app.song.Path()).stem().string();
 #ifdef __EMSCRIPTEN__
     // into the persistent songs folder, then offered as a download
-    std::string name = app.song.Path().empty() ? "Untitled" : std::filesystem::path(app.song.Path()).stem().string();
-    const std::string path = std::string(web::SongsDir()) + "/" + name + (wav ? ".wav" : ".vt2");
-    if (wav) {
-        ExportWavTo(app, path);
-    } else {
-        SaveTo(app, path);
+    const std::string path = std::string(web::SongsDir()) + "/" + stem + OutputExtension(kind);
+    ExportTo(app, kind, path);
+    if (kind == Output::Song)
         web::Download(path);
-    }
 #else
     static const SDL_DialogFileFilter songFilters[] = {
         {"Vortex Tracker text module", "vt2"},
         {"ProTracker 3 module", "pt3"},
     };
-    static const SDL_DialogFileFilter wavFilters[] = {{"WAV audio", "wav"}};
-    std::string start = app.song.Path().empty() ? app.settings.lastFolder : app.song.Path();
-    if (wav && !app.song.Path().empty())
-        start = std::filesystem::path(app.song.Path()).replace_extension(".wav").string();
-    SDL_ShowSaveFileDialog(&SaveDialogDone, new SaveDialog{&app, wav}, app.window, wav ? wavFilters : songFilters,
-                           wav ? 1 : 2, start.empty() ? nullptr : start.c_str());
+    SDL_DialogFileFilter one[1];
+    std::string pattern = std::string(OutputExtension(kind)).substr(1);
+    one[0] = {"Export", pattern.c_str()};
+    std::string start;
+    if (!app.song.Path().empty())
+        start = std::filesystem::path(app.song.Path())
+                    .replace_extension(kind == Output::Song ? ".vt2" : OutputExtension(kind))
+                    .string();
+    else if (!app.settings.lastFolder.empty())
+        start = app.settings.lastFolder;
+    SDL_ShowSaveFileDialog(&SaveDialogDone, new SaveDialog{&app, kind}, app.window,
+                           kind == Output::Song ? songFilters : one, kind == Output::Song ? 2 : 1,
+                           start.empty() ? nullptr : start.c_str());
 #endif
 }
 
@@ -587,9 +647,181 @@ void AcceptOptions(App& app)
             SetStatus(app, app.midi->LastError());
     }
     ConfigureHardware(app);
+
     ui.set_options_visible(false);
     ui.invoke_focus_pattern();
     app.dirty = true;
+}
+
+// ---- plugins --------------------------------------------------------------
+
+PluginParam ToSlint(const plugins::UiParam& p)
+{
+    PluginParam s;
+    s.kind = p.kind;
+    s.label = slint::SharedString(p.label);
+    s.enabled = p.enabled;
+    s.minimum = static_cast<float>(p.min);
+    s.maximum = static_cast<float>(p.max);
+    s.step = static_cast<float>(p.step);
+    s.value = static_cast<float>(p.value);
+    s.text = slint::SharedString(p.text);
+    auto opts = std::make_shared<slint::VectorModel<slint::SharedString>>();
+    for (const auto& o : p.options)
+        opts->push_back(slint::SharedString(o));
+    s.options = opts;
+    return s;
+}
+
+void RefreshPluginPanel(App& app)
+{
+    plugins::PluginUi ui;
+    if (app.pluginPanel < 0 || !app.plugins->Describe(app.pluginPanel, ui)) {
+        (*app.ui)->set_plugin_panel_visible(false);
+        app.pluginPanel = -1;
+        return;
+    }
+    MainWindow& w = **app.ui;
+    w.set_plugin_title(slint::SharedString(ui.title));
+    w.set_plugin_preview(slint::SharedString(ui.preview));
+    // rows are updated in place, so a slider being dragged isn't reset
+    if (!app.pluginParams || app.pluginLastUi.size() != ui.params.size()) {
+        app.pluginParams = std::make_shared<slint::VectorModel<PluginParam>>();
+        for (const auto& p : ui.params)
+            app.pluginParams->push_back(ToSlint(p));
+        w.set_plugin_params(app.pluginParams);
+    } else {
+        for (size_t i = 0; i < ui.params.size(); ++i)
+            if (!(ui.params[i] == app.pluginLastUi[i]))
+                app.pluginParams->set_row_data(i, ToSlint(ui.params[i]));
+    }
+    app.pluginLastUi = ui.params;
+}
+
+void RefreshPluginList(App& app)
+{
+    auto rows = std::make_shared<slint::VectorModel<PluginEntry>>();
+    for (int i = 0; i < app.plugins->Count(); ++i) {
+        const auto& f = app.plugins->Info(i);
+        rows->push_back(PluginEntry{slint::SharedString(f.name), slint::SharedString(f.version),
+                                    slint::SharedString(f.author), slint::SharedString(f.description),
+                                    slint::SharedString(plugins::TypeName(f.type)), f.builtin, f.enabled,
+                                    app.plugins->HasPanel(i)});
+    }
+    (*app.ui)->set_plugin_entries(rows);
+}
+
+plugins::PluginHostServices PluginServices(App& app)
+{
+    plugins::PluginHostServices s;
+    s.selection = [&app] {
+        VtSelection v{};
+        EditorHost& ed = app.editors;
+        v.chip = ed.Patterns().Chip();
+        v.chip_count = app.song.ChipCount();
+        v.position = app.position;
+        v.pattern = ed.Patterns().PatternIndex();
+        v.channel = ed.Patterns().CurrentChannel();
+        v.sample = ed.Samples().SampleIndex();
+        v.ornament = ed.Ornaments().OrnamentIndex();
+        v.tab = static_cast<int>(ed.CurrentTab());
+        return v;
+    };
+    s.select = [&app](VtEditTarget t, int i) {
+        if (t == VT_TARGET_ORNAMENT)
+            app.editors.Ornaments().SetOrnamentIndex(std::max(1, i));
+        else if (t == VT_TARGET_SAMPLE)
+            app.editors.Samples().SetSampleIndex(std::max(1, i));
+        FieldsChanged(app);
+        app.dirty = true;
+    };
+    s.readOrnament = [&app](int chip, int i, vt::Ornament& o) {
+        auto lock = vt::WaveOutAPI::LockAudio();
+        vt::VTM* m = app.song.Module(chip);
+        if (!m || i < 1 || i >= vt::VTM::OrnamentSlots)
+            return false;
+        o = m->Ornaments[static_cast<size_t>(i)] ? *m->Ornaments[static_cast<size_t>(i)] : vt::Ornament{};
+        if (!m->Ornaments[static_cast<size_t>(i)])
+            o.Length = 1;
+        return true;
+    };
+    s.writeOrnament = [&app](int chip, int i, const vt::Ornament& o, bool undoable) {
+        if (chip == app.editors.Patterns().Chip())
+            return app.editors.ReplaceOrnament(i, o, undoable);
+        auto lock = vt::WaveOutAPI::LockAudio();
+        vt::VTM* m = app.song.Module(chip);
+        if (!m || i < 1 || i >= vt::VTM::OrnamentSlots)
+            return false;
+        m->Ornaments[static_cast<size_t>(i)] = std::make_unique<vt::Ornament>(o);
+        app.modified = true;
+        return true;
+    };
+    s.readSample = [&app](int chip, int i, vt::Sample& out) {
+        auto lock = vt::WaveOutAPI::LockAudio();
+        vt::VTM* m = app.song.Module(chip);
+        if (!m || i < 1 || i >= vt::VTM::SampleSlots)
+            return false;
+        out = m->Samples[static_cast<size_t>(i)] ? *m->Samples[static_cast<size_t>(i)] : vt::Sample{};
+        return true;
+    };
+    s.writeSample = [&app](int chip, int i, const vt::Sample& smp, bool undoable) {
+        if (chip == app.editors.Patterns().Chip())
+            return app.editors.ReplaceSample(i, smp, undoable);
+        auto lock = vt::WaveOutAPI::LockAudio();
+        vt::VTM* m = app.song.Module(chip);
+        if (!m || i < 1 || i >= vt::VTM::SampleSlots)
+            return false;
+        m->Samples[static_cast<size_t>(i)] = std::make_unique<vt::Sample>(smp);
+        app.modified = true;
+        return true;
+    };
+    s.patternLength = [&app](int chip, int pattern) {
+        auto lock = vt::WaveOutAPI::LockAudio();
+        vt::VTM* m = app.song.Module(chip);
+        if (!m || pattern < 0 || pattern > vt::MaxPatternIndex || !m->Patterns[static_cast<size_t>(pattern)])
+            return 0;
+        return m->Patterns[static_cast<size_t>(pattern)]->Length;
+    };
+    s.readPatternLine = [&app](int chip, int pattern, int line, vt::Line& out) {
+        auto lock = vt::WaveOutAPI::LockAudio();
+        vt::VTM* m = app.song.Module(chip);
+        if (!m || pattern < 0 || pattern > vt::MaxPatternIndex || !m->Patterns[static_cast<size_t>(pattern)] ||
+            line < 0 || line >= vt::MaxPatternLength)
+            return false;
+        out = m->Patterns[static_cast<size_t>(pattern)]->Lines[static_cast<size_t>(line)];
+        return true;
+    };
+    s.writePatternLines = [&app](int chip, int pattern, int first, const std::vector<vt::Line>& lines, bool undoable) {
+        vt::VTM* m = app.song.Module(chip);
+        if (!m || pattern < 0 || pattern > vt::MaxPatternIndex || first < 0)
+            return false;
+        const bool shown = chip == app.editors.Patterns().Chip() && pattern == app.editors.Patterns().PatternIndex();
+        if (undoable && shown)
+            app.editors.Patterns().SavePatternUndo();
+        {
+            auto lock = vt::WaveOutAPI::LockAudio();
+            auto& p = m->Patterns[static_cast<size_t>(pattern)];
+            if (!p)
+                p = std::make_unique<vt::Pattern>();
+            for (size_t i = 0; i < lines.size() && first + static_cast<int>(i) < vt::MaxPatternLength; i++)
+                p->Lines[static_cast<size_t>(first) + i] = lines[i];
+        }
+        if (undoable && shown)
+            app.editors.Patterns().SavePatternRedo();
+        app.modified = true;
+        app.dirty = true;
+        return true;
+    };
+    s.status = [&app](const std::string& m) { SetStatus(app, m); };
+    s.midiSend = [&app](const uint8_t* b, size_t n) {
+        if (app.midi)
+            app.midi->Send(b, n);
+    };
+    s.uiChanged = [&app](int i) {
+        if (i == app.pluginPanel)
+            RefreshPluginPanel(app);
+    };
+    return s;
 }
 
 void WireUi(App& app)
@@ -620,13 +852,49 @@ void WireUi(App& app)
     ui.on_save_module([&app] {
         const std::string ext = Extension(app.song.Path());
         if (app.song.Path().empty() || (ext != ".vt2" && ext != ".pt3"))
-            SaveAs(app, false);
+            SaveAs(app, Output::Song);
         else
             SaveTo(app, app.song.Path());
     });
-    ui.on_save_module_as([&app] { SaveAs(app, false); });
-    ui.on_export_wav([&app] { SaveAs(app, true); });
+    ui.on_save_module_as([&app] { SaveAs(app, Output::Song); });
+    ui.on_export_as([&app](int kind) { SaveAs(app, static_cast<Output>(kind)); });
     ui.on_options([&app] { ShowOptions(app); });
+    ui.on_plugins_menu([&app] {
+        RefreshPluginList(app);
+        (*app.ui)->set_plugin_manager_visible(true);
+    });
+    ui.on_plugin_toggled([&app](int i, bool on) {
+        if (!on && i == app.pluginPanel) {
+            app.plugins->ClosePanel(i);
+            app.pluginPanel = -1;
+            (*app.ui)->set_plugin_panel_visible(false);
+        }
+        app.plugins->SetEnabled(i, on);
+        app.settings.plugins = plugins::PluginManager::JoinNames(app.plugins->EnabledNames());
+        app.settings.Save();
+        RefreshPluginList(app);
+    });
+    ui.on_plugin_open([&app](int i) {
+        app.pluginPanel = i;
+        app.pluginParams.reset();
+        app.pluginLastUi.clear();
+        app.plugins->OpenPanel(i);
+        RefreshPluginPanel(app);
+        (*app.ui)->set_plugin_manager_visible(false);
+        (*app.ui)->set_plugin_panel_visible(true);
+    });
+    ui.on_plugin_param_changed([&app](int i, float v, const slint::SharedString& t) {
+        app.plugins->ParamChanged(app.pluginPanel, i, v, std::string(t));
+    });
+    ui.on_plugin_button([&app](int i) {
+        app.plugins->Button(app.pluginPanel, i);
+        app.dirty = true;
+    });
+    ui.on_plugin_panel_closed([&app] {
+        app.plugins->ClosePanel(app.pluginPanel);
+        app.pluginPanel = -1;
+        (*app.ui)->set_plugin_panel_visible(false);
+    });
     ui.global<OptionsData>().on_accepted([&app] { AcceptOptions(app); });
     ui.global<OptionsData>().on_cancelled([&app] {
         (*app.ui)->set_options_visible(false);
@@ -659,6 +927,8 @@ void WireUi(App& app)
     });
     ui.on_play_module([&app] {
         app.song.PlayModule();
+        if (app.plugins)
+            app.plugins->Post(VT_EVENT_PLAY_STARTED);
         (*app.ui)->set_playing(app.song.Playing());
     });
     ui.on_play_pattern([&app] {
@@ -668,6 +938,8 @@ void WireUi(App& app)
     });
     ui.on_stop([&app] {
         app.song.Stop();
+        if (app.plugins)
+            app.plugins->Post(VT_EVENT_PLAY_STOPPED);
         (*app.ui)->set_playing(false);
         app.editors.StopFollowing();
         app.dirty = true;
@@ -885,6 +1157,8 @@ void Frame(App& app)
         app.midi->Poll([&app](const midi::Message& m) {
             // MIDI 24 (C1) is the tracker's C-1, as the MIDI out maps it (the
             // C# took 21 off on the way in, a minor third from its own out)
+            if (app.plugins)
+                app.plugins->PostMidi(m.bytes.data(), m.bytes.size(), m.timestamp);
             const int note = m.Data1() - 24;
             if (m.Type() == 0x90 && m.Data2() > 0)
                 app.editors.MidiNoteOn(note);
@@ -896,6 +1170,8 @@ void Frame(App& app)
                 (*app.ui)->invoke_stop();
         });
     FollowPlayback(app);
+    if (app.plugins)
+        app.plugins->Pump();
     // the caret blinks every half second
     const bool caretPhase = ((SDL_GetTicks() - app.start) / 500) % 2 == 0;
     if (caretPhase != app.caretPhase) {
@@ -967,6 +1243,7 @@ int main(int argc, char** argv)
     bool optionsAtStart = false;
     bool aboutAtStart = false;
     int startTab = 0;
+    std::string startPlugin;
     for (int i = 1; i < argc; i++) {
         const std::string arg = argv[i];
         if (arg == "--screenshot" && i + 1 < argc)
@@ -979,6 +1256,8 @@ int main(int argc, char** argv)
             optionsAtStart = true;
         else if (arg == "--tab" && i + 1 < argc)
             startTab = std::atoi(argv[++i]);
+        else if (arg == "--plugin" && i + 1 < argc)
+            startPlugin = argv[++i];
         else if (arg == "--about")
             aboutAtStart = true;
         else
@@ -1072,7 +1351,17 @@ int main(int argc, char** argv)
 
     app.hwTransport = std::make_unique<hw::DeviceTransport>(app.midi.get());
     app.hwOut = std::make_unique<hw::HardwareOut>(*app.hwTransport);
-    app.hwOut->AttachToPlayer();
+    // One register dispatcher for the hardware output and the plugins
+    // (AY::RegisterEvent is a single function).
+    {
+        auto lock = vt::WaveOutAPI::LockAudio();
+        vt::AY::RegisterEvent = [](const vt::RegisterEventArgs& e) {
+            if (app.hwOut)
+                app.hwOut->Capture(e);
+            if (app.plugins)
+                app.plugins->PostRegisters(e);
+        };
+    }
     vt::WaveOutAPI::PlaybackEnded = [] {
         if (app.hwOut)
             app.hwOut->PlaybackEnded();
@@ -1089,11 +1378,38 @@ int main(int argc, char** argv)
     }
     ConfigureHardware(app);
 
+    app.plugins = std::make_unique<plugins::PluginManager>(PluginServices(app), plugins::SdlNativeLoader());
+    app.plugins->SetEnabledNames(plugins::PluginManager::SplitNames(app.settings.plugins));
+    app.plugins->RegisterBuiltins();
+#ifndef __EMSCRIPTEN__
+    {
+        std::vector<std::string> errors;
+        const char* base = SDL_GetBasePath();
+        const std::string folder = std::string(base ? base : "") + "plugins";
+        app.plugins->Discover(folder, &errors);
+        (*app.ui)->set_plugin_folder(slint::SharedString(folder));
+        if (!errors.empty())
+            (*app.ui)->set_plugin_message(slint::SharedString(errors.front()));
+    }
+    // (not on the web: the playback event worker is a thread)
+    vt::VTModule::PlaybackEvent = [](const vt::PlaybackEventArgs& e) {
+        if (app.plugins)
+            app.plugins->PostPlayback(e);
+    };
+#endif
+
     // after the first frame, so the window is drawn before anything can ask
     // a question
-    app.afterFirstFrame = [openPath, playAtStart, startTab] {
+    app.afterFirstFrame = [openPath, playAtStart, startTab, startPlugin] {
         if (!openPath.empty())
             OpenFile(app, openPath);
+        if (!startPlugin.empty() && app.plugins) {
+            const int i = app.plugins->Find(startPlugin);
+            if (i >= 0) {
+                app.plugins->SetEnabled(i, true);
+                (*app.ui)->invoke_plugin_open(i);
+            }
+        }
         if (startTab > 0)
             app.editors.SetTab(static_cast<EditorHost::Tab>(std::clamp(startTab, 0, 2)));
         if (playAtStart)
@@ -1125,6 +1441,12 @@ int main(int argc, char** argv)
         Frame(app);
     app.song.Stop();
     vt::WaveOutAPI::PlaybackEnded = nullptr;
+    vt::VTModule::PlaybackEvent = nullptr;
+    {
+        auto lock = vt::WaveOutAPI::LockAudio();
+        vt::AY::RegisterEvent = nullptr;
+    }
+    app.plugins.reset();
     app.hwOut.reset();  // detaches from the player and mutes the device
     app.audio.Close();
     (*app.ui)->hide();

@@ -42,6 +42,7 @@ void Settings::Load()
         cellHeight = std::clamp(ini.GetValue<float>("Editor", "CellHeight", cellHeight), 8.0f, 64.0f);
         followPlay = ini.GetValue<bool>("Editor", "FollowPlay", followPlay);
         theme = ini.GetValue("Editor", "Theme", theme);
+        plugins = ini.GetValue("Plugins", "Enabled", plugins);
         midiInput = ini.GetValue("MIDI", "Input", midiInput);
         midiOutput = ini.GetValue("MIDI", "Output", midiOutput);
         hardwareMode = std::clamp(ini.GetValue<int>("Hardware", "Mode", hardwareMode), 0, 2);
@@ -72,6 +73,7 @@ void Settings::Save() const
         ini.SetValue("Editor", "CellHeight", cellHeight);
         ini.SetValue("Editor", "FollowPlay", followPlay);
         ini.SetValue("Editor", "Theme", theme);
+        ini.SetValue("Plugins", "Enabled", plugins);
         ini.SetValue("MIDI", "Input", midiInput);
         ini.SetValue("MIDI", "Output", midiOutput);
         ini.SetValue("Hardware", "Mode", hardwareMode);

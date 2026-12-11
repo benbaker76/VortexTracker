@@ -24,3 +24,5 @@ add_test(NAME pattern_editor_tests COMMAND pattern_editor_tests)
 # the sample/ornament editors' and the hardware output's suites
 include(${CMAKE_CURRENT_SOURCE_DIR}/sample_ornament.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/hardware_out.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/plugins.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/exporters.cmake)

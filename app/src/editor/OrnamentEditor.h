@@ -83,6 +83,8 @@ public:
     SamOrnRequests SetLoop(int loop);
     SamOrnRequests SetToneShiftAsNote(bool on);
     SamOrnRequests SetOctave(int octave);
+    // A plugin's ornament, as one undo step when undoable.
+    SamOrnRequests Replace(int index, const vt::Ornament& value, bool undoable);
     SamOrnRequests Undo();
     SamOrnRequests Redo();
     bool CanUndo() const { return undoPos_ > 0; }

@@ -16,7 +16,9 @@ public:
     // Before WaveAyumi::CreateWaveAyumi: forget the previous export's
     // window positions.
     static void BeginExport();
-    // Answers SetFromAndToPosition, RestartPlayingPosition and
+    // Answers SetFromAndToPosition (the whole module if WaveAyumi::PlayAll,
+    // else the caller's WaveAyumi::FromPosition..ToPosition),
+    // RestartPlayingPosition and
     // ChangePositions (and completes the event). false for any other event,
     // which the caller handles.
     static bool Dispatch(AppEventArgs& e);

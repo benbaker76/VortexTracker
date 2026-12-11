@@ -19,7 +19,9 @@ struct Settings {
     std::string face = "firabold";    // one of gfx::MsdfText::FaceNames()
     float cellHeight = 18.0f;         // logical pixels
     bool followPlay = true;
-    std::string theme;                // a C# colour theme by name; empty: the built-in dark one
+    std::string theme;
+    // [Plugins]
+    std::string plugins = "OrGen";    // the enabled ones, "a;b"                // a C# colour theme by name; empty: the built-in dark one
 
     // [MIDI]
     std::string midiInput;
