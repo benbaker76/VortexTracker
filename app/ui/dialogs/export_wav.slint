@@ -1,0 +1,67 @@
+// ExportWavOptionsForm (UI-SPEC §3): "Export Options" for File > Export to
+// WAV. The radio groups have no captions.
+
+import { Win, WinDialog, WinButton, WinCheckBox, WinGroupFrame, WinLabel, WinRadioBox, WinUpDown } from "../win.slint";
+
+export global ExportWavOptionsForm {
+    in-out property <bool> shown;
+    in-out property <int> sample-rate;   // 22050, 44100, 48000, 88200, 96000, 192000
+    in-out property <int> bit-rate;      // 16, 24, 32 bit
+    in-out property <int> channels;      // mono, stereo
+    in-out property <int> chip;          // AY, YM
+    in-out property <int> repeats;       // 0..10
+    in-out property <bool> export-selected;
+    in-out property <bool> export-separate;
+    in-out property <bool> open-folder;
+    callback exported();
+    callback cancelled();
+}
+
+export component ExportWavOptionsWindow inherits WinDialog {
+    title: "Export Options";
+    client-width: 236px;
+    client-height: 366px;
+    close => { ExportWavOptionsForm.shown = false; ExportWavOptionsForm.cancelled(); }
+    cancelled => { ExportWavOptionsForm.shown = false; ExportWavOptionsForm.cancelled(); }
+    accepted => { ExportWavOptionsForm.shown = false; ExportWavOptionsForm.exported(); }
+
+    WinRadioBox {
+        x: 9px; y: 4px; width: 105px; height: 148px;
+        items: ["22050 Hz", "44100 Hz", "48000 Hz", "88200 Hz", "96000 Hz", "192000 Hz"];
+        selected <=> ExportWavOptionsForm.sample-rate;
+    }
+    WinRadioBox {
+        x: 122px; y: 4px; width: 105px; height: 88px;
+        items: ["16 bit", "24 bit", "32 bit"];
+        selected <=> ExportWavOptionsForm.bit-rate;
+    }
+    WinRadioBox {
+        x: 122px; y: 98px; width: 105px; height: 54px;
+        items: ["Mono", "Stereo"];
+        selected <=> ExportWavOptionsForm.channels;
+    }
+    WinRadioBox {
+        x: 9px; y: 158px; width: 218px; height: 59px;
+        items: ["AY", "YM"];
+        selected <=> ExportWavOptionsForm.chip;
+    }
+    WinGroupFrame {
+        x: 9px; y: 222px; width: 218px; height: 104px;
+        WinLabel { x: 9px; y: 20px; width: 73px; height: 13px; text: "Repeat Loop:"; }
+        WinUpDown { x: 82px; y: 16px; width: 53px; minimum: 0; maximum: 10; value <=> ExportWavOptionsForm.repeats; }
+        WinLabel { x: 144px; y: 20px; width: 37px; height: 13px; text: "Times"; }
+        WinCheckBox { x: 9px; y: 41px; text: "Export Selected Positions"; checked <=> ExportWavOptionsForm.export-selected; }
+        WinCheckBox { x: 9px; y: 61px; text: "Export Each Channel to Separate File"; checked <=> ExportWavOptionsForm.export-separate; }
+        WinCheckBox { x: 9px; y: 81px; text: "Open Folder"; checked <=> ExportWavOptionsForm.open-folder; }
+    }
+    WinButton {
+        x: 65px; y: 332px; width: 75px; height: 25px;
+        text: "Cancel";
+        clicked => { ExportWavOptionsForm.shown = false; ExportWavOptionsForm.cancelled(); }
+    }
+    WinButton {
+        x: 152px; y: 332px; width: 75px; height: 25px;
+        text: "Export";
+        clicked => { ExportWavOptionsForm.shown = false; ExportWavOptionsForm.exported(); }
+    }
+}

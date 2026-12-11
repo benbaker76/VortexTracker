@@ -1,0 +1,44 @@
+// TrackInfoForm (UI-SPEC §3): the module's info text after loading, or from
+// the Info tab. A black form with the text and a wide bold OK.
+
+import { Win, WinDialog, WinButton, WinTextArea } from "../win.slint";
+
+export global TrackInfoForm {
+    in-out property <bool> shown;
+    // "Track Info", or the title (" by " author) of the module
+    in property <string> title: "Track Info";
+    // vtm.Info as plain text (the C# showed it as RTF)
+    in property <string> info;
+    callback accepted();
+}
+
+export component TrackInfoWindow inherits WinDialog {
+    title: TrackInfoForm.title;
+    client-width: 619px;
+    client-height: 490px;
+    client-background: #000000;
+    close => { TrackInfoForm.shown = false; }
+    accepted => { TrackInfoForm.shown = false; TrackInfoForm.accepted(); }
+    cancelled => { TrackInfoForm.shown = false; }
+
+    WinTextArea {
+        x: 10px;
+        y: 10px;
+        width: 599px;
+        height: 423px;
+        border: false;
+        text: TrackInfoForm.info;
+    }
+    WinButton {
+        x: 10px;
+        y: 443px;
+        width: 599px;
+        height: 33px;
+        text: "OK";
+        bold: true;
+        clicked => {
+            TrackInfoForm.shown = false;
+            TrackInfoForm.accepted();
+        }
+    }
+}

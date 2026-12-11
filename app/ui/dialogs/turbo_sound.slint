@@ -1,0 +1,40 @@
+// TurboSoundForm (UI-SPEC §3): "Select Module for Turbo Sound Mode". A bold
+// list filling the form; a double click (or Enter) chooses.
+
+import { Win, WinDialog, WinListBox } from "../win.slint";
+
+export global TurboSoundForm {
+    in-out property <bool> shown;
+    in property <[string]> items;
+    in-out property <int> current: -1;
+    // OK with the item chosen
+    callback accepted(int);
+    callback cancelled();
+}
+
+export component TurboSoundWindow inherits WinDialog {
+    title: "Select Module for Turbo Sound Mode";
+    client-width: 380px;
+    client-height: 246px;
+    close => { TurboSoundForm.shown = false; TurboSoundForm.cancelled(); }
+    cancelled => { TurboSoundForm.shown = false; TurboSoundForm.cancelled(); }
+    accepted => {
+        if TurboSoundForm.current >= 0 {
+            TurboSoundForm.shown = false;
+            TurboSoundForm.accepted(TurboSoundForm.current);
+        }
+    }
+
+    WinListBox {
+        x: 0; y: 0; width: 380px; height: 246px;
+        items: TurboSoundForm.items;
+        current <=> TurboSoundForm.current;
+        font-size: 13px;   // Microsoft Sans Serif 9.75 pt bold
+        bold: true;
+        item-height: 16px;
+        double-clicked(i) => {
+            TurboSoundForm.shown = false;
+            TurboSoundForm.accepted(i);
+        }
+    }
+}

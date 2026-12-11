@@ -1,0 +1,118 @@
+// ExportZXForm (UI-SPEC §3): "ZX Spectrum PT3/TS Player Parameters". The
+// Hints values are filled by C++ (exporters::ZxPrepare) whenever the address
+// or the format changes.
+
+import { Win, WinDialog, WinButton, WinCheckBox, WinGroupFrame, WinLabel, WinRadioBox, WinTextBox, WinTextArea } from "../win.slint";
+
+export global ExportZXForm {
+    in-out property <bool> shown;
+    in-out property <string> hex-address: "C000";
+    in-out property <string> dec-address: "49152";
+    in-out property <bool> disable-loop;
+    in-out property <int> format;   // exporters::ZxFormat
+    // the Hints values, as the C# ShowZXStat wrote them
+    in property <string> max-address;        // "BCD2):"
+    in property <string> init-call;
+    in property <string> play-call;
+    in property <string> mute-call;
+    in property <string> setup-byte;
+    in property <string> current-position;
+    in property <string> player-length;
+    in property <string> variables-address;
+    in property <string> variables-length;
+    in property <string> module-address;
+    in property <string> module-length;
+    in property <string> module2-address;
+    in property <string> module2-length;
+    // an address box was typed in (true: the hex one); recalculate
+    callback address-edited(bool);
+    callback format-changed();
+    callback accepted();
+    callback cancelled();
+}
+
+component Hint inherits WinLabel {
+    height: 13px;
+}
+
+export component ExportZXWindow inherits WinDialog {
+    title: "ZX Spectrum PT3/TS Player Parameters";
+    client-width: 516px;
+    client-height: 322px;
+    close => { ExportZXForm.shown = false; ExportZXForm.cancelled(); }
+    cancelled => { ExportZXForm.shown = false; ExportZXForm.cancelled(); }
+    accepted => { ExportZXForm.shown = false; ExportZXForm.accepted(); }
+
+    WinGroupFrame {
+        x: 8px; y: 8px; width: 225px; height: 81px;
+        caption: "Parameters";
+        Hint { x: 16px; y: 16px; width: 131px; text: "Compilation Address (Max"; }
+        Hint { x: 152px; y: 16px; text: ExportZXForm.max-address; }
+        Hint { x: 6px; y: 35px; width: 32px; text: "HEX"; }
+        WinTextBox {
+            x: 40px; y: 32px; width: 57px;
+            text <=> ExportZXForm.hex-address;
+            edited => { ExportZXForm.address-edited(true); }
+        }
+        Hint { x: 113px; y: 35px; width: 29px; text: "DEC"; }
+        WinTextBox {
+            x: 144px; y: 32px; width: 57px;
+            text <=> ExportZXForm.dec-address;
+            edited => { ExportZXForm.address-edited(false); }
+        }
+        WinCheckBox { x: 16px; y: 56px; text: "Disable Loop"; checked <=> ExportZXForm.disable-loop; }
+    }
+    WinRadioBox {
+        x: 8px; y: 96px; width: 225px; height: 186px;
+        caption: "Format";
+        items: ["Hobeta with Player", "Hobeta without Player", ".AY-File",
+                ".SCL-File (Player and Module Separately)", ".TAP-File (Player and Module Separately)"];
+        selected <=> ExportZXForm.format;
+        changed-selection => { ExportZXForm.format-changed(); }
+    }
+    WinGroupFrame {
+        x: 239px; y: 9px; width: 265px; height: 273px;
+        caption: "Hints";
+        Hint { x: 16px; y: 16px; text: "INIT: CALL"; }
+        Hint { x: 80px; y: 16px; text: ExportZXForm.init-call; }
+        Hint { x: 16px; y: 32px; text: "PLAY: CALL"; }
+        Hint { x: 85px; y: 32px; text: ExportZXForm.play-call; }
+        Hint { x: 16px; y: 48px; text: "MUTE: CALL"; }
+        Hint { x: 90px; y: 48px; text: ExportZXForm.mute-call; }
+        Hint { x: 16px; y: 64px; text: "Setup Byte:"; }
+        Hint { x: 81px; y: 64px; text: ExportZXForm.setup-byte; }
+        Hint { x: 112px; y: 64px; width: 137px; text: "Set Bit 0 to Disable Loop;"; }
+        Hint { x: 112px; y: 80px; width: 147px; text: "Bit 7 is Set After Each Loop."; }
+        Hint { x: 16px; y: 96px; text: "Current Position Pointer (Word):"; }
+        Hint { x: 174px; y: 96px; text: ExportZXForm.current-position; }
+        Hint { x: 16px; y: 112px; text: "Player Codes Length:"; }
+        Hint { x: 127px; y: 112px; text: ExportZXForm.player-length; }
+        Hint { x: 16px; y: 128px; text: "Variables Address:"; }
+        Hint { x: 113px; y: 128px; text: ExportZXForm.variables-address; }
+        Hint { x: 148px; y: 128px; text: "; Length:"; }
+        Hint { x: 200px; y: 128px; text: ExportZXForm.variables-length; }
+        Hint { x: 16px; y: 144px; text: "Module Address:"; }
+        Hint { x: 104px; y: 144px; text: ExportZXForm.module-address; }
+        Hint { x: 148px; y: 144px; text: "; Length:"; }
+        Hint { x: 200px; y: 144px; text: ExportZXForm.module-length; }
+        Hint { x: 16px; y: 159px; text: "Module2 Address:"; }
+        Hint { x: 111px; y: 159px; text: ExportZXForm.module2-address; }
+        Hint { x: 148px; y: 159px; text: "; Length:"; }
+        Hint { x: 200px; y: 159px; text: ExportZXForm.module2-length; }
+        WinTextArea {
+            x: 16px; y: 176px; width: 233px; height: 89px;
+            wrap: false;
+            text: "Classic example (START is player address):\n        LD DE,Module2_Address ;for TS-player\n        CALL START\n        EI\nLOOP:\n        HALT\n        CALL START+5\n        JR LOOP\n\nNo loop example (play once):\n        LD A,1\n        LD (START+10),A\n        CALL START\n        EI\nLOOP:\n        HALT\n        CALL START+5\n        LD A,(START+10)\n        RLA\n        JR NC,LOOP\n        RET\n\nPointing module address example:\n        LD HL,PT3_Module_Address\n        LD DE,Module2_Address ;for TS-player\n        CALL START+3\n        EI\nLOOP:\n        HALT\n        CALL START+5\n        JR LOOP\n\nCall MUTE (START+8) for sound off during \npause or after stoping playing. In last case \nyou can call START one more time to reinit \nand sound off.";
+        }
+    }
+    WinButton {
+        x: 144px; y: 288px; width: 75px; height: 25px;
+        text: "OK";
+        clicked => { ExportZXForm.shown = false; ExportZXForm.accepted(); }
+    }
+    WinButton {
+        x: 280px; y: 288px; width: 75px; height: 25px;
+        text: "Cancel";
+        clicked => { ExportZXForm.shown = false; ExportZXForm.cancelled(); }
+    }
+}

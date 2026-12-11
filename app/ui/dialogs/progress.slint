@@ -1,0 +1,26 @@
+// ProgressBarForm (UI-SPEC §3): the WAV export's progress. No buttons; the
+// caption is the operation's text.
+
+import { Win, WinDialog, WinProgressBar } from "../win.slint";
+
+export global ProgressBarForm {
+    in-out property <bool> shown;
+    in property <string> text;
+    in property <int> minimum: 0;
+    in property <int> maximum: 100;
+    in property <int> value;
+}
+
+export component ProgressBarWindow inherits WinDialog {
+    title: ProgressBarForm.text;
+    client-width: 393px;
+    client-height: 63px;
+    // modeless in the original (Show), but nothing else should be touched while it runs
+    close => { }
+    WinProgressBar {
+        x: 16px; y: 16px; width: 360px; height: 33px;
+        minimum: ProgressBarForm.minimum;
+        maximum: ProgressBarForm.maximum;
+        value: ProgressBarForm.value;
+    }
+}

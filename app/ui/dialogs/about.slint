@@ -1,0 +1,61 @@
+// AboutForm (UI-SPEC §3): the logo, product name, version, the credits
+// (greyed, as the original's disabled TextBox) and the build date. Slint's
+// attribution (its royalty-free licence asks for it) sits small under the
+// credits.
+
+import { AboutSlint } from "std-widgets.slint";
+import { Win, WinDialog, WinButton, WinLabel, WinTextArea } from "../win.slint";
+
+export global AboutForm {
+    in-out property <bool> shown;
+    in property <string> product-name: "Vortex Tracker";
+    in property <string> version;        // "Version 3.0.0"
+    in property <string> build-date;     // "Date of build: ... UTC"
+}
+
+export component AboutWindow inherits WinDialog {
+    title: "About Vortex Tracker III";
+    client-width: 354px;
+    client-height: 478px;
+    close => { AboutForm.shown = false; }
+    accepted => { AboutForm.shown = false; }
+    cancelled => { AboutForm.shown = false; }
+
+    Rectangle {
+        x: 8px; y: 8px; width: 338px; height: 424px;
+        background: Win.face;
+        WinLabel { x: 9px; y: 64px; width: 264px; height: 13px; text: AboutForm.product-name; horizontal-alignment: center; vertical-alignment: top; }
+        WinLabel { x: 8px; y: 80px; width: 265px; height: 13px; text: AboutForm.version; horizontal-alignment: center; vertical-alignment: top; }
+        // the PictureBox is in front of the two labels (Controls.Add order), so
+        // it hides them, as in the original
+        Rectangle {
+            x: 41px; y: 9px; width: 256px; height: 93px;
+            background: Win.face;
+            Image { source: @image-url("../images/about-logo.png"); }
+        }
+        WinTextArea {
+            x: 13px; y: 119px; width: 312px; height: 257px;
+            border: false;
+            greyed: true;
+            scrollbar: false;
+            background: Win.face;
+            text: "- Copyright (c) 2000-2009 S.V. Bulba\n- Thanks to Roman Scherbakov for idea and graphics\n- Thanks to Shiru Otaku for OrGen plug-in\n- Thanks to Denis Seleznev for icons\n- Thanks to MmcM, nq, bfox, mr287cc, Oisee, Flexx\n- (c) Oisee (Siril/4D) 2010\n        - Natural 4th table added, control improvement, MIDI\n- Ayumi Engine:\n        - Author: Peter Sovietov (True Grue)\n        - Vortex Tracker adaptation by Ivan Pirog (Flexx)\n        - Sound improvements by Artem Vasilev (wbcbz7)\n- (c) Ivan Pirog (Flexx/Enhancers) 2017-2021\n        - Version 1.5 - 2.6\n- (c) Dexus (Volutar) 2022-2026\n        - Version 2.6.1\n- (c) Ben Baker (Rusty Pixels) 2020-2026\n        - C# Port: Version 3.0+\n- Thanks to Richard Faulkner for updates and code fixes\n- Thanks to Zingot for the new logo";
+        }
+        // Slint's attribution, small, in the space under the credits
+        Rectangle {
+            x: 263px; y: 372px; width: 72px; height: 50px;
+            clip: true;
+            AboutSlint {
+                width: 72px;
+                height: 50px;
+            }
+        }
+        WinLabel { x: 9px; y: 395px; width: 252px; height: 19px; text: AboutForm.build-date; }
+    }
+    WinButton {
+        x: 8px; y: 438px; width: 338px; height: 33px;
+        text: "OK";
+        bold: true;
+        clicked => { AboutForm.shown = false; }
+    }
+}

@@ -1,0 +1,684 @@
+// OptionsForm (UI-SPEC §3): the tracker's options in six tabs, as the C#
+// OptionsForm. Like the original, most controls apply at once (C++ is told
+// through `changed`), Cancel restores what was there when it opened, OK
+// keeps and saves it.
+//
+// Not in the original: the " YM2149Fx3 Output " box on the Audio tab (the
+// rewrite's register-stream / MIDI hardware output), and the colour picker,
+// which stands in for Windows' ColorDialog.
+
+import { Win, WinDialog, WinButton, WinCheckBox, WinComboBox, WinGroupFrame, WinLabel, WinRadioBox, WinRadioButton,
+         WinTextBox, WinUpDown, WinTrackBar, WinColorSwatch, WinListBox, WinListView, WinListRow, WinColumn,
+         WinTabControl } from "../win.slint";
+
+export global OptionsForm {
+    in-out property <bool> shown;
+    in-out property <int> tab;
+
+    // ---- Main
+    in-out property <bool> dec-lines;            // Line Numbers ... in Decimal
+    in-out property <bool> dec-noise;            // Noise Level ... in Decimal
+    in-out property <bool> highlight-speed;
+    in-out property <bool> disable-separators;
+    in-out property <bool> disable-hints;
+    in-out property <bool> disable-ctrl-click;
+    in-out property <bool> disable-info-window;
+    in-out property <int> startup-action: 1;     // Open Template, Open Blank Song, Do Nothing
+    in-out property <string> template-song;
+    in-out property <bool> auto-backups;
+    in-out property <int> backup-minutes: 1;
+    in-out property <int> default-table: 2;
+    in property <string> table-name: "ASM or PSC (1.75 MHz)";
+    in-out property <int> priority;              // Normal, High
+
+    // ---- Appearance
+    in property <[string]> themes;
+    in-out property <int> theme;
+    in property <[string]> fonts;
+    in-out property <int> font;
+    in-out property <int> font-size: 12;
+    in-out property <bool> font-bold;
+    in-out property <int> position-size;         // 0..5, the - and + buttons
+    // the swatches, by OptionsColor index (see the table in OptionsWindow)
+    in property <[color]> colors;
+    in-out property <int> window-theme;
+
+    // ---- Chip Emulation
+    in-out property <int> channel-map: 1;        // Mono, ABC, ACB, BAC, BCA, CAB, CBA
+    in-out property <int> pan-a: 64;
+    in-out property <int> pan-b: 128;
+    in-out property <int> pan-c: 192;
+    in-out property <int> sound-chip: 1;         // AY, YM
+    in-out property <int> engine: 2;             // VT Quality, VT Perfomance, Ayumi
+    in-out property <bool> fir-filter;
+    in-out property <int> filter-bits: 5;        // filter length 2^n, 4..9
+    in-out property <int> dc-type: 1;            // Off, Ayumi, Wbcbz7
+    in-out property <int> dc-cutoff: 3;          // 3..10
+    in-out property <int> int-freq;              // the IntFreqBox item
+    in-out property <string> int-freq-manual;    // Hz
+    in-out property <int> chip-freq: 3;          // the ChipFreqBox item
+    in-out property <string> chip-freq-manual;   // Hz
+    in property <bool> playing;                  // "Some Changes Will be Heard After", audio options locked
+
+    // ---- Audio
+    in-out property <int> sample-rate: 2;        // 11025 ... 192000
+    in-out property <int> bit-rate: 1;           // 8, 16, 24, 32 bit
+    in-out property <int> audio-channels: 1;     // Mono, Stereo
+    in-out property <int> buffer-length: 100;    // ms, 5..2000
+    in-out property <int> buffer-count: 3;       // 2..10
+    in property <string> wave-out-device: "Default Device";
+    in property <[string]> devices;              // "Default Device" and the output devices, after Get Full List
+    in-out property <int> device;
+    in-out property <bool> device-list-shown;
+    in property <string> midi-device: "(None)";
+    // the rewrite's hardware output
+    in property <[string]> hardware-modes: ["Off", "Register Stream (Serial)", "Notes (MIDI)"];
+    in-out property <int> hardware-mode;
+    in property <[string]> serial-ports;
+    in-out property <int> serial-port;
+    in property <[string]> midi-outputs;
+    in-out property <int> midi-output;
+    in-out property <string> device-clock: "500000";
+
+    // ---- HotKeys
+    in property <[WinListRow]> hotkeys;
+    in-out property <int> hotkey;
+
+    // ---- Compatibility
+    in property <[WinListRow]> file-associations;
+    in-out property <int> save-header: 2;        // VT II header where possible, PT 3.x always, detect
+    in-out property <int> features-level: 3;     // PT 3.5, VT II (PT 3.6), PT 3.7, detect
+
+    // something that applies live changed: C++ reads every value
+    callback changed();
+    callback accepted();
+    callback cancelled();
+    callback browse-template();
+    callback theme-button(string);               // "load", "save", "duplicate", "rename", "delete"
+    callback color-chosen(int, color);
+    callback get-device-list();
+    callback device-selected(int);
+    callback midi-device-step(int);               // -1 previous, +1 next
+    callback file-association-toggled(int, bool);
+    callback file-associations-all(bool);
+}
+
+// The Windows ColorDialog's 48 basic colours, an RGB editor and OK/Cancel:
+// what a swatch click opens.
+component ColorPicker inherits WinDialog {
+    in-out property <color> picked;
+    in property <int> index;
+    property <int> r: round(root.picked.red);
+    property <int> g: round(root.picked.green);
+    property <int> b: round(root.picked.blue);
+    callback done(bool);
+    title: "Color";
+    client-width: 222px;
+    client-height: 250px;
+    close => { root.done(false); }
+    cancelled => { root.done(false); }
+    accepted => { root.done(true); }
+    WinLabel { x: 8px; y: 6px; height: 13px; text: "Basic colors:"; }
+    for c[i] in [#ff8080, #ffff80, #80ff80, #00ff80, #80ffff, #0080ff, #ff80c0, #ff80ff,
+                 #ff0000, #ffff00, #80ff00, #00ff40, #00ffff, #0080c0, #8080c0, #ff00ff,
+                 #804040, #ff8040, #00ff00, #008080, #004080, #8080ff, #800040, #ff0080,
+                 #800000, #ff8000, #008000, #008040, #0000ff, #0000a0, #800080, #8000ff,
+                 #400000, #804000, #004000, #004040, #000080, #000040, #400040, #400080,
+                 #000000, #808000, #808040, #808080, #408080, #c0c0c0, #400040, #ffffff]: Rectangle {
+        x: 8px + mod(i, 8) * 26px;
+        y: 24px + floor(i / 8) * 22px;
+        width: 22px;
+        height: 18px;
+        border-width: 1px;
+        border-color: root.picked == c ? #000000 : #808080;
+        Rectangle { x: 2px; y: 2px; width: 18px; height: 14px; background: c; }
+        TouchArea { clicked => { root.picked = c; } }
+    }
+    Rectangle {
+        x: 8px; y: 162px; width: 60px; height: 44px;
+        background: root.picked;
+        border-width: 1px;
+        border-color: #000000;
+    }
+    WinLabel { x: 80px; y: 164px; height: 13px; text: "Red:"; }
+    WinUpDown { x: 120px; y: 160px; width: 50px; minimum: 0; maximum: 255; value: root.r; edited(v) => { root.picked = rgb(v, root.g, root.b); } }
+    WinLabel { x: 80px; y: 186px; height: 13px; text: "Green:"; }
+    WinUpDown { x: 120px; y: 182px; width: 50px; minimum: 0; maximum: 255; value: root.g; edited(v) => { root.picked = rgb(root.r, v, root.b); } }
+    WinLabel { x: 80px; y: 208px; height: 13px; text: "Blue:"; }
+    WinUpDown { x: 120px; y: 204px; width: 50px; minimum: 0; maximum: 255; value: root.b; edited(v) => { root.picked = rgb(root.r, root.g, v); } }
+    WinButton { x: 8px; y: 222px; width: 65px; height: 23px; text: "OK"; clicked => { root.done(true); } }
+    WinButton { x: 80px; y: 222px; width: 65px; height: 23px; text: "Cancel"; clicked => { root.done(false); } }
+}
+
+// A panning row: the label, the track bar and the box beside it.
+component PanRow inherits Rectangle {
+    in property <string> label;
+    in-out property <int> value;
+    callback edited();
+    WinLabel { x: 11px; y: 1px; width: 7px; height: 13px; text: root.label; }
+    WinTrackBar {
+        x: 20px; y: 0px; width: 91px; height: 17px;
+        minimum: 0; maximum: 255; tick-frequency: 64;
+        value <=> root.value;
+        changed-value => { root.edited(); }
+    }
+    box := WinTextBox {
+        x: 113px; y: 3px; width: 26px;
+        text: root.value;
+        edited(t) => {
+            if t.is-float() && t.to-float() >= 0 && t.to-float() <= 255 {
+                root.value = round(t.to-float());
+                root.edited();
+            }
+        }
+    }
+    changed value => { box.text = root.value; }
+}
+
+component BoldLabel inherits WinLabel {
+    font-weight: 700;
+    height: 13px;
+}
+
+export component OptionsWindow inherits WinDialog {
+    title: "Options";
+    tool-window: false;
+    client-width: 546px;
+    client-height: 569px;
+    modal: false;
+    close => { OptionsForm.cancelled(); }
+    cancelled => { OptionsForm.cancelled(); }
+
+    property <int> picking: -1;
+    property <bool> audio-locked: OptionsForm.playing;
+
+    tabs := WinTabControl {
+        x: 0; y: 0; width: 546px; height: 529px;
+        tabs: ["Main", "Appearance", "Chip Emulation", "Audio", "HotKeys", "Compatibility"];
+        current <=> OptionsForm.tab;
+
+        // ---- Main (CurWinds) ---------------------------------------------------
+        if OptionsForm.tab == 0: Rectangle {
+            WinGroupFrame {
+                x: 8px; y: 8px; width: 521px; height: 209px;
+                caption: " Interface Options ";
+                WinCheckBox { x: 12px; y: 27px; text: "Line Numbers in Pattern, Sample, Ornament in Decimal"; checked <=> OptionsForm.dec-lines; toggled => { OptionsForm.changed(); } }
+                WinCheckBox { x: 12px; y: 52px; text: "Noise Level in Pattern and Sample in Decimal"; checked <=> OptionsForm.dec-noise; toggled => { OptionsForm.changed(); } }
+                WinCheckBox { x: 12px; y: 78px; text: "Highlight Speed Position for Samples and Ornaments"; checked <=> OptionsForm.highlight-speed; toggled => { OptionsForm.changed(); } }
+                WinCheckBox { x: 12px; y: 103px; text: "Disable Vertical Pattern Separators"; checked <=> OptionsForm.disable-separators; toggled => { OptionsForm.changed(); } }
+                WinCheckBox { x: 12px; y: 129px; text: "Disable Hints in Pattern, Sample and Ornament Editor"; checked <=> OptionsForm.disable-hints; toggled => { OptionsForm.changed(); } }
+                WinCheckBox { x: 12px; y: 154px; text: "Disable Ctrl+Click and Ctrl+Enter on Sample/Ornament"; checked <=> OptionsForm.disable-ctrl-click; toggled => { OptionsForm.changed(); } }
+                WinCheckBox { x: 12px; y: 180px; text: "Don't Show Info Window When Track is Loaded"; checked <=> OptionsForm.disable-info-window; toggled => { OptionsForm.changed(); } }
+            }
+            WinGroupFrame {
+                x: 8px; y: 232px; width: 252px; height: 137px;
+                caption: " Startup ";
+                WinLabel { x: 12px; y: 30px; height: 13px; text: "When Vortex Starts:"; }
+                WinComboBox {
+                    x: 12px; y: 47px; width: 221px;
+                    model: ["Open Template", "Open Blank Song", "Do Nothing"];
+                    current-index <=> OptionsForm.startup-action;
+                    selected => { OptionsForm.changed(); }
+                }
+                WinLabel { x: 12px; y: 82px; height: 13px; text: "Use Template Song:"; }
+                WinTextBox { x: 12px; y: 99px; width: 192px; text <=> OptionsForm.template-song; edited => { OptionsForm.changed(); } }
+                WinButton { x: 206px; y: 99px; width: 25px; height: 21px; text: "..."; clicked => { OptionsForm.browse-template(); } }
+            }
+            WinGroupFrame {
+                x: 277px; y: 232px; width: 252px; height: 137px;
+                caption: " Backup Options ";
+                WinCheckBox { x: 12px; y: 30px; text: "Autosave Backups"; checked <=> OptionsForm.auto-backups; toggled => { OptionsForm.changed(); } }
+                WinLabel { x: 12px; y: 66px; height: 13px; text: "Every:"; }
+                WinUpDown {
+                    x: 50px; y: 63px; width: 47px;
+                    minimum: 1; maximum: 30;
+                    enabled: OptionsForm.auto-backups;
+                    value <=> OptionsForm.backup-minutes;
+                    edited => { OptionsForm.changed(); }
+                }
+                WinLabel { x: 104px; y: 66px; height: 13px; text: "Minutes"; }
+                WinLabel { x: 10px; y: 103px; height: 13px; text: "Backup Filename: \"filename ver 001.vt2\""; color: #008080; }
+            }
+            WinGroupFrame {
+                x: 8px; y: 384px; width: 252px; height: 105px;
+                caption: " Frequency Table ";
+                WinLabel { x: 12px; y: 30px; height: 13px; text: "Default Frequency Table:"; }
+                WinUpDown {
+                    x: 12px; y: 55px; width: 45px;
+                    minimum: 0; maximum: 100;
+                    value <=> OptionsForm.default-table;
+                    edited => { OptionsForm.changed(); }
+                }
+                WinLabel { x: 11px; y: 83px; height: 13px; text: OptionsForm.table-name; }
+            }
+            WinRadioBox {
+                x: 277px; y: 384px; width: 252px; height: 100px;
+                caption: " Application Priority ";
+                items: ["Normal", "High"];
+                selected <=> OptionsForm.priority;
+                changed-selection => { OptionsForm.changed(); }
+            }
+        }
+
+        // ---- Appearance (ColorThemesTab) -------------------------------------
+        if OptionsForm.tab == 1: Rectangle {
+            WinGroupFrame {
+                x: 8px; y: 8px; width: 257px; height: 145px;
+                caption: " Color Themes ";
+                WinListBox {
+                    x: 8px; y: 24px; width: 172px; height: 108px;
+                    items: OptionsForm.themes;
+                    current <=> OptionsForm.theme;
+                    selected => { OptionsForm.changed(); }
+                }
+                WinButton { x: 186px; y: 24px; width: 63px; height: 21px; text: "Load"; clicked => { OptionsForm.theme-button("load"); } }
+                WinButton { x: 186px; y: 47px; width: 63px; height: 21px; text: "Save"; clicked => { OptionsForm.theme-button("save"); } }
+                WinButton { x: 186px; y: 70px; width: 63px; height: 21px; text: "Duplicate"; clicked => { OptionsForm.theme-button("duplicate"); } }
+                WinButton { x: 186px; y: 93px; width: 63px; height: 21px; text: "Rename"; clicked => { OptionsForm.theme-button("rename"); } }
+                WinButton { x: 186px; y: 116px; width: 63px; height: 21px; text: "Delete"; clicked => { OptionsForm.theme-button("delete"); } }
+            }
+            WinGroupFrame {
+                x: 272px; y: 8px; width: 257px; height: 145px;
+                caption: " Font Settings ";
+                WinListBox {
+                    x: 8px; y: 24px; width: 177px; height: 108px;
+                    items: OptionsForm.fonts;
+                    current <=> OptionsForm.font;
+                    selected => { OptionsForm.changed(); }
+                }
+                WinUpDown {
+                    x: 192px; y: 24px; width: 45px;
+                    minimum: 12; maximum: 30;
+                    value <=> OptionsForm.font-size;
+                    edited => { OptionsForm.changed(); }
+                }
+                WinButton {
+                    x: 192px; y: 52px; width: 45px; height: 21px;
+                    text: "Bold"; bold: true; toggle: true;
+                    checked <=> OptionsForm.font-bold;
+                    clicked => { OptionsForm.changed(); }
+                }
+                WinLabel { x: 192px; y: 96px; height: 13px; text: "Positions:"; }
+                WinButton {
+                    x: 192px; y: 115px; width: 21px; height: 21px; text: "-"; bold: true;
+                    clicked => {
+                        if OptionsForm.position-size > 0 {
+                            OptionsForm.position-size -= 1;
+                            OptionsForm.changed();
+                        }
+                    }
+                }
+                WinButton {
+                    x: 216px; y: 115px; width: 21px; height: 21px; text: "+";
+                    clicked => {
+                        if OptionsForm.position-size < 5 {
+                            OptionsForm.position-size += 1;
+                            OptionsForm.changed();
+                        }
+                    }
+                }
+            }
+            WinGroupFrame {
+                x: 8px; y: 160px; width: 521px; height: 337px;
+                caption: " Color Theme Options  ";
+                // TableHeader and TableBottom
+                WinGroupFrame { x: 8px; y: 19px; width: 505px; height: 30px; }
+                WinGroupFrame { x: 8px; y: 48px; width: 505px; height: 281px; }
+                // the row stripes
+                for k in 10: Rectangle {
+                    x: 9px; y: 56px + k * 24px; width: 504px; height: 25px;
+                    background: mod(k, 2) == 0 ? #ebebeb : #e0e0e0;
+                }
+                Rectangle { x: 8px; y: 304px; width: 505px; height: 25px; background: #ebebeb; }
+                // the column dividers
+                for sx in [137px, 140px, 264px, 387px]: Rectangle { x: sx; y: 51px; width: 1px; height: 251px; background: #c8c8c8; }
+                for sx in [137px, 140px, 264px, 387px]: Rectangle { x: sx; y: 27px; width: 1px; height: 19px; background: #c8c8c8; }
+                for sx in [166px, 264px, 387px]: Rectangle { x: sx; y: 307px; width: 1px; height: 19px; background: #c8c8c8; }
+                WinLabel { x: 20px; y: 30px; height: 13px; text: "Definition"; }
+                WinLabel { x: 154px; y: 30px; height: 13px; text: "Current Pattern"; }
+                WinLabel { x: 278px; y: 30px; height: 13px; text: "Next/Prev Pattern"; }
+                WinLabel { x: 401px; y: 30px; height: 13px; text: "Sample/Ornament"; }
+                for name[k] in ["Background", "Text", "Line Numbers", "Envelope", "Noise", "Note", "Note Params",
+                                "Note Commands", "Separators", "Tone Shift"]: BoldLabel {
+                    x: 20px; y: 61px + k * 24px; text: name;
+                }
+                for s in [
+                    { i: 0, x: 154px, y: 59px, tip: "Main Background" },
+                    { i: 1, x: 186px, y: 59px, tip: "Selected Line Background" },
+                    { i: 2, x: 218px, y: 59px, tip: "Highlighted Line Background" },
+                    { i: 3, x: 278px, y: 59px, tip: "Main Background" },
+                    { i: 4, x: 310px, y: 59px, tip: "Highlighted Line Background" },
+                    { i: 5, x: 401px, y: 59px, tip: "Main Background" },
+                    { i: 6, x: 433px, y: 59px, tip: "Selected Line Background" },
+                    { i: 7, x: 154px, y: 83px, tip: "Text (Dots)" },
+                    { i: 8, x: 186px, y: 83px, tip: "Selected Line Text (Dots)" },
+                    { i: 9, x: 218px, y: 83px, tip: "Highlighted Text (Dots)" },
+                    { i: 10, x: 278px, y: 83px, tip: "Text" },
+                    { i: 11, x: 401px, y: 83px, tip: "Sample: Text Color" },
+                    { i: 12, x: 433px, y: 83px, tip: "Sample: Selected Line Text" },
+                    { i: 13, x: 154px, y: 107px, tip: "Line Numbers" },
+                    { i: 14, x: 186px, y: 107px, tip: "Line Numbers Of Selected Line" },
+                    { i: 15, x: 218px, y: 107px, tip: "Line Numbers Of Highlighted Line" },
+                    { i: 16, x: 401px, y: 107px, tip: "Line Numbers" },
+                    { i: 17, x: 433px, y: 107px, tip: "Selected Line Numbers" },
+                    { i: 18, x: 154px, y: 131px, tip: "Envelope" },
+                    { i: 19, x: 186px, y: 131px, tip: "Selected Line Envelope" },
+                    { i: 20, x: 154px, y: 155px, tip: "Noise" },
+                    { i: 21, x: 186px, y: 155px, tip: "Selected Line Noise" },
+                    { i: 22, x: 401px, y: 155px, tip: "Sample: Noise" },
+                    { i: 23, x: 433px, y: 155px, tip: "Sample: Selected Line Noise" },
+                    { i: 24, x: 154px, y: 179px, tip: "Note" },
+                    { i: 25, x: 186px, y: 179px, tip: "Selected Line Note" },
+                    { i: 26, x: 154px, y: 203px, tip: "Note Params (Sample, Envelope, Ornament, Volume)" },
+                    { i: 27, x: 186px, y: 203px, tip: "Selected Line Note Params" },
+                    { i: 28, x: 154px, y: 227px, tip: "Special Note Commands" },
+                    { i: 29, x: 186px, y: 227px, tip: "Selected Line Special Note Commands" },
+                    { i: 30, x: 154px, y: 251px, tip: "Vertical Separators" },
+                    { i: 31, x: 278px, y: 251px, tip: "Vertical Separators" },
+                    { i: 32, x: 401px, y: 251px, tip: "Sample/Ornament Separators" },
+                    { i: 33, x: 401px, y: 275px, tip: "Sample/Ornament: Tone Shift" },
+                    { i: 34, x: 433px, y: 275px, tip: "Sample/Ornament: Selected line Tone Shift" },
+                    { i: 35, x: 176px, y: 307px, tip: "Highlighted Line Background" },
+                ]: WinColorSwatch {
+                    x: s.x;
+                    y: s.y;
+                    swatch: OptionsForm.colors[s.i];
+                    tooltip: s.tip;
+                    clicked => { root.picking = s.i; }
+                }
+                BoldLabel { x: 20px; y: 310px; width: 147px; text: "Full Screen Background:"; }
+                BoldLabel { x: 288px; y: 310px; width: 99px; text: "Window Theme:"; }
+                WinComboBox {
+                    x: 394px; y: 306px; width: 113px;
+                    model: ["Default", "Crystaline", "Yellow", "Soft", "Relief", "Flatlines", "Light"];
+                    current-index <=> OptionsForm.window-theme;
+                    selected => { OptionsForm.changed(); }
+                }
+            }
+        }
+
+        // ---- Chip Emulation (AYEmu) ---------------------------------------------
+        if OptionsForm.tab == 2: Rectangle {
+            WinRadioBox {
+                x: 8px; y: 8px; width: 113px; height: 184px;
+                caption: " Channels Mapping ";
+                items: ["Mono", "ABC", "ACB", "BAC", "BCA", "CAB", "CBA"];
+                selected <=> OptionsForm.channel-map;
+                changed-selection => { OptionsForm.changed(); }
+            }
+            WinGroupFrame {
+                x: 128px; y: 8px; width: 152px; height: 113px;
+                caption: " Panning  ";
+                PanRow { x: 0; y: 24px; width: 152px; height: 24px; label: "A"; value <=> OptionsForm.pan-a; edited => { OptionsForm.changed(); } }
+                PanRow { x: 0; y: 53px; width: 152px; height: 24px; label: "B"; value <=> OptionsForm.pan-b; edited => { OptionsForm.changed(); } }
+                PanRow { x: 0; y: 82px; width: 152px; height: 24px; label: "C"; value <=> OptionsForm.pan-c; edited => { OptionsForm.changed(); } }
+            }
+            WinRadioBox {
+                x: 128px; y: 128px; width: 152px; height: 64px;
+                caption: " Sound Chip ";
+                items: ["AY-3-8910/12", "YM2149F"];
+                selected <=> OptionsForm.sound-chip;
+                changed-selection => { OptionsForm.changed(); }
+            }
+            WinRadioBox {
+                x: 8px; y: 200px; width: 113px; height: 81px;
+                caption: " Sound Engine ";
+                items: ["VT Quality", "VT Perfomance", "Ayumi (Best)"];
+                selected <=> OptionsForm.engine;
+                changed-selection => { OptionsForm.changed(); }
+            }
+            if OptionsForm.engine < 2: WinGroupFrame {
+                x: 128px; y: 200px; width: 152px; height: 81px;
+                caption: " Downsampling ";
+                WinCheckBox {
+                    x: 10px; y: 20px; text: "FIR-Filter";
+                    enabled: OptionsForm.engine == 0;
+                    checked <=> OptionsForm.fir-filter;
+                    toggled => { OptionsForm.changed(); }
+                }
+                WinTrackBar {
+                    x: 6px; y: 43px; width: 139px; height: 17px;
+                    minimum: 4; maximum: 9;
+                    enabled: OptionsForm.engine == 0;
+                    value <=> OptionsForm.filter-bits;
+                    changed-value => { OptionsForm.changed(); }
+                }
+                WinLabel { x: 7px; y: 61px; height: 13px; text: "Lo"; }
+                WinLabel { x: 127px; y: 61px; height: 13px; text: "Hi"; }
+            }
+            if OptionsForm.engine == 2: WinGroupFrame {
+                x: 128px; y: 200px; width: 152px; height: 81px;
+                caption: " Ayumi DC Filter ";
+                WinRadioButton { x: 8px; y: 20px; text: "Off"; checked: OptionsForm.dc-type == 0; clicked => { OptionsForm.dc-type = 0; OptionsForm.changed(); } }
+                WinRadioButton { x: 8px; y: 38px; text: "Ayumi"; checked: OptionsForm.dc-type == 1; clicked => { OptionsForm.dc-type = 1; OptionsForm.changed(); } }
+                WinRadioButton { x: 8px; y: 56px; text: "Wbcbz7"; checked: OptionsForm.dc-type == 2; clicked => { OptionsForm.dc-type = 2; OptionsForm.changed(); } }
+                if OptionsForm.dc-type == 2: WinLabel { x: 74px; y: 38px; height: 13px; text: "DC Cutoff:"; }
+                if OptionsForm.dc-type == 2: WinTrackBar {
+                    x: 70px; y: 55px; width: 77px; height: 17px;
+                    minimum: 3; maximum: 10;
+                    value <=> OptionsForm.dc-cutoff;
+                    changed-value => { OptionsForm.changed(); }
+                }
+            }
+            WinRadioBox {
+                x: 8px; y: 288px; width: 272px; height: 184px;
+                caption: " Default Interrupt Frequency ";
+                items: ["48.828 Hz (Pentagon 128K)", "50 Hz (ZX Spectrum / PAL)", "60 Hz (Atari ST / NTSC)", "100 Hz (Twice per INT)",
+                        "200 Hz (Atari ST)", "48 Hz (Non-Fractional BPM)", "Manual (Hz)"];
+                selected <=> OptionsForm.int-freq;
+                changed-selection => { OptionsForm.changed(); }
+                WinTextBox {
+                    x: 94px; y: 137px; width: 52px;
+                    max-length: 8;
+                    text <=> OptionsForm.int-freq-manual;
+                    accepted => { if OptionsForm.int-freq == 6 { OptionsForm.changed(); } }
+                }
+            }
+            WinRadioBox {
+                x: 288px; y: 8px; width: 241px; height: 464px;
+                caption: " Default Chip Frequency ";
+                items: ["0.894887 MHz (NES NTSC)", "0.8313035 MHz (NES PAL)", "1.7734 MHz (ZX Spectrum)", "1.75 MHz (Pentagon 128K)",
+                        "1 MHz (Amstrad CPC)", "1.5 MHz (Vectrex Console)", "2 MHz (Atari ST)", "3.5 MHz",
+                        "1520640 Hz (Natural C/Am for 4th Table) ", "1611062 Hz (Natural C#/A#m for 4th Table)",
+                        "1706861 Hz (Natural D/Bm for 4th Table) ", "1808356 Hz (Natural D#/Cm for 4th Table)",
+                        "1915886 Hz (Natural E/C#m for 4th Table)", "2029811 Hz (Natural F/Dm for 4th Table)",
+                        "2150510 Hz (Natural F#/D#m for 4th Table)", "2278386 Hz (Natural G/Em for 4th Table)",
+                        "2413866 Hz (Natural G#/Fm for 4th Table)", "2557401 Hz (Natural A/F#m for 4th Table)",
+                        "2709472 Hz (Natural A#/Gm for 4th Table)", "2870586 Hz (Natural B/G#m for 4th Table)",
+                        "3041280 Hz (Natural C/Am for 4th Table) ", "Manual (Hz)"];
+                selected <=> OptionsForm.chip-freq;
+                changed-selection => { OptionsForm.changed(); }
+            }
+            WinTextBox {
+                x: 378px; y: 445px; width: 52px;
+                max-length: 7;
+                text <=> OptionsForm.chip-freq-manual;
+                accepted => { if OptionsForm.chip-freq == 21 { OptionsForm.changed(); } }
+            }
+            if OptionsForm.playing: WinLabel { x: 16px; y: 485px; height: 13px; text: "Some Changes Will be Heard After:"; }
+            if OptionsForm.playing: WinLabel { x: 189px; y: 485px; height: 13px; text: (OptionsForm.buffer-length * OptionsForm.buffer-count) + " ms"; }
+        }
+
+        // ---- Audio (WOAPITAB) ----------------------------------------------------
+        if OptionsForm.tab == 3: Rectangle {
+            WinRadioBox {
+                x: 8px; y: 8px; width: 129px; height: 196px;
+                caption: " Sample Rate ";
+                items: ["11025 Hz", "22050 Hz", "44100 Hz", "48000 Hz", "88200 Hz", "96000 Hz", "192000 Hz"];
+                disabled: [false, false, false, false, false, false, OptionsForm.engine != 2];
+                enabled: !root.audio-locked;
+                selected <=> OptionsForm.sample-rate;
+                changed-selection => { OptionsForm.changed(); }
+            }
+            WinRadioBox {
+                x: 152px; y: 8px; width: 108px; height: 112px;
+                caption: " Bit Rate  ";
+                items: ["8 bit", "16 bit", "24 bit", "32 bit"];
+                disabled: [OptionsForm.engine == 2, false, OptionsForm.engine != 2, OptionsForm.engine != 2];
+                enabled: !root.audio-locked;
+                selected <=> OptionsForm.bit-rate;
+                changed-selection => { OptionsForm.changed(); }
+            }
+            WinRadioBox {
+                x: 152px; y: 140px; width: 108px; height: 64px;
+                caption: "Channels";
+                items: ["Mono", "Stereo"];
+                enabled: !root.audio-locked;
+                selected <=> OptionsForm.audio-channels;
+                changed-selection => { OptionsForm.changed(); }
+            }
+            WinGroupFrame {
+                x: 277px; y: 8px; width: 252px; height: 201px;
+                caption: " Buffers ";
+                WinLabel { x: 16px; y: 32px; height: 13px; text: "Buffer Length:"; }
+                WinLabel { x: 90px; y: 32px; height: 13px; text: OptionsForm.buffer-length + " ms"; }
+                WinTrackBar {
+                    x: 8px; y: 48px; width: 233px; height: 33px;
+                    minimum: 5; maximum: 2000; tick-frequency: 100;
+                    enabled: !root.audio-locked;
+                    value <=> OptionsForm.buffer-length;
+                    changed-value => { OptionsForm.changed(); }
+                }
+                WinLabel { x: 16px; y: 104px; height: 13px; text: "Number Of Buffers:"; }
+                WinLabel { x: 110px; y: 105px; height: 13px; text: OptionsForm.buffer-count; }
+                WinTrackBar {
+                    x: 8px; y: 119px; width: 233px; height: 33px;
+                    minimum: 2; maximum: 10;
+                    enabled: !root.audio-locked;
+                    value <=> OptionsForm.buffer-count;
+                    changed-value => { OptionsForm.changed(); }
+                }
+                WinLabel { x: 16px; y: 169px; height: 13px; text: "Total Length:"; }
+                WinLabel { x: 88px; y: 169px; height: 13px; text: (OptionsForm.buffer-length * OptionsForm.buffer-count) + " ms"; }
+            }
+            WinGroupFrame {
+                x: 8px; y: 224px; width: 252px; height: 137px;
+                caption: " Wave Out Device ";
+                WinTextBox { x: 16px; y: 28px; width: 217px; read-only: true; text: OptionsForm.wave-out-device; }
+                if OptionsForm.device-list-shown: WinComboBox {
+                    x: 16px; y: 64px; width: 217px;
+                    model: OptionsForm.devices;
+                    current-index <=> OptionsForm.device;
+                    selected(i) => { OptionsForm.device-selected(i); }
+                }
+                WinButton {
+                    x: 16px; y: 96px; width: 217px; height: 25px;
+                    text: "Get Full List";
+                    enabled: !root.audio-locked;
+                    clicked => { OptionsForm.get-device-list(); }
+                }
+            }
+            WinGroupFrame {
+                x: 277px; y: 224px; width: 252px; height: 137px;
+                caption: " MIDI Keyboard  ";
+                Rectangle {
+                    x: 16px; y: 28px; width: 217px; height: 20px;
+                    background: Win.face;
+                    border-width: 1px;
+                    border-color: #cccccc;
+                    WinLabel { x: 3px; width: parent.width - 6px; height: parent.height; text: OptionsForm.midi-device; color: Win.disabled-text; }
+                }
+                WinButton { x: 16px; y: 64px; width: 105px; height: 25px; text: "< Previous Device"; clicked => { OptionsForm.midi-device-step(-1); } }
+                WinButton { x: 136px; y: 64px; width: 97px; height: 25px; text: "Next Device >"; clicked => { OptionsForm.midi-device-step(1); } }
+            }
+            // not in the original: the YM2149Fx3 hardware output
+            WinGroupFrame {
+                x: 8px; y: 376px; width: 456px; height: 113px;
+                caption: " YM2149Fx3 Output ";
+                WinLabel { x: 12px; y: 26px; height: 13px; text: "Output:"; }
+                WinComboBox {
+                    x: 84px; y: 22px; width: 196px;
+                    model: OptionsForm.hardware-modes;
+                    current-index <=> OptionsForm.hardware-mode;
+                    selected => { OptionsForm.changed(); }
+                }
+                WinLabel { x: 12px; y: 54px; height: 13px; text: "Serial Port:"; }
+                WinComboBox {
+                    x: 84px; y: 50px; width: 196px;
+                    model: OptionsForm.serial-ports;
+                    current-index <=> OptionsForm.serial-port;
+                    selected => { OptionsForm.changed(); }
+                }
+                WinLabel { x: 12px; y: 82px; height: 13px; text: "MIDI Out:"; }
+                WinComboBox {
+                    x: 84px; y: 78px; width: 196px;
+                    model: OptionsForm.midi-outputs;
+                    current-index <=> OptionsForm.midi-output;
+                    selected => { OptionsForm.changed(); }
+                }
+                WinLabel { x: 296px; y: 26px; height: 13px; text: "Device Clock (Hz):"; }
+                WinTextBox {
+                    x: 296px; y: 44px; width: 100px;
+                    text <=> OptionsForm.device-clock;
+                    accepted => { OptionsForm.changed(); }
+                }
+            }
+            // StopButton: an image and "Stop"; it has no Click handler
+            Rectangle {
+                x: 472px; y: 376px; width: 55px; height: 25px;
+                background: sta.has-hover ? Win.hover : Win.button;
+                border-width: 1px;
+                border-color: sta.has-hover ? Win.hover-border : Win.button-border;
+                Image { x: 5px; y: 4px; width: 16px; height: 16px; source: @image-url("../images/options-stop.png"); }
+                WinLabel { x: 24px; width: 26px; height: parent.height; text: "Stop"; horizontal-alignment: right; }
+                sta := TouchArea { }
+            }
+        }
+
+        // ---- HotKeys ---------------------------------------------------------------
+        if OptionsForm.tab == 4: Rectangle {
+            WinGroupFrame {
+                x: 8px; y: 8px; width: 521px; height: 481px;
+                WinListView {
+                    x: 8px; y: 14px; width: 505px; height: 459px;
+                    columns: [{ title: "Name", width: 240px }, { title: "HotKey", width: 240px }];
+                    rows: OptionsForm.hotkeys;
+                    current <=> OptionsForm.hotkey;
+                }
+            }
+        }
+
+        // ---- Compatibility (OpMod) --------------------------------------------------
+        if OptionsForm.tab == 5: Rectangle {
+            WinGroupFrame {
+                x: 8px; y: 8px; width: 521px; height: 241px;
+                caption: " File Associations ";
+                WinButton { x: 16px; y: 19px; width: 73px; height: 23px; text: "Check All"; clicked => { OptionsForm.file-associations-all(true); } }
+                WinButton { x: 96px; y: 19px; width: 73px; height: 23px; text: "Uncheck All"; clicked => { OptionsForm.file-associations-all(false); } }
+                WinListView {
+                    x: 16px; y: 48px; width: 489px; height: 177px;
+                    columns: [{ title: "Extension", width: 65px }, { title: "Type", width: 403px }];
+                    checkboxes: true;
+                    rows: OptionsForm.file-associations;
+                    toggled(i, on) => { OptionsForm.file-association-toggled(i, on); }
+                }
+            }
+            WinRadioBox {
+                x: 8px; y: 264px; width: 521px; height: 88px;
+                caption: " Save With Header ";
+                items: ["\"Vortex Tracker II 2.0 Module:\" Where Possible", "ProTracker 3.x Compilation Of Always", "Try To Detect"];
+                selected <=> OptionsForm.save-header;
+                changed-selection => { OptionsForm.changed(); }
+            }
+            WinRadioBox {
+                x: 8px; y: 376px; width: 521px; height: 112px;
+                caption: " Features Level ";
+                items: ["Pro Tracker 3.5", "Vortex Tracker II (PT 3.6)", "Pro Tracker 3.7", "Try to Detect"];
+                selected <=> OptionsForm.features-level;
+                changed-selection => { OptionsForm.changed(); }
+            }
+        }
+    }
+    WinButton { x: 368px; y: 536px; width: 75px; height: 25px; text: "OK"; clicked => { OptionsForm.accepted(); } }
+    WinButton { x: 456px; y: 536px; width: 75px; height: 25px; text: "Cancel"; clicked => { OptionsForm.cancelled(); } }
+
+    if root.picking >= 0: ColorPicker {
+        x: 0; y: 0; width: 546px; height: 569px;
+        index: root.picking;
+        picked: OptionsForm.colors[root.picking];
+        done(ok) => {
+            if ok { OptionsForm.color-chosen(root.picking, self.picked); }
+            root.picking = -1;
+        }
+    }
+}

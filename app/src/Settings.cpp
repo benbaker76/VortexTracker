@@ -3,6 +3,7 @@
 #include <vt/AY.h>
 #include <vt/IniFile.h>
 #include <vt/Main.h>
+#include <vt/VTModule.h>
 #include <vt/WaveOutAPI.h>
 
 #include <SDL3/SDL.h>
@@ -48,6 +49,38 @@ void Settings::Load()
         hardwareMode = std::clamp(ini.GetValue<int>("Hardware", "Mode", hardwareMode), 0, 2);
         serialPort = ini.GetValue("Hardware", "SerialPort", serialPort);
         deviceClock = ini.GetValue<int>("Hardware", "DeviceClock", deviceClock);
+        decLines = ini.GetValue<bool>("Interface", "DecLines", decLines);
+        decNoise = ini.GetValue<bool>("Interface", "DecNoise", decNoise);
+        highlightSpeed = ini.GetValue<bool>("Interface", "HighlightSpeed", highlightSpeed);
+        disableSeparators = ini.GetValue<bool>("Interface", "DisableSeparators", disableSeparators);
+        disableHints = ini.GetValue<bool>("Interface", "DisableHints", disableHints);
+        disableCtrlClick = ini.GetValue<bool>("Interface", "DisableCtrlClick", disableCtrlClick);
+        disableInfoWindow = ini.GetValue<bool>("Interface", "DisableInfoWindow", disableInfoWindow);
+        startupAction = std::clamp(ini.GetValue<int>("Interface", "StartupAction", startupAction), 0, 2);
+        templateSong = ini.GetValue("Interface", "TemplateSong", templateSong);
+        autoBackups = ini.GetValue<bool>("Interface", "AutoBackups", autoBackups);
+        backupMinutes = std::clamp(ini.GetValue<int>("Interface", "BackupMinutes", backupMinutes), 1, 30);
+        defaultTable = std::clamp(ini.GetValue<int>("Interface", "DefaultTable", defaultTable), 0, 5);
+        priority = std::clamp(ini.GetValue<int>("Interface", "Priority", priority), 0, 1);
+        fontBold = ini.GetValue<bool>("Appearance", "FontBold", fontBold);
+        positionSize = std::clamp(ini.GetValue<int>("Appearance", "PositionSize", positionSize), 0, 5);
+        windowTheme = std::clamp(ini.GetValue<int>("Appearance", "WindowTheme", windowTheme), 0, 6);
+        panA = std::clamp(ini.GetValue<int>("Chip", "PanA", panA), 0, 255);
+        panB = std::clamp(ini.GetValue<int>("Chip", "PanB", panB), 0, 255);
+        panC = std::clamp(ini.GetValue<int>("Chip", "PanC", panC), 0, 255);
+        chipFreq = ini.GetValue<int>("Chip", "ChipFreq", chipFreq);
+        intFreq = ini.GetValue<int>("Chip", "IntFreq", intFreq);
+        engine = std::clamp(ini.GetValue<int>("Chip", "Engine", engine), 0, 2);
+        firFilter = ini.GetValue<bool>("Chip", "FirFilter", firFilter);
+        filterLength = std::clamp(ini.GetValue<int>("Chip", "FilterLength", filterLength), 16, 512);
+        dcType = std::clamp(ini.GetValue<int>("Chip", "DCType", dcType), 0, 2);
+        dcCutOff = std::clamp(ini.GetValue<int>("Chip", "DCCutOff", dcCutOff), 3, 10);
+        sampleBits = ini.GetValue<int>("Audio", "SampleBits", sampleBits);
+        audioChannels = std::clamp(ini.GetValue<int>("Audio", "Channels", audioChannels), 1, 2);
+        bufferLengthMs = std::clamp(ini.GetValue<int>("Audio", "BufferLength", bufferLengthMs), 5, 2000);
+        bufferCount = std::clamp(ini.GetValue<int>("Audio", "BufferCount", bufferCount), 2, 10);
+        saveHeader = std::clamp(ini.GetValue<int>("Compatibility", "SaveHeader", saveHeader), 0, 2);
+        featuresLevel = std::clamp(ini.GetValue<int>("Compatibility", "FeaturesLevel", featuresLevel), 0, 3);
         lastFolder = ini.GetValue("Files", "LastFolder", lastFolder);
         recentFiles.clear();
         for (int i = 0; i < MaxRecent; i++) {
@@ -79,6 +112,38 @@ void Settings::Save() const
         ini.SetValue("Hardware", "Mode", hardwareMode);
         ini.SetValue("Hardware", "SerialPort", serialPort);
         ini.SetValue("Hardware", "DeviceClock", deviceClock);
+        ini.SetValue("Interface", "DecLines", decLines);
+        ini.SetValue("Interface", "DecNoise", decNoise);
+        ini.SetValue("Interface", "HighlightSpeed", highlightSpeed);
+        ini.SetValue("Interface", "DisableSeparators", disableSeparators);
+        ini.SetValue("Interface", "DisableHints", disableHints);
+        ini.SetValue("Interface", "DisableCtrlClick", disableCtrlClick);
+        ini.SetValue("Interface", "DisableInfoWindow", disableInfoWindow);
+        ini.SetValue("Interface", "StartupAction", startupAction);
+        ini.SetValue("Interface", "TemplateSong", templateSong);
+        ini.SetValue("Interface", "AutoBackups", autoBackups);
+        ini.SetValue("Interface", "BackupMinutes", backupMinutes);
+        ini.SetValue("Interface", "DefaultTable", defaultTable);
+        ini.SetValue("Interface", "Priority", priority);
+        ini.SetValue("Appearance", "FontBold", fontBold);
+        ini.SetValue("Appearance", "PositionSize", positionSize);
+        ini.SetValue("Appearance", "WindowTheme", windowTheme);
+        ini.SetValue("Chip", "PanA", panA);
+        ini.SetValue("Chip", "PanB", panB);
+        ini.SetValue("Chip", "PanC", panC);
+        ini.SetValue("Chip", "ChipFreq", chipFreq);
+        ini.SetValue("Chip", "IntFreq", intFreq);
+        ini.SetValue("Chip", "Engine", engine);
+        ini.SetValue("Chip", "FirFilter", firFilter);
+        ini.SetValue("Chip", "FilterLength", filterLength);
+        ini.SetValue("Chip", "DCType", dcType);
+        ini.SetValue("Chip", "DCCutOff", dcCutOff);
+        ini.SetValue("Audio", "SampleBits", sampleBits);
+        ini.SetValue("Audio", "Channels", audioChannels);
+        ini.SetValue("Audio", "BufferLength", bufferLengthMs);
+        ini.SetValue("Audio", "BufferCount", bufferCount);
+        ini.SetValue("Compatibility", "SaveHeader", saveHeader);
+        ini.SetValue("Compatibility", "FeaturesLevel", featuresLevel);
         ini.SetValue("Files", "LastFolder", lastFolder);
         for (size_t i = 0; i < recentFiles.size(); i++)
             ini.SetValue("Files", "Recent" + std::to_string(i), recentFiles[i]);
@@ -107,6 +172,24 @@ void Settings::ApplyToEngine() const
     auto lock = vt::WaveOutAPI::LockAudio();
     vt::AY::EmulatingChip = ym ? vt::ChipType::YM : vt::ChipType::AY;
     vt::Main::GlobalVolume = globalVolume;
+    // Options: interface, chip emulation, compatibility
+    vt::Main::DecBaseLinesOn = decLines;
+    vt::Main::DecBaseNoiseOn = decNoise;
+    vt::Main::NoteTableOnLoad = static_cast<vt::NoteTableType>(std::clamp(defaultTable, 0, 5));
+    vt::Main::Panoram = {static_cast<uint8_t>(panA), static_cast<uint8_t>(panB), static_cast<uint8_t>(panC)};
+    vt::Main::DefaultChipFreq = chipFreq;
+    vt::Main::DefaultIntFreq = intFreq;
+    if (vt::AY::RenderEngine != engine)
+        vt::AY::Set_Engine(engine);
+    vt::AY::SetFilter(firFilter, filterLength);
+    vt::AY::DCType = dcType;
+    vt::AY::DCCutOff = dcCutOff;
+    vt::AY::SetBuffers(bufferLengthMs, bufferCount);
+    vt::VTModule::DetectFeaturesLevel = featuresLevel == 3;
+    vt::VTModule::FeaturesLevel = featuresLevel == 3 ? vt::FeaturesLevel::VTII_PT36
+                                                     : static_cast<vt::FeaturesLevel>(featuresLevel);
+    vt::VTModule::VortexModuleHeader = saveHeader != 1;
+    vt::VTModule::DetectModuleHeader = saveHeader == 2;
     // also recalculates the level tables for the chip type
     vt::AY::SetStdChannelsAllocation(channelAllocation);
     // and the Ayumi pans, if a song is playing

@@ -1,0 +1,40 @@
+// UnloopForm (UI-SPEC §3): the sample editor's Unloop count. The original
+// has no caption text.
+
+import { Win, WinDialog, WinButton, WinCheckBox, WinLabel, WinUpDown } from "../win.slint";
+
+export global UnloopForm {
+    in-out property <bool> shown;
+    in-out property <int> count;        // 0: unloop till the end of the sample
+    in-out property <bool> calc-slides;
+    callback accepted();
+    callback cancelled();
+}
+
+export component UnloopWindow inherits WinDialog {
+    title: "";
+    client-width: 209px;
+    client-height: 176px;
+    close => { UnloopForm.shown = false; UnloopForm.cancelled(); }
+    cancelled => { UnloopForm.shown = false; UnloopForm.cancelled(); }
+    accepted => { UnloopForm.shown = false; UnloopForm.accepted(); }
+
+    WinLabel {
+        x: 16px; y: 16px; width: 181px; height: 26px;
+        text: "Enter Unloop Count.\n0 - for Unloop Till the End of Sample.";
+        vertical-alignment: top;
+    }
+    WinLabel { x: 12px; y: 67px; width: 51px; height: 13px; text: "Count:"; font-weight: 700; }
+    WinUpDown { x: 60px; y: 64px; width: 46px; minimum: 0; maximum: 100; value <=> UnloopForm.count; }
+    WinCheckBox { x: 16px; y: 96px; height: 21px; text: "Calculate Slides"; checked <=> UnloopForm.calc-slides; }
+    WinButton {
+        x: 12px; y: 136px; width: 73px; height: 25px;
+        text: "Cancel";
+        clicked => { UnloopForm.shown = false; UnloopForm.cancelled(); }
+    }
+    WinButton {
+        x: 124px; y: 136px; width: 73px; height: 25px;
+        text: "OK";
+        clicked => { UnloopForm.shown = false; UnloopForm.accepted(); }
+    }
+}

@@ -4,15 +4,27 @@
 // Menu items and toolbar buttons go through MainWindow.action(name); the
 // song window's controls through the globals in song.slint.
 
-import { Win, ToolTip, ToolButton, ToolSeparator, WinButton, ToolTipLayer } from "win.slint";
+import { Win, ToolTip, ToolButton, ToolSeparator, WinButton, ToolTipLayer, WinListRow } from "win.slint";
 import { Theme, GlView, GlInput, PositionCell, PatternsTab, BrowserItem, SamOrnTab, SongOptions, SongInfo,
          PatternsPage, SamOrnPage, OptionsPage, InfoPage } from "song.slint";
-import { OptionsDialog, OptionsData } from "options.slint";
-import { AboutDialog } from "about.slint";
+import { OptionsWindow, OptionsForm } from "dialogs/options_form.slint";
+import { AboutWindow, AboutForm } from "dialogs/about.slint";
+import { TrackInfoWindow, TrackInfoForm } from "dialogs/track_info.slint";
+import { TracksManagerWindow, TracksManagerForm } from "dialogs/tracks_manager.slint";
+import { TurboSoundWindow, TurboSoundForm } from "dialogs/turbo_sound.slint";
+import { ExportWavOptionsWindow, ExportWavOptionsForm } from "dialogs/export_wav.slint";
+import { ExportZXWindow, ExportZXForm } from "dialogs/export_zx.slint";
+import { GlobalTransWindow, GlobalTransForm } from "dialogs/global_trans.slint";
+import { ToggleSamplesWindow, ToggleSamplesForm } from "dialogs/toggle_samples.slint";
+import { UnloopWindow, UnloopForm } from "dialogs/unloop.slint";
+import { FxmParamsWindow, FxmParamsForm } from "dialogs/fxm_params.slint";
+import { ProgressBarWindow, ProgressBarForm } from "dialogs/progress.slint";
 import { PluginPanel, PluginParam, PluginManagerDialog, PluginEntry } from "plugin_panel.slint";
 
 export { Theme, GlView, GlInput, PositionCell, PatternsTab, BrowserItem, SamOrnTab, SongOptions, SongInfo }
-export { OptionsData, PluginParam, PluginEntry, ToolTip }
+export { PluginParam, PluginEntry, ToolTip, WinListRow }
+export { OptionsForm, AboutForm, TrackInfoForm, TracksManagerForm, TurboSoundForm, ExportWavOptionsForm, ExportZXForm,
+         GlobalTransForm, ToggleSamplesForm, UnloopForm, FxmParamsForm, ProgressBarForm }
 
 // One tab of the song window's TabControl.
 component SongTab inherits Rectangle {
@@ -77,8 +89,6 @@ export component MainWindow inherits Window {
     in property <string> status-perf: "000 ms";
 
     // dialogs
-    in-out property <bool> options-visible;
-    in-out property <bool> about-visible;
     in-out property <bool> plugin-manager-visible;
     in property <[PluginEntry]> plugin-entries;
     in property <string> plugin-folder;
@@ -175,7 +185,7 @@ export component MainWindow inherits Window {
         }
         Menu {
             title: "Help";
-            MenuItem { title: "About..."; activated => { root.about-visible = true; } }
+            MenuItem { title: "About..."; activated => { root.action("about"); } }
         }
     }
 
@@ -351,11 +361,11 @@ export component MainWindow inherits Window {
     }
 
     // ---- dialogs -----------------------------------------------------------------
-    if root.options-visible: OptionsDialog {
-        x: 0; y: 0;
-        width: root.width;
-        height: root.height;
-    }
+    // modeless tools (UI-SPEC §3), then the modal dialogs over them
+    if TracksManagerForm.shown: TracksManagerWindow { x: 0; y: 0; width: root.width; height: root.height; }
+    if GlobalTransForm.shown: GlobalTransWindow { x: 0; y: 0; width: root.width; height: root.height; }
+    if ToggleSamplesForm.shown: ToggleSamplesWindow { x: 0; y: 0; width: root.width; height: root.height; }
+    if OptionsForm.shown: OptionsWindow { x: 0; y: 0; width: root.width; height: root.height; }
     if root.plugin-manager-visible: PluginManagerDialog {
         x: 0; y: 0;
         width: root.width;
@@ -375,12 +385,13 @@ export component MainWindow inherits Window {
         button(i) => { root.plugin-button(i); }
         closed => { root.plugin-panel-closed(); }
     }
-    if root.about-visible: AboutDialog {
-        x: 0; y: 0;
-        width: root.width;
-        height: root.height;
-        version: root.version;
-        closed => { root.about-visible = false; }
-    }
+    if TrackInfoForm.shown: TrackInfoWindow { x: 0; y: 0; width: root.width; height: root.height; }
+    if TurboSoundForm.shown: TurboSoundWindow { x: 0; y: 0; width: root.width; height: root.height; }
+    if ExportWavOptionsForm.shown: ExportWavOptionsWindow { x: 0; y: 0; width: root.width; height: root.height; }
+    if ExportZXForm.shown: ExportZXWindow { x: 0; y: 0; width: root.width; height: root.height; }
+    if UnloopForm.shown: UnloopWindow { x: 0; y: 0; width: root.width; height: root.height; }
+    if FxmParamsForm.shown: FxmParamsWindow { x: 0; y: 0; width: root.width; height: root.height; }
+    if AboutForm.shown: AboutWindow { x: 0; y: 0; width: root.width; height: root.height; }
+    if ProgressBarForm.shown: ProgressBarWindow { x: 0; y: 0; width: root.width; height: root.height; }
     ToolTipLayer { }
 }

@@ -32,6 +32,46 @@ struct Settings {
     std::string serialPort;
     int deviceClock = 500000;
 
+    // [Interface] (Options > Main)
+    bool decLines = false;            // line numbers in decimal: vt::Main::DecBaseLinesOn
+    bool decNoise = false;            // noise in decimal: vt::Main::DecBaseNoiseOn
+    bool highlightSpeed = false;      // highlight the speed position in samples/ornaments
+    bool disableSeparators = false;   // editor::PatternTheme::drawSeparators = !this
+    bool disableHints = false;
+    bool disableCtrlClick = false;
+    bool disableInfoWindow = false;   // don't show Track Info when a module is loaded
+    int startupAction = 1;            // 0 open the template, 1 a blank song, 2 nothing
+    std::string templateSong;
+    bool autoBackups = false;
+    int backupMinutes = 1;            // 1..30
+    int defaultTable = 2;             // vt::Main::NoteTableOnLoad (0..5)
+    int priority = 0;                 // 0 normal, 1 high
+
+    // [Appearance] (Options > Appearance; face, fontSize and theme are under [Editor])
+    bool fontBold = false;
+    int positionSize = 0;             // 0..5, the position list's cell size step
+    int windowTheme = 0;              // Default, Crystaline, Yellow, Soft, Relief, Flatlines, Light
+
+    // [Chip] (Options > Chip Emulation)
+    int panA = 64, panB = 128, panC = 192;  // vt::Main::Panoram, 0..255
+    int chipFreq = 1750000;           // Hz: vt::Main::DefaultChipFreq
+    int intFreq = 48828;              // mHz: vt::Main::DefaultIntFreq
+    int engine = 2;                   // vt::AY::RenderEngine: 0 VT quality, 1 VT performance, 2 Ayumi
+    bool firFilter = false;           // vt::AY::FilterEnabled (VT quality only)
+    int filterLength = 32;            // vt::AY::FilterLength, 16..512
+    int dcType = 1;                   // vt::AY::DCType: 0 off, 1 Ayumi, 2 wbcbz7
+    int dcCutOff = 3;                 // vt::AY::DCCutOff, 3..10
+
+    // [Audio] more (Options > Audio)
+    int sampleBits = 16;              // 8, 16, 24, 32
+    int audioChannels = 2;            // 1, 2
+    int bufferLengthMs = 100;         // 5..2000
+    int bufferCount = 3;              // 2..10
+
+    // [Compatibility] (Options > Compatibility)
+    int saveHeader = 2;               // 0 VT II header where possible, 1 PT 3.x always, 2 detect
+    int featuresLevel = 3;            // 0 PT 3.5, 1 VT II (PT 3.6), 2 PT 3.7, 3 detect
+
     // [Files]
     std::vector<std::string> recentFiles;  // most recent first
     std::string lastFolder;

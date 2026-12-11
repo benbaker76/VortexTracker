@@ -1,0 +1,94 @@
+// TracksManagerForm (UI-SPEC §3): copy, move, swap and transpose a block of
+// one channel's lines between two locations. Modeless; Close hides it.
+
+import { Win, WinDialog, WinButton, WinCheckBox, WinGroupFrame, WinLabel, WinUpDown } from "../win.slint";
+
+export global TracksManagerForm {
+    in-out property <bool> shown;
+    in-out property <int> l1-pattern;
+    in-out property <int> l1-line;
+    in-out property <int> l1-channel;
+    in-out property <int> l2-pattern;
+    in-out property <int> l2-line;
+    in-out property <int> l2-channel;
+    in-out property <int> lines: 100;
+    in-out property <bool> envelope;
+    in-out property <bool> noise;
+    in-out property <int> semitones;
+    // VTModule.MaxPatternLength: LinesUpDown's maximum; the line boxes go to one less
+    in property <int> max-pattern-length: 100;
+    in property <int> max-pattern-index: 84;
+    // op: 0 copy, 1 move, 2 swap; to-right: Location 1 -> 2 (">>")
+    callback operation(int, bool);
+    // transpose `lines` lines at location 1 or 2
+    callback transpose(int);
+}
+
+component Bold inherits WinLabel {
+    font-weight: 700;
+}
+
+export component TracksManagerWindow inherits WinDialog {
+    title: "Tracks Manager";
+    client-width: 274px;
+    client-height: 377px;
+    modal: false;
+    close => { TracksManagerForm.shown = false; }
+    cancelled => { TracksManagerForm.shown = false; }
+
+    WinGroupFrame {
+        x: 8px; y: 8px; width: 74px; height: 113px;
+        caption: " Location 1 ";
+        WinUpDown { x: 10px; y: 25px; width: 48px; minimum: 0; maximum: TracksManagerForm.max-pattern-index; value <=> TracksManagerForm.l1-pattern; }
+        WinUpDown { x: 10px; y: 53px; width: 48px; minimum: 0; maximum: TracksManagerForm.max-pattern-length - 1; value <=> TracksManagerForm.l1-line; }
+        WinUpDown { x: 10px; y: 81px; width: 48px; minimum: 0; maximum: 2; value <=> TracksManagerForm.l1-channel; }
+    }
+    Bold { x: 83px; y: 36px; width: 108px; height: 13px; text: "<---  Pattern  --->"; }
+    Bold { x: 83px; y: 63px; width: 110px; height: 13px; text: "<---    Line    --->"; }
+    Bold { x: 83px; y: 94px; width: 110px; height: 13px; text: "<--- Channel --->"; }
+    WinGroupFrame {
+        x: 187px; y: 8px; width: 78px; height: 113px;
+        caption: " Location 2 ";
+        WinUpDown { x: 10px; y: 25px; width: 48px; minimum: 0; maximum: TracksManagerForm.max-pattern-index; value <=> TracksManagerForm.l2-pattern; }
+        WinUpDown { x: 10px; y: 53px; width: 48px; minimum: 0; maximum: TracksManagerForm.max-pattern-length - 1; value <=> TracksManagerForm.l2-line; }
+        WinUpDown { x: 10px; y: 81px; width: 48px; minimum: 0; maximum: 2; value <=> TracksManagerForm.l2-channel; }
+    }
+    WinGroupFrame {
+        x: 8px; y: 138px; width: 81px; height: 55px;
+        caption: " Copy ";
+        WinButton { x: 4px; y: 20px; width: 34px; height: 21px; text: "<<"; bold: true; clicked => { TracksManagerForm.operation(0, false); } }
+        WinButton { x: 42px; y: 20px; width: 32px; height: 21px; text: ">>"; bold: true; clicked => { TracksManagerForm.operation(0, true); } }
+    }
+    WinGroupFrame {
+        x: 96px; y: 138px; width: 81px; height: 55px;
+        caption: " Move ";
+        WinButton { x: 6px; y: 20px; width: 32px; height: 21px; text: "<<"; bold: true; clicked => { TracksManagerForm.operation(1, false); } }
+        WinButton { x: 42px; y: 20px; width: 33px; height: 21px; text: ">>"; bold: true; clicked => { TracksManagerForm.operation(1, true); } }
+    }
+    WinGroupFrame {
+        x: 184px; y: 138px; width: 81px; height: 55px;
+        caption: " Swap ";
+        WinButton { x: 16px; y: 20px; width: 54px; height: 21px; text: "<<  >>"; bold: true; clicked => { TracksManagerForm.operation(2, true); } }
+    }
+    WinGroupFrame {
+        x: 8px; y: 216px; width: 125px; height: 113px;
+        caption: " Area ";
+        WinLabel { x: 8px; y: 27px; width: 38px; height: 13px; text: "Lines:"; }
+        WinUpDown { x: 42px; y: 25px; width: 47px; minimum: 1; maximum: TracksManagerForm.max-pattern-length; value <=> TracksManagerForm.lines; }
+        WinCheckBox { x: 10px; y: 60px; text: "Envelope Column"; checked <=> TracksManagerForm.envelope; }
+        WinCheckBox { x: 10px; y: 84px; text: "Noise Column"; checked <=> TracksManagerForm.noise; }
+    }
+    WinGroupFrame {
+        x: 144px; y: 216px; width: 121px; height: 113px;
+        caption: " Transposition ";
+        WinLabel { x: 10px; y: 27px; width: 62px; height: 13px; text: "Semitones:"; }
+        WinUpDown { x: 68px; y: 25px; width: 41px; minimum: -95; maximum: 95; value <=> TracksManagerForm.semitones; }
+        WinButton { x: 10px; y: 56px; width: 100px; height: 21px; text: "Location 1"; clicked => { TracksManagerForm.transpose(1); } }
+        WinButton { x: 10px; y: 80px; width: 100px; height: 21px; text: "Location 2"; clicked => { TracksManagerForm.transpose(2); } }
+    }
+    WinButton {
+        x: 187px; y: 340px; width: 77px; height: 29px;
+        text: "Close";
+        clicked => { TracksManagerForm.shown = false; }
+    }
+}

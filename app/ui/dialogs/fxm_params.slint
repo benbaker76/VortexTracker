@@ -1,0 +1,67 @@
+// FxmParamsForm (UI-SPEC §3): the FXM importer's parameters. Start
+// Conversion is enabled only while every box holds a valid value (CheckAll).
+
+import { Win, WinDialog, WinButton, WinLabel, WinTextBox } from "../win.slint";
+
+export global FxmParamsForm {
+    in-out property <bool> shown;
+    in-out property <string> length;
+    in-out property <string> loop-interrupt;
+    in-out property <string> initial-tempo;
+    in-out property <string> pattern-size;
+    in-out property <string> global-transpose;
+    in-out property <string> amad-and-six;
+    in property <int> max-pattern-length: 256;
+    callback start();
+    callback cancelled();
+
+    // FxmParamsForm.CheckAll
+    pure function int-ok(s: string) -> bool {
+        return s.is-float() && s.to-float() == round(s.to-float());
+    }
+    pure public function valid() -> bool {
+        if !int-ok(length) || length.to-float() < 1 || length.to-float() > 2167500 { return false; }
+        if !int-ok(loop-interrupt) || loop-interrupt.to-float() < 0 || loop-interrupt.to-float() >= length.to-float() { return false; }
+        if !int-ok(initial-tempo) || initial-tempo.to-float() < 1 || initial-tempo.to-float() > 255 { return false; }
+        if !int-ok(pattern-size) || pattern-size.to-float() < 1 || pattern-size.to-float() > max-pattern-length { return false; }
+        if !int-ok(global-transpose) || global-transpose.to-float() < -95 || global-transpose.to-float() > 95 { return false; }
+        if !int-ok(amad-and-six) { return false; }
+        let a = amad-and-six.to-float();
+        return a == 0 || a == 1 || a == 3 || a == 7 || a == 15 || a == 31;
+    }
+}
+
+export component FxmParamsWindow inherits WinDialog {
+    title: "FXM Importer Parameters";
+    client-width: 257px;
+    client-height: 174px;
+    close => { FxmParamsForm.shown = false; FxmParamsForm.cancelled(); }
+    cancelled => { FxmParamsForm.shown = false; FxmParamsForm.cancelled(); }
+    accepted => {
+        if FxmParamsForm.valid() {
+            FxmParamsForm.shown = false;
+            FxmParamsForm.start();
+        }
+    }
+
+    WinLabel { x: 16px; y: 8px; height: 13px; text: "Length:"; }
+    WinTextBox { x: 16px; y: 24px; width: 105px; text <=> FxmParamsForm.length; }
+    WinLabel { x: 16px; y: 48px; height: 13px; text: "Loop Interrupt:"; }
+    WinTextBox { x: 16px; y: 64px; width: 105px; text <=> FxmParamsForm.loop-interrupt; }
+    WinLabel { x: 16px; y: 88px; height: 13px; text: "Initial Tempo:"; }
+    WinTextBox { x: 16px; y: 104px; width: 105px; text <=> FxmParamsForm.initial-tempo; }
+    WinLabel { x: 136px; y: 8px; height: 13px; text: "Pattern Size:"; }
+    WinTextBox { x: 136px; y: 24px; width: 105px; text <=> FxmParamsForm.pattern-size; }
+    WinLabel { x: 136px; y: 48px; height: 13px; text: "Global Transpose:"; }
+    WinTextBox { x: 136px; y: 64px; width: 105px; text <=> FxmParamsForm.global-transpose; }
+    WinLabel { x: 136px; y: 88px; height: 13px; text: "AmadAndSix:"; }
+    WinTextBox { x: 136px; y: 104px; width: 105px; text <=> FxmParamsForm.amad-and-six; }
+    WinButton {
+        x: 16px; y: 136px; width: 105px; height: 25px;
+        text: "Start Conversion";
+        enabled: FxmParamsForm.valid();
+        clicked => { FxmParamsForm.shown = false; FxmParamsForm.start(); }
+    }
+    // its click handler is empty in the original
+    WinButton { x: 136px; y: 136px; width: 105px; height: 25px; text: "Default"; }
+}

@@ -1,0 +1,35 @@
+// ToggleSamplesForm (UI-SPEC §3): a check box per sample 1..V that mutes or
+// unmutes it live; only the samples the position list uses are enabled.
+// Four columns of eight 32x24 boxes, 40 px apart.
+
+import { Win, WinDialog, WinCheckBox } from "../win.slint";
+
+export global ToggleSamplesForm {
+    in-out property <bool> shown;
+    // indexed by sample number (0 unused): VTM.Samples[i].Enabled
+    in property <[bool]> checked;
+    // used in the position list
+    in property <[bool]> used;
+    callback toggled(int, bool);
+}
+
+export component ToggleSamplesWindow inherits WinDialog {
+    title: "Toggle Samples";
+    client-width: 164px;
+    client-height: 264px;
+    modal: false;
+    close => { ToggleSamplesForm.shown = false; }
+    cancelled => { ToggleSamplesForm.shown = false; }
+
+    for name[k] in ["1", "2", "3", "4", "5", "6", "7", "8", "9", "A", "B", "C", "D", "E", "F", "G",
+                    "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V"]: WinCheckBox {
+        x: 8px + floor(k / 8) * 40px;
+        y: 8px + mod(k, 8) * 32px;
+        width: 32px;
+        height: 24px;
+        text: name;
+        enabled: ToggleSamplesForm.used[k + 1];
+        checked: ToggleSamplesForm.checked[k + 1];
+        toggled => { ToggleSamplesForm.toggled(k + 1, self.checked); }
+    }
+}

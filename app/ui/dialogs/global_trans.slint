@@ -1,0 +1,64 @@
+// GlobalTransForm (UI-SPEC §3): transpose the whole module or one pattern.
+// Modeless; it stays open after Transpose.
+
+import { Win, WinDialog, WinButton, WinCheckBox, WinGroupFrame, WinLabel, WinRadioButton, WinUpDown } from "../win.slint";
+
+export global GlobalTransForm {
+    in-out property <bool> shown;
+    in-out property <int> semitones;
+    in-out property <bool> whole-module: true;
+    in-out property <int> pattern;       // the shown pattern on show, kept in sync
+    in-out property <bool> channel-a: true;
+    in-out property <bool> channel-b: true;
+    in-out property <bool> channel-c: true;
+    in-out property <bool> envelope: true;
+    in property <int> max-pattern-index: 84;
+    callback transpose();
+}
+
+export component GlobalTransWindow inherits WinDialog {
+    title: "Global Transposition";
+    client-width: 325px;
+    client-height: 147px;
+    modal: false;
+    close => { GlobalTransForm.shown = false; }
+    cancelled => { GlobalTransForm.shown = false; }
+
+    WinGroupFrame {
+        x: 5px; y: 5px; width: 172px; height: 103px;
+        caption: "Global Options";
+        WinLabel { x: 8px; y: 22px; width: 112px; height: 13px; text: "Number of Semitones:"; }
+        WinUpDown { x: 117px; y: 19px; width: 40px; minimum: -95; maximum: 95; value <=> GlobalTransForm.semitones; }
+        WinRadioButton {
+            x: 8px; y: 50px;
+            text: "Whole Module";
+            checked: GlobalTransForm.whole-module;
+            clicked => { GlobalTransForm.whole-module = true; }
+        }
+        WinRadioButton {
+            x: 8px; y: 69px;
+            text: "Only Pattern Num:";
+            checked: !GlobalTransForm.whole-module;
+            clicked => { GlobalTransForm.whole-module = false; }
+        }
+        WinUpDown { x: 117px; y: 67px; width: 40px; minimum: 0; maximum: GlobalTransForm.max-pattern-index; value <=> GlobalTransForm.pattern; }
+    }
+    WinGroupFrame {
+        x: 184px; y: 5px; width: 134px; height: 134px;
+        caption: "Channels to Transpose";
+        WinCheckBox { x: 10px; y: 24px; text: "Channel A Track"; checked <=> GlobalTransForm.channel-a; }
+        WinCheckBox { x: 10px; y: 50px; text: "Channel B Track"; checked <=> GlobalTransForm.channel-b; }
+        WinCheckBox { x: 10px; y: 77px; text: "Channel C Track"; checked <=> GlobalTransForm.channel-c; }
+        WinCheckBox { x: 10px; y: 104px; text: "Envelope Track"; checked <=> GlobalTransForm.envelope; }
+    }
+    WinButton {
+        x: 5px; y: 117px; width: 80px; height: 21px;
+        text: "Transpose";
+        clicked => { GlobalTransForm.transpose(); }
+    }
+    WinButton {
+        x: 96px; y: 117px; width: 80px; height: 21px;
+        text: "Close";
+        clicked => { GlobalTransForm.shown = false; }
+    }
+}

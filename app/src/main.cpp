@@ -4,6 +4,7 @@
 //     VortexTracker [module] [--screenshot file.png [--frames N]] [--play] [--options] [--about] [--tab 0|1|2] [--plugin name]
 
 #include "EditorHost.h"
+#include "Dialogs.h"
 #include "Settings.h"
 #include "Song.h"
 #include "audio/AudioDevice.h"
@@ -27,6 +28,7 @@
 #include <vt/Headless.h>
 #include <vt/Main.h>
 #include <vt/VTModule.h>
+#include <vt/WaveAyumi.h>
 #include <vt/WaveOutAPI.h>
 
 #include <SDL3/SDL.h>
@@ -94,7 +96,8 @@ struct App {
     std::vector<std::string> browserRoots[2];
     std::vector<std::string> demoSongs;
     bool exporting = false;  // a WAV export answers libvt through vt::Headless
-    std::vector<std::string> serialNames;  // the ports listed in Options
+    // what ApplySettings last opened, so a live Options change reopens only what changed
+    std::string appliedFace, appliedAudioDevice, appliedMidiIn, appliedMidiOut;
     std::function<void()> afterFirstFrame;  // e.g. the file named on the command line
     std::vector<std::string> loadMessages;
 
@@ -119,6 +122,7 @@ void ApplyTheme(App& app)
     editor::PatternTheme theme;  // the built-in dark one
     if (!app.settings.theme.empty())
         theme = editor::PatternTheme::FromVT(app.settings.theme);
+    theme.drawSeparators = !app.settings.disableSeparators;
     app.editors.SetTheme(theme);
     const uint32_t key = KeyFor(theme.ground);
     (*app.ui)->global<Theme>().set_key(
@@ -243,6 +247,7 @@ void PositionsChanged(App& app)
             cells.push_back({m->Positions.Value[static_cast<size_t>(i)], m->Positions.Colors[static_cast<size_t>(i)],
                              i == m->Positions.Loop});
     (*app.ui)->global<PatternsTab>().set_positions(std::make_shared<slint::VectorModel<PositionCell>>(cells));
+    dialogs::PositionsChanged();
 }
 
 // The Patterns tab's boxes from the editor and the module.
@@ -266,6 +271,7 @@ void PatternFieldsChanged(App& app)
     t.set_envelope_as_note(vt::Main::EnvelopeAsNote);
     t.set_use_last_note_params(pe.useLastNoteParams);
     t.set_move_between_patterns(vt::Main::MoveBetweenPatterns);
+    dialogs::PatternShown(pe.PatternIndex());
 }
 
 void SongChanged(App& app)
@@ -304,6 +310,7 @@ void SongChanged(App& app)
     const SongInfo& info = ui.global<SongInfo>();
     info.set_text(slint::SharedString(m ? m->Info : ""));
     info.set_show_when_loaded(m && m->ShowInfo);
+    dialogs::SongChanged();
     app.dirty = true;
 }
 
@@ -427,6 +434,7 @@ void OpenFile(App& app, const std::string& path)
     const char* name = std::strrchr(path.c_str(), '/');
     SetStatus(app, std::string("Opened ") + (name ? name + 1 : path.c_str()) + " (" +
                        std::to_string(app.song.ChipCount()) + (app.song.ChipCount() > 1 ? " chips)" : " chip)"));
+    dialogs::AfterLoad(path);
 }
 
 #ifndef __EMSCRIPTEN__
@@ -527,7 +535,11 @@ void SaveTo(App& app, std::string path)
 }
 
 // What File > Save As / Export writes.
-enum class Output { Song = 0, Wav, Ym, Psg, ZxTap, ZxAy, ZxHobeta, Sndh };
+enum class Output { Song = 0, Wav, Ym, Psg, ZxTap, ZxAy, ZxHobeta, Sndh, Zx };
+
+// what ExportWavOptionsForm / ExportZXForm chose for the export under way
+exporters::WavOptions g_wavOptions;
+exporters::ZxOptions g_zxOptions;
 
 const char* OutputExtension(Output o)
 {
@@ -540,6 +552,7 @@ const char* OutputExtension(Output o)
     case Output::ZxAy: return ".ay";
     case Output::ZxHobeta: return ".$c";
     case Output::Sndh: return ".sndh";
+    case Output::Zx: return exporters::ZxExtension(g_zxOptions.format);
     }
     return "";
 }
@@ -563,9 +576,7 @@ void ExportTo(App& app, Output kind, std::string path)
     app.exporting = true;
     switch (kind) {
     case Output::Wav: {
-        exporters::WavOptions o;
-        o.ym = app.settings.ym;
-        ok = exporters::ExportWav(chips, o, path, error);
+        ok = exporters::ExportWav(chips, g_wavOptions, path, error);
         break;
     }
     case Output::Ym: ok = exporters::ExportYm(chips, path, error); break;
@@ -581,6 +592,7 @@ void ExportTo(App& app, Output kind, std::string path)
         break;
     }
     case Output::Sndh: ok = exporters::ExportSndh(*chips[0], exporters::SndhOptions{}, path, error); break;
+    case Output::Zx: ok = exporters::ExportZx(chips, g_zxOptions, path, error); break;
     default: break;
     }
     app.exporting = false;
@@ -658,55 +670,6 @@ std::shared_ptr<slint::VectorModel<slint::SharedString>> Strings(const std::vect
     return std::make_shared<slint::VectorModel<slint::SharedString>>(out);
 }
 
-// Lists that start with a "none"/"default" entry, so index 0 means unset.
-std::vector<std::string> WithNone(const char* none, std::vector<std::string> list)
-{
-    list.insert(list.begin(), none);
-    return list;
-}
-
-void ShowOptions(App& app)
-{
-    MainWindow& ui = **app.ui;
-    const OptionsData& o = ui.global<OptionsData>();
-    const Settings& s = app.settings;
-    const auto audio = WithNone("Default", audio::AudioDevice::DeviceNames());
-    std::vector<std::string> faces;
-    for (const char* f : gfx::MsdfText::FaceNames())
-        faces.emplace_back(f);
-    const auto ins = WithNone("None", app.midi ? app.midi->InputNames() : std::vector<std::string>{});
-    const auto outs = WithNone("None", app.midi ? app.midi->OutputNames() : std::vector<std::string>{});
-    std::vector<std::string> serialLabels, serialNames;
-    for (const serial::PortInfo& p : serial::SerialPort::List()) {
-        serialLabels.push_back(p.Label());
-        serialNames.push_back(p.name);
-    }
-    app.serialNames = serialNames;
-    const auto serial = WithNone("None", serialLabels);
-    o.set_audio_devices(Strings(audio));
-    o.set_faces(Strings(faces));
-    std::vector<std::string> themes = editor::PatternTheme::VTThemeNames();
-    themes.insert(themes.begin(), "Dark (built in)");
-    o.set_themes(Strings(themes));
-    o.set_theme(s.theme.empty() ? 0 : IndexOf(themes, s.theme));
-    o.set_midi_inputs(Strings(ins));
-    o.set_midi_outputs(Strings(outs));
-    o.set_serial_ports(Strings(serial));
-    o.set_audio_device(s.audioDevice.empty() ? 0 : IndexOf(audio, s.audioDevice));
-    o.set_ym(s.ym);
-    o.set_allocation(s.channelAllocation);
-    o.set_volume(s.globalVolume);
-    o.set_face(IndexOf(faces, s.face));
-    o.set_cell_height(s.fontSize);
-    o.set_follow_play(s.followPlay);
-    o.set_midi_input(s.midiInput.empty() ? 0 : IndexOf(ins, s.midiInput));
-    o.set_midi_output(s.midiOutput.empty() ? 0 : IndexOf(outs, s.midiOutput));
-    o.set_hardware_mode(s.hardwareMode);
-    o.set_serial_port(s.serialPort.empty() ? 0 : IndexOf(serialNames, s.serialPort, -1) + 1);
-    o.set_device_clock(slint::SharedString(std::to_string(s.deviceClock)));
-    ui.set_options_visible(true);
-}
-
 void ConfigureHardware(App& app)
 {
     if (!app.hwOut)
@@ -725,67 +688,103 @@ void ConfigureHardware(App& app)
     app.hwOut->SetEnabled(cfg.mode != hw::OutputMode::Off);
 }
 
-void AcceptOptions(App& app)
+// The settings put to work: after a live change in Options, its Cancel, or OK.
+void ApplySettings(App& app)
 {
-    MainWindow& ui = **app.ui;
-    const OptionsData& o = ui.global<OptionsData>();
     Settings& s = app.settings;
-    auto pick = [](const std::shared_ptr<slint::Model<slint::SharedString>>& model, int index) {
-        if (index <= 0 || !model || index >= static_cast<int>(model->row_count()))
-            return std::string();
-        return std::string(*model->row_data(static_cast<size_t>(index)));
-    };
-    const std::string audioDevice = pick(o.get_audio_devices(), o.get_audio_device());
-    const bool reopenAudio = audioDevice != s.audioDevice;
-    s.audioDevice = audioDevice;
-    s.ym = o.get_ym();
-    s.channelAllocation = o.get_allocation();
-    s.globalVolume = o.get_volume();
-    auto faces = o.get_faces();
-    const int face = o.get_face();
-    const std::string newFace =
-        faces && face >= 0 && face < static_cast<int>(faces->row_count()) ? std::string(*faces->row_data(face)) : s.face;
-    const bool reloadFace = newFace != s.face;
-    s.face = newFace;
-    s.fontSize = std::clamp(o.get_cell_height(), 12, 40);
-    s.theme = pick(o.get_themes(), o.get_theme());
-    s.followPlay = o.get_follow_play();
-    s.midiInput = pick(o.get_midi_inputs(), o.get_midi_input());
-    s.midiOutput = pick(o.get_midi_outputs(), o.get_midi_output());
-    s.hardwareMode = o.get_hardware_mode();
-    const int serialIndex = o.get_serial_port() - 1;
-    s.serialPort = serialIndex >= 0 && serialIndex < static_cast<int>(app.serialNames.size())
-                       ? app.serialNames[static_cast<size_t>(serialIndex)]
-                       : std::string();
-    try {
-        s.deviceClock = std::stoi(std::string(o.get_device_clock()));
-    } catch (...) {
-    }
-    s.Save();
-
     s.ApplyToEngine();
     ApplyTheme(app);
     app.followPlay = s.followPlay;
-    if (reloadFace)
-        app.text.Init(s.face.c_str());
-    if (reopenAudio) {
+    if (s.face != app.appliedFace && app.text.Init(s.face.c_str()))
+        app.appliedFace = s.face;
+    if (s.audioDevice != app.appliedAudioDevice) {
+        app.appliedAudioDevice = s.audioDevice;
         app.audio.Open(s.audioDevice, SampleRate, Channels,
                        [](int16_t* samples, int frames) { Song::Render(samples, frames, Channels); });
     }
-    if (app.midi) {
+    if (app.midi && s.midiInput != app.appliedMidiIn) {
+        app.appliedMidiIn = s.midiInput;
         if (s.midiInput.empty())
             app.midi->CloseInput();
         else if (!app.midi->OpenInput(s.midiInput))
             SetStatus(app, app.midi->LastError());
+    }
+    if (app.midi && s.midiOutput != app.appliedMidiOut) {
+        app.appliedMidiOut = s.midiOutput;
         if (s.midiOutput.empty())
             app.midi->CloseOutput();
         else if (!app.midi->OpenOutput(s.midiOutput))
             SetStatus(app, app.midi->LastError());
     }
     ConfigureHardware(app);
-
-    ui.set_options_visible(false);
     app.dirty = true;
+}
+
+dialogs::DialogHost MakeDialogHost(App& app)
+{
+    dialogs::DialogHost h;
+    h.settings = &app.settings;
+    h.song = &app.song;
+    h.patterns = &app.editors.Patterns();
+    h.status = [&app](const std::string& t) { SetStatus(app, t); };
+    h.confirm = [&app](const std::string& question) {
+        const SDL_MessageBoxButtonData b[] = {
+            {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "Yes"},
+            {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "No"},
+        };
+        const SDL_MessageBoxData data{SDL_MESSAGEBOX_INFORMATION, app.window, "Vortex Tracker", question.c_str(), 2,
+                                      b, nullptr};
+        int pressed = 0;
+        SDL_ShowMessageBox(&data, &pressed);
+        return pressed == 1;
+    };
+    h.songChanged = [&app] {
+        app.modified = true;
+        app.editors.Patterns().CalcHLStep();
+        PositionsChanged(app);
+        PatternFieldsChanged(app);
+        app.dirty = true;
+    };
+    h.applySettings = [&app] { ApplySettings(app); };
+    h.playing = [&app] { return app.song.Playing(); };
+    h.audioDevices = [] { return audio::AudioDevice::DeviceNames(); };
+    h.midiInputs = [&app] { return app.midi ? app.midi->InputNames() : std::vector<std::string>{}; };
+    h.midiOutputs = [&app] { return app.midi ? app.midi->OutputNames() : std::vector<std::string>{}; };
+    h.serialPorts = [] {
+        std::vector<std::pair<std::string, std::string>> ports;
+        for (const serial::PortInfo& p : serial::SerialPort::List())
+            ports.emplace_back(p.name, p.Label());
+        return ports;
+    };
+    h.fontFaces = [] {
+        std::vector<std::string> faces;
+        for (const char* f : gfx::MsdfText::FaceNames())
+            faces.emplace_back(f);
+        return faces;
+    };
+    h.themeNames = [] { return editor::PatternTheme::VTThemeNames(); };
+    h.reopen = [&app](const std::string& path) { OpenFile(app, path); };
+#ifndef __EMSCRIPTEN__
+    h.browseFile = [&app](std::function<void(const std::string&)> done) {
+        static const SDL_DialogFileFilter filters[] = {
+            {"VortexTracker 2.0 Module (*.vt2)", "vt2"},
+            {"VortexTracker 1.0 Module (*.txt)", "txt"},
+        };
+        auto* cb = new std::function<void(const std::string&)>(std::move(done));
+        SDL_ShowOpenFileDialog(
+            [](void* user, const char* const* files, int) {
+                std::unique_ptr<std::function<void(const std::string&)>> f(
+                    static_cast<std::function<void(const std::string&)>*>(user));
+                if (!files || !files[0])
+                    return;
+                std::string path = files[0];
+                auto fn = *f;
+                slint::invoke_from_event_loop([fn, path] { fn(path); });
+            },
+            cb, app.window, filters, 2, nullptr, false);
+    };
+#endif
+    return h;
 }
 
 // ---- plugins --------------------------------------------------------------
@@ -1062,7 +1061,12 @@ void Action(App& app, const std::string& a)
     } else if (a == "save-as") {
         SaveAs(app, Output::Song);
     } else if (a == "export-wav") {
-        SaveAs(app, Output::Wav);
+        dialogs::ShowExportWav(false, [&app](const exporters::WavOptions& o, bool) {
+            g_wavOptions = o;
+            // unchecked "Export Selected Positions": the position shown
+            g_wavOptions.fromPosition = g_wavOptions.toPosition = app.position;
+            SaveAs(app, Output::Wav);
+        });
     } else if (a == "export-psg") {
         SaveAs(app, Output::Psg);
     } else if (a == "export-ym") {
@@ -1070,9 +1074,20 @@ void Action(App& app, const std::string& a)
     } else if (a == "export-sndh") {
         SaveAs(app, Output::Sndh);
     } else if (a == "export-zx") {
-        SaveAs(app, Output::ZxTap);
+        dialogs::ShowExportZx([&app](const exporters::ZxOptions& o) {
+            g_zxOptions = o;
+            SaveAs(app, Output::Zx);
+        });
     } else if (a == "options") {
-        ShowOptions(app);
+        dialogs::ShowOptions();
+    } else if (a == "about") {
+        dialogs::ShowAbout(VT_VERSION);
+    } else if (a == "tracks-manager") {
+        dialogs::ToggleTracksManager();
+    } else if (a == "global-transposition") {
+        dialogs::ToggleGlobalTransposition();
+    } else if (a == "toggle-samples") {
+        dialogs::ToggleSamples();
     } else if (a == "exit" || a == "close") {
         if (a == "exit" && ConfirmDiscard(app))
             app.running = false;
@@ -1121,8 +1136,7 @@ void WireUi(App& app)
     InitBrowsers(app);
 
     ui.on_action([&app](const slint::SharedString& a) { Action(app, std::string(a)); });
-    ui.global<OptionsData>().on_accepted([&app] { AcceptOptions(app); });
-    ui.global<OptionsData>().on_cancelled([&app] { (*app.ui)->set_options_visible(false); });
+    dialogs::Init(ui, MakeDialogHost(app));
     ui.on_open_recent([&app](int i) {
         if (i >= 0 && i < static_cast<int>(app.settings.recentFiles.size()))
             OpenFile(app, std::string(app.settings.recentFiles[static_cast<size_t>(i)]));
@@ -1364,8 +1378,10 @@ void WireUi(App& app)
             OpenFile(app, app.demoSongs[static_cast<size_t>(i)]);
     });
     st.on_unloop([&app](int) {
-        app.editors.Samples().Unloop(1, false);
-        FieldsChanged(app);
+        dialogs::ShowUnloop([&app](int count, bool calcSlides) {
+            app.editors.Samples().Unloop(count, calcSlides);
+            FieldsChanged(app);
+        });
     });
     st.on_clear([&app](int kind) {
         if (kind == 1)
@@ -1691,6 +1707,7 @@ int main(int argc, char** argv)
     bool aboutAtStart = false;
     int startTab = 0;
     std::string startPlugin;
+    std::vector<std::string> startActions;  // --action NAME: a menu action after the first frame
     for (int i = 1; i < argc; i++) {
         const std::string arg = argv[i];
         if (arg == "--screenshot" && i + 1 < argc)
@@ -1703,6 +1720,8 @@ int main(int argc, char** argv)
             optionsAtStart = true;
         else if (arg == "--tab" && i + 1 < argc)
             startTab = std::atoi(argv[++i]);
+        else if (arg == "--action" && i + 1 < argc)
+            startActions.push_back(argv[++i]);
         else if (arg == "--plugin" && i + 1 < argc)
             startPlugin = argv[++i];
         else if (arg == "--about")
@@ -1764,6 +1783,7 @@ int main(int argc, char** argv)
     app.followPlay = app.settings.followPlay;
     if (!app.text.Init(app.settings.face.c_str()))
         SDL_Log("MSDF text: no shader or atlas; the pattern editor will be blank");
+    app.appliedFace = app.settings.face;
 
     try {
         app.midi = std::make_unique<midi::MidiService>();
@@ -1774,6 +1794,8 @@ int main(int argc, char** argv)
     // libvt: answers on this thread, a queue from any other
     vt::AppEvents::IsOnUIThread = [] { return std::this_thread::get_id() == app.uiThread; };
     vt::AppEvents::Dispatcher = [](vt::AppEventArgs& e) { HandleAppEvent(app, e); };
+    dialogs::InstallFxmHook();
+    vt::WaveAyumi::Progress = [](const vt::ProgressBarEventArgs& e) { dialogs::Progress(e); };
     Song::InitEngine(SampleRate, Channels);
     app.settings.ApplyToEngine();
     // every play command resets the chip settings (AY::SetDefault): put ours back
@@ -1794,6 +1816,9 @@ int main(int argc, char** argv)
     }
     const bool audioOk = app.audio.Open(app.settings.audioDevice, SampleRate, Channels,
                                         [](int16_t* samples, int frames) { Song::Render(samples, frames, Channels); });
+    app.appliedAudioDevice = app.settings.audioDevice;
+    app.appliedMidiIn = app.settings.midiInput;
+    app.appliedMidiOut = app.settings.midiOutput;
 
     app.hwTransport = std::make_unique<hw::DeviceTransport>(app.midi.get());
     app.hwOut = std::make_unique<hw::HardwareOut>(*app.hwTransport);
@@ -1846,7 +1871,9 @@ int main(int argc, char** argv)
 
     // after the first frame, so the window is drawn before anything can ask
     // a question
-    app.afterFirstFrame = [openPath, playAtStart, startTab, startPlugin] {
+    app.afterFirstFrame = [openPath, playAtStart, startTab, startPlugin, startActions] {
+        for (const std::string& a : startActions)
+            Action(app, a);
         if (!openPath.empty())
             OpenFile(app, openPath);
         if (!startPlugin.empty() && app.plugins) {
@@ -1862,9 +1889,9 @@ int main(int argc, char** argv)
             Play(app, "play-from-start");
     };
     if (optionsAtStart)
-        ShowOptions(app);
+        dialogs::ShowOptions();
     if (aboutAtStart)
-        (*app.ui)->set_about_visible(true);
+        dialogs::ShowAbout(VT_VERSION);
 
 #ifdef __EMSCRIPTEN__
     web::SetHooks({
