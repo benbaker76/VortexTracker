@@ -581,6 +581,8 @@ export global SamOrnTab {
     callback drive-selected(int, int, int);
     callback file-clicked(int, int, int);
     callback file-activated(int, int, int);
+    // chip, kind, row, where: the browser's menu (C# FileBrowserPopup)
+    callback browser-menu(int, int, int, length, length);
 }
 
 export component SamOrnPage inherits Rectangle {
@@ -747,6 +749,12 @@ export component SamOrnPage inherits Rectangle {
                             TouchArea {
                                 clicked => { SamOrnTab.file-clicked(root.chip, root.kind, i); }
                                 double-clicked => { SamOrnTab.file-activated(root.chip, root.kind, i); }
+                                pointer-event(e) => {
+                                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                                        SamOrnTab.browser-menu(root.chip, root.kind, i, self.absolute-position.x + self.mouse-x,
+                                                               self.absolute-position.y + self.mouse-y);
+                                    }
+                                }
                             }
                         }
                     }

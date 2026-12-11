@@ -150,6 +150,11 @@ export component MainWindow inherits Window {
     in property <string> plugin-preview;
 
     callback action(string);               // a menu item or toolbar button, by name
+    // the toolbar's bars (C# PopupMenu3: File, Play, Track Tools)
+    in property <bool> bar-file: true;
+    in property <bool> bar-play: true;
+    in property <bool> bar-tools: true;
+    callback toolbar-menu(length, length);
     callback open-recent(int);
     callback open-demo(int);
     callback volume-changed(int);
@@ -243,28 +248,45 @@ export component MainWindow inherits Window {
         Rectangle {
             height: 25px;
             background: Win.face;
+            // a right click on the toolbar: which of its bars show (C# PopupMenu3)
+            TouchArea {
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                        root.toolbar-menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                    }
+                }
+            }
             HorizontalLayout {
                 padding-left: 3px;
                 padding-top: 1px;
                 spacing: 0;
                 alignment: start;
-                ToolButton { icon: @image-url("images/toolbar-new.png"); tooltip: "New"; hint: "Create a New File"; clicked => { root.action("new"); } }
-                ToolButton { icon: @image-url("images/toolbar-open.png"); tooltip: "Open"; hint: "Open an Existing File"; clicked => { root.action("open"); } }
-                ToolButton { icon: @image-url("images/toolbar-save.png"); tooltip: "Save"; hint: "Save the Current File"; clicked => { root.action("save"); } }
-                ToolSeparator {}
+                if root.bar-file: HorizontalLayout {
+                    spacing: 0;
+                    ToolButton { icon: @image-url("images/toolbar-new.png"); tooltip: "New"; hint: "Create a New File"; clicked => { root.action("new"); } }
+                    ToolButton { icon: @image-url("images/toolbar-open.png"); tooltip: "Open"; hint: "Open an Existing File"; clicked => { root.action("open"); } }
+                    ToolButton { icon: @image-url("images/toolbar-save.png"); tooltip: "Save"; hint: "Save the Current File"; clicked => { root.action("save"); } }
+                    ToolSeparator {}
+                }
                 ToolButton { icon: @image-url("images/toolbar-undo.png"); tooltip: "Undo"; enabled: root.can-undo; clicked => { root.action("undo"); } }
                 ToolButton { icon: @image-url("images/toolbar-redo.png"); tooltip: "Redo"; enabled: root.can-redo; clicked => { root.action("redo"); } }
                 ToolSeparator {}
-                ToolButton { icon: root.playing ? @image-url("images/toolbar-stop.png") : @image-url("images/toolbar-play.png"); tooltip: "Play/Stop"; clicked => { root.action("play-stop"); } }
-                ToolButton { icon: @image-url("images/toolbar-play-from-start.png"); tooltip: "Play From Start"; hint: "Play Module From Start"; clicked => { root.action("play-from-start"); } }
-                ToolButton { icon: @image-url("images/toolbar-play-pattern.png"); tooltip: "Play Pattern"; hint: "Play Current Pattern From Current Line"; clicked => { root.action("play-pattern"); } }
-                ToolButton { icon: @image-url("images/toolbar-play-pattern-from-start.png"); tooltip: "Play Pattern From Start"; hint: "Play Current Pattern From Start"; clicked => { root.action("play-pattern-from-start"); } }
-                ToolButton { icon: @image-url("images/toolbar-loop.png"); tooltip: "Loop"; hint: "Toggle Looping"; toggle: true; checked <=> root.looping; clicked => { root.action("toggle-looping"); } }
-                ToolButton { icon: @image-url("images/toolbar-loop-all.png"); tooltip: "Loop All"; hint: "Toggle Looping Among All Opened Files"; toggle: true; checked <=> root.looping-all; clicked => { root.action("toggle-looping-all"); } }
-                ToolSeparator {}
-                ToolButton { icon: @image-url("images/tab-samples.png"); tooltip: "Toggle Samples"; hint: "Switch On/Off Standalone Samples"; clicked => { root.action("toggle-samples"); } }
-                ToolButton { icon: @image-url("images/toolbar-tracks-manager.png"); tooltip: "Tracks Manager"; hint: "Copy/Move/Swap/Transpose Tracks"; clicked => { root.action("tracks-manager"); } }
-                ToolButton { icon: @image-url("images/toolbar-global-transposition.png"); tooltip: "Global Transposition"; hint: "Transpose Channel/Pattern/Module"; clicked => { root.action("global-transposition"); } }
+                if root.bar-play: HorizontalLayout {
+                    spacing: 0;
+                    ToolButton { icon: root.playing ? @image-url("images/toolbar-stop.png") : @image-url("images/toolbar-play.png"); tooltip: "Play/Stop"; clicked => { root.action("play-stop"); } }
+                    ToolButton { icon: @image-url("images/toolbar-play-from-start.png"); tooltip: "Play From Start"; hint: "Play Module From Start"; clicked => { root.action("play-from-start"); } }
+                    ToolButton { icon: @image-url("images/toolbar-play-pattern.png"); tooltip: "Play Pattern"; hint: "Play Current Pattern From Current Line"; clicked => { root.action("play-pattern"); } }
+                    ToolButton { icon: @image-url("images/toolbar-play-pattern-from-start.png"); tooltip: "Play Pattern From Start"; hint: "Play Current Pattern From Start"; clicked => { root.action("play-pattern-from-start"); } }
+                    ToolButton { icon: @image-url("images/toolbar-loop.png"); tooltip: "Loop"; hint: "Toggle Looping"; toggle: true; checked <=> root.looping; clicked => { root.action("toggle-looping"); } }
+                    ToolButton { icon: @image-url("images/toolbar-loop-all.png"); tooltip: "Loop All"; hint: "Toggle Looping Among All Opened Files"; toggle: true; checked <=> root.looping-all; clicked => { root.action("toggle-looping-all"); } }
+                    ToolSeparator {}
+                    ToolButton { icon: @image-url("images/tab-samples.png"); tooltip: "Toggle Samples"; hint: "Switch On/Off Standalone Samples"; clicked => { root.action("toggle-samples"); } }
+                }
+                if root.bar-tools: HorizontalLayout {
+                    spacing: 0;
+                    ToolButton { icon: @image-url("images/toolbar-tracks-manager.png"); tooltip: "Tracks Manager"; hint: "Copy/Move/Swap/Transpose Tracks"; clicked => { root.action("tracks-manager"); } }
+                    ToolButton { icon: @image-url("images/toolbar-global-transposition.png"); tooltip: "Global Transposition"; hint: "Transpose Channel/Pattern/Module"; clicked => { root.action("global-transposition"); } }
+                }
                 ToolButton { icon: @image-url("images/toolbar-plugin-manager.png"); tooltip: "Plugin Manager"; clicked => { root.action("plugin-manager"); } }
                 ToolSeparator {}
                 ToolButton { text: root.chip-text; tooltip: "Chip"; hint: "Toggle sound chip"; clicked => { root.action("toggle-chip"); } }

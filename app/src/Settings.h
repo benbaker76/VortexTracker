@@ -22,6 +22,9 @@ struct Settings {
     std::string face = "consolamono"; // one of gfx::MsdfText::FaceNames(): the original used Consolas
     int fontSize = 16;                // points, as the original's TrackFontSize (minimum 12)
     bool followPlay = true;
+    // the browsers' user folders (C# SamplesQuickDir / OrnamentsQuickDir)
+    std::string samplesUserDir, ornamentsUserDir;
+    bool toolBars[3] = {true, true, true};  // File, Play, Track Tools (C# ToolBar0..2)
     std::string theme = "FruityLoops";  // a colour theme by name (the original's screenshots' one)
     themes::ThemeList themeList;        // [ColorThemes]: the built-in ones and the user's
     hotkeys::Table hotKeys;             // [HotKeys]: the reassignable shortcuts

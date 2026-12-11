@@ -323,6 +323,12 @@ void RefreshBrowser(App& app, int kind)
     roots.clear();
     roots.push_back(DataDir() + (kind == 0 ? "/Samples" : "/Ornaments"));
     drives.push_back(kind == 0 ? "Samples" : "Ornaments");
+    // the user folder (Set as User Folder)
+    const std::string& user = kind == 0 ? app.settings.samplesUserDir : app.settings.ornamentsUserDir;
+    if (!user.empty() && std::filesystem::is_directory(user)) {
+        roots.push_back(user);
+        drives.push_back("User: " + std::filesystem::path(user).filename().string());
+    }
 #ifdef _WIN32
     for (char d = 'C'; d <= 'Z'; d++) {
         const std::string root = std::string(1, d) + ":\\";
@@ -1217,6 +1223,9 @@ void ConfigureHardware(App& app)
 // The settings put to work: after a live change in Options, its Cancel, or OK.
 void ApplySettings(App& app)
 {
+    (*app.ui)->set_bar_file(app.settings.toolBars[0]);
+    (*app.ui)->set_bar_play(app.settings.toolBars[1]);
+    (*app.ui)->set_bar_tools(app.settings.toolBars[2]);
     ApplyWindowTheme(app, app.settings.windowTheme);
     platform::ApplyPriority(app.settings.priority);
     if (app.chipModel)
@@ -2017,6 +2026,140 @@ void ShowStripMenu(App& app, int chip, bool orn, float x, float y)
              });
 }
 
+// A name for a file or folder (C# ValidFileName): not empty, no path or
+// reserved characters.
+bool ValidFileName(const std::string& name)
+{
+    if (name.empty() || name == "." || name == "..")
+        return false;
+    for (char c : name)
+        if (std::strchr("\\/:*?\"<>|", c) || static_cast<unsigned char>(c) < 32)
+            return false;
+    return true;
+}
+
+// The browser's right-click menu (C# FileBrowserPopup: FBSaveInstrument,
+// FBRename, FBDelete, FBNewFolder, FBSetQuickAccess) on row `row`.
+void ShowBrowserMenu(App& app, int chip, int kind, int row, float x, float y)
+{
+    editor::FileBrowser& b = app.browsers[static_cast<size_t>(kind)];
+    // the row under the pointer is selected first
+    const SamOrnTab& t = (*app.ui)->global<SamOrnTab>();
+    auto sel = std::make_shared<slint::VectorModel<int>>(std::vector<int>{
+        t.get_file_selected()->row_data(0).value_or(-1), t.get_file_selected()->row_data(1).value_or(-1)});
+    sel->set_row_data(static_cast<size_t>(kind), row);
+    t.set_file_selected(sel);
+    const bool inFolder = !b.currentDir.empty();
+    const bool onItem = row >= 0 && row < static_cast<int>(b.items.size()) && !b.items[static_cast<size_t>(row)].isUp;
+    const bool onFile = onItem && !b.items[static_cast<size_t>(row)].isDir;
+    const bool onFolder = onItem && b.items[static_cast<size_t>(row)].isDir;
+    const std::string what = kind == 0 ? "sample" : "ornament";
+    ShowMenu(app, x, y,
+             {Item("save-here", "Save " + what + " here", "", inFolder), Separator(),
+              Item("rename", "Rename", "", onFile), Item("delete", "Delete", "", onFile),
+              Item("new-folder", "New Folder", "", inFolder),
+              Item("user-folder", "Set as User Folder", "", onFolder)},
+             {}, [&app, chip, kind, row](const std::string& id) {
+                 editor::FileBrowser& b = app.browsers[static_cast<size_t>(kind)];
+                 const std::string dir = b.currentDir;
+                 const std::string path =
+                     row >= 0 && row < static_cast<int>(b.items.size()) ? b.items[static_cast<size_t>(row)].path : "";
+                 auto relist = [&app, kind](const std::string& select) {
+                     editor::FileBrowser& b = app.browsers[static_cast<size_t>(kind)];
+                     b.ReadDir();
+                     RefreshBrowser(app, kind);
+                     const int i = b.IndexOf(select);
+                     if (i >= 0)
+                         (*app.ui)->global<SamOrnTab>().invoke_file_clicked(app.editors.CurrentChip(), kind, i);
+                 };
+                 const std::string ext = "." + b.fileExt;
+                 if (id == "save-here") {
+                     dialogs::AskText(kind == 0 ? "Enter Sample Name" : "Enter Ornament Name", "",
+                                      [&app, chip, kind, dir, ext, relist](const std::string& name) {
+                                          if (!ValidFileName(name)) {
+                                              SetStatus(app, "Not a file name: " + name);
+                                              return;
+                                          }
+                                          std::string file = name.substr(0, 100);
+                                          if (std::filesystem::path(file).extension() != ext)
+                                              file += ext;
+                                          const std::string out = (std::filesystem::path(dir) / file).string();
+                                          const vt::VTM* m = app.song.Module(chip);
+                                          std::ofstream f(out, std::ios::binary | std::ios::trunc);
+                                          if (!m || !f) {
+                                              SetStatus(app, "Folder \"" + dir + "\" Is Not Writeable.");
+                                              return;
+                                          }
+                                          if (kind == 0) {
+                                              f << "[Sample]\r\n";
+                                              vt::VTM::SaveSample(f, *m, app.editors.Samples(chip).SampleIndex());
+                                          } else {
+                                              f << "[Ornament]\r\n";
+                                              vt::VTM::SaveOrnament(f, *m, app.editors.Ornaments(chip).OrnamentIndex());
+                                          }
+                                          f.close();
+                                          relist(file);
+                                      });
+                 } else if (id == "rename") {
+                     const std::string old = std::filesystem::path(path).filename().string();
+                     dialogs::AskText("Enter a New File Name", std::filesystem::path(path).stem().string(),
+                                      [&app, path, ext, relist](const std::string& name) {
+                                          if (!ValidFileName(name)) {
+                                              SetStatus(app, "Not a file name: " + name);
+                                              return;
+                                          }
+                                          std::string file = name.substr(0, 100);
+                                          if (std::filesystem::path(file).extension() != ext)
+                                              file += ext;
+                                          const auto target = std::filesystem::path(path).parent_path() / file;
+                                          if (std::filesystem::exists(target)) {
+                                              ShowMessage(app, "File \"" + file + "\" Already Exists.");
+                                              return;
+                                          }
+                                          std::error_code ec;
+                                          std::filesystem::rename(path, target, ec);
+                                          if (ec)
+                                              SetStatus(app, "Can't rename: " + ec.message());
+                                          relist(file);
+                                      });
+                     (void)old;
+                 } else if (id == "delete") {
+                     const std::string name = std::filesystem::path(path).filename().string();
+                     if (!AskYesNo(app, "Are You Sure You Want to Delete \"" + name + "\"?"))
+                         return;
+                     std::error_code ec;
+                     std::filesystem::remove(path, ec);
+                     if (ec)
+                         SetStatus(app, "Can't delete: " + ec.message());
+                     relist("");
+                 } else if (id == "new-folder") {
+                     dialogs::AskText("Enter Folder Name", "", [&app, dir, relist](const std::string& name) {
+                         if (!ValidFileName(name)) {
+                             SetStatus(app, "Not a folder name: " + name);
+                             return;
+                         }
+                         const std::string folder = name.substr(0, 100);
+                         const auto target = std::filesystem::path(dir) / folder;
+                         if (std::filesystem::exists(target)) {
+                             ShowMessage(app, "Folder \"" + folder + "\" Already Exists.");
+                             return;
+                         }
+                         std::error_code ec;
+                         std::filesystem::create_directory(target, ec);
+                         if (ec) {
+                             ShowMessage(app, "Cannot Create New Folder. Error: " + ec.message());
+                             return;
+                         }
+                         relist("[" + folder + "]");
+                     });
+                 } else if (id == "user-folder") {
+                     (kind == 0 ? app.settings.samplesUserDir : app.settings.ornamentsUserDir) = path;
+                     app.settings.Save();
+                     RefreshBrowser(app, kind);
+                 }
+             });
+}
+
 // C# MainForm.PopupMenu2: the tracks' right-click menu.
 void ShowTracksMenu(App& app, float x, float y)
 {
@@ -2253,6 +2396,22 @@ void WireUi(App& app)
     ui.on_volume_changed([&app](int v) {
         app.settings.globalVolume = v;
         vt::Main::GlobalVolume = v;
+    });
+    // C# PopupMenu3 / SetBar: the toolbar's bars
+    ui.on_toolbar_menu([&app](float x, float y) {
+        static const char* names[] = {"File", "Play", "Track Tools"};
+        std::vector<MenuItem> items;
+        for (int i = 0; i < 3; i++) {
+            MenuItem m = Item(std::to_string(i), names[i]);
+            m.checked = app.settings.toolBars[i];
+            items.push_back(m);
+        }
+        ShowMenu(app, x, y, items, {}, [&app](const std::string& id) {
+            const int i = std::atoi(id.c_str());
+            app.settings.toolBars[i] = !app.settings.toolBars[i];
+            app.settings.Save();
+            ApplySettings(app);
+        });
     });
     // ---- the song windows ----
     const SongWindows& song = ui.global<SongWindows>();
@@ -2607,6 +2766,10 @@ void WireUi(App& app)
         app.editors.Samples(chip).recalcTones = on;
         app.chipViews[static_cast<size_t>(chip)].recalc_tones = on;
         PushChip(app, chip);
+    });
+    st.on_browser_menu([&app](int chip, int kind, int row, float x, float y) {
+        app.editors.SetCurrentChip(chip);
+        ShowBrowserMenu(app, chip, kind, row, x, y);
     });
     st.on_unloop([&app](int chip, int) { app.editors.SetCurrentChip(chip);
         dialogs::ShowUnloop([&app](int count, bool calcSlides) {

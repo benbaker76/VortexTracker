@@ -35,6 +35,10 @@ void Settings::Load()
     try {
         vt::IniFile ini(path);
         themeList.Read(ini);
+        samplesUserDir = ini.GetValue("Files", "SamplesUserFolder", samplesUserDir);
+        for (int i = 0; i < 3; i++)
+            toolBars[i] = ini.GetValue<bool>("Interface", "ToolBar" + std::to_string(i), toolBars[i]);
+        ornamentsUserDir = ini.GetValue("Files", "OrnamentsUserFolder", ornamentsUserDir);
         hotKeys.Read(ini);
         audioDevice = ini.GetValue("Audio", "Device", audioDevice);
         sampleRate = std::clamp(ini.GetValue<int>("Audio", "SampleRate", sampleRate), 8000, 192000);
@@ -150,6 +154,10 @@ void Settings::Save() const
         for (size_t i = 0; i < recentFiles.size(); i++)
             ini.SetValue("Files", "Recent" + std::to_string(i), recentFiles[i]);
         themeList.Write(ini);
+        ini.SetValue("Files", "SamplesUserFolder", samplesUserDir);
+        for (int i = 0; i < 3; i++)
+            ini.SetValue("Interface", "ToolBar" + std::to_string(i), toolBars[i]);
+        ini.SetValue("Files", "OrnamentsUserFolder", ornamentsUserDir);
         hotKeys.Write(ini);
         ini.SaveToFile(FilePath());
 #ifdef __EMSCRIPTEN__
