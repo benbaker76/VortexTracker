@@ -54,6 +54,7 @@
 #include <optional>
 #include <sstream>
 #include <string>
+#include <atomic>
 #include <thread>
 #include <vector>
 
@@ -121,6 +122,8 @@ struct App {
     uint64_t lastBackup = 0, lastBackupVersion = 0;
     int backupVersion = 1;
     bool exporting = false;  // a WAV export answers libvt through vt::Headless
+    std::thread exportThread;  // the WAV export (desktop)
+    std::atomic<bool> exportDone{false};
     // what ApplySettings last opened, so a live Options change reopens only what changed
     std::string appliedFace, appliedAudioDevice, appliedMidiIn, appliedMidiOut;
     std::array<int, 4> appliedAudioFormat{};  // rate, channels, bits, engine
@@ -988,8 +991,31 @@ void ExportTo(App& app, Output kind, std::string path)
     app.exporting = true;
     switch (kind) {
     case Output::Wav: {
+#ifndef __EMSCRIPTEN__
+        // on a thread of its own, so the progress window (WaveAyumi's
+        // ProgressBar events) is drawn; libvt's events reach the UI through
+        // the queue, answered by vt::Headless while app.exporting
+        if (app.exportThread.joinable())
+            app.exportThread.join();
+        const exporters::WavOptions options = g_wavOptions;
+        app.exportDone = false;
+        app.exportThread = std::thread([&app, chips, options, path] {
+            std::string err;
+            const bool done = exporters::ExportWav(chips, options, path, err);
+            app.exportDone = true;
+            slint::invoke_from_event_loop([&app, done, err, path] {
+                if (app.exportThread.joinable())
+                    app.exportThread.join();
+                app.exporting = false;
+                (*app.ui)->set_playing(false);
+                SetStatus(app, done ? "Exported " + path : "Export failed: " + err);
+            });
+        });
+        return;
+#else
         ok = exporters::ExportWav(chips, g_wavOptions, path, error);
         break;
+#endif
     }
     case Output::Ym: ok = exporters::ExportYm(chips, path, error); break;
     case Output::Psg: ok = exporters::ExportPsg(chips, path, error); break;
@@ -1542,6 +1568,8 @@ void EditCommand(App& app, const std::string& what)
 
 void Play(App& app, const std::string& how)
 {
+    if (app.exporting)
+        return;
     editor::PatternEditor& pe = app.editors.Patterns();
     if (how == "stop") {
         app.song.Stop();
@@ -2048,6 +2076,11 @@ void ShowLowLightMenu(App& app, int chip, float x, float y)
 void Action(App& app, const std::string& a)
 {
     MainWindow& ui = **app.ui;
+    // C# DisableControlsForExport: the song is the export's until it ends
+    if (app.exporting && a != "about" && a != "maximize" && a != "normal") {
+        SetStatus(app, "Exporting: wait for it to finish.");
+        return;
+    }
     if (a == "new" || a == "new-ts" || a == "new-ts3") {
         if (ConfirmDiscard(app)) {
             app.song.New(a == "new-ts3" ? 3 : a == "new-ts" ? 2 : 1);
@@ -2178,6 +2211,8 @@ void Action(App& app, const std::string& a)
         SDL_MaximizeWindow(app.window);
     } else if (a == "normal") {
         SDL_RestoreWindow(app.window);
+    } else if (a.rfind("export-wav-to:", 0) == 0) {  // scripted export (the dialog's defaults)
+        ExportTo(app, Output::Wav, a.substr(14));
     } else if (a == "menu:tracks") {  // for scripted screenshots
         ShowTracksMenu(app, 200, 300);
     } else if (a == "menu:positions") {
@@ -2657,6 +2692,8 @@ void WireUi(App& app)
     });
     gl.on_focused([&app](int chip, GlView v) { app.editors.SetFocus(chip, ToView(v)); });
     gl.on_key_pressed([&app](int chip, GlView v, const slint::private_api::KeyEvent& e) {
+        if (app.exporting)
+            return true;
         const editor::KeyEvent k = ToEditorKey(e);
         if (k.key == editor::Key::F5 || k.key == editor::Key::F6 || k.key == editor::Key::F7 ||
             k.key == editor::Key::F8 || (k.key == editor::Key::Escape && app.song.Playing())) {
@@ -2685,6 +2722,8 @@ void WireUi(App& app)
         return true;
     });
     gl.on_pointer([&app](int chip, GlView v, const slint::private_api::PointerEvent& e, float x, float y) {
+        if (app.exporting)
+            return;
         editor::MouseEvent m;
         switch (e.kind) {
         case slint::private_api::PointerEventKind::Down: m.type = editor::MouseEvent::Type::Press; break;
@@ -2851,7 +2890,7 @@ void AutoBackup(App& app)
 // The editor follows the sound being heard.
 void FollowPlayback(App& app)
 {
-    if (!app.song.Playing())
+    if (!app.song.Playing() || app.exporting)  // an export plays the song through libvt too
         return;
     Song::PlayPosition where;
     if (!app.song.AudiblePosition(app.audio.QueuedBytes(), where))
@@ -3255,6 +3294,18 @@ int main(int argc, char** argv)
     }
     app.plugins.reset();
     app.hwOut.reset();  // detaches from the player and mutes the device
+    if (app.exportThread.joinable()) {
+        // closing during an export cancels it (WaveAyumi stops on VTExit);
+        // its events still need answers until it does
+        vt::Main::VTExit = true;
+        while (!app.exportDone) {
+            std::shared_ptr<vt::AppEventArgs> pending;
+            while (vt::AppEvents::TryDequeue(pending))
+                HandleAppEvent(app, *pending);
+            SDL_Delay(5);
+        }
+        app.exportThread.join();
+    }
     app.audio.Close();
     (*app.ui)->hide();
     app.ui.reset();
