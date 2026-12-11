@@ -2653,6 +2653,28 @@ void WireUi(App& app)
     pt.on_position_clicked([&app](int chip, int i, bool shift) {
         SelectPositionCell(app, chip, i, shift);
     });
+    // C# PositionsGrid_DragDrop: the selection (or the dragged cell) dropped on
+    // a cell; Ctrl copies, Shift clones (new patterns), else it moves
+    pt.on_position_drop([&app](int chip, int cell, int dest, bool ctrl, bool shift) {
+        app.editors.SetCurrentChip(chip);
+        const bool modulePlays = app.song.Playing() &&
+                                 (vt::AY::PlayMode == vt::PlayModes::PlayModule || vt::AY::PlayMode == vt::PlayModes::PlayPattern);
+        if (modulePlays)
+            return;
+        const auto [from, to] = PositionRange(app, chip, cell);
+        const editor::PositionDrop op = shift && !ctrl ? editor::PositionDrop::Clone
+                                        : ctrl         ? editor::PositionDrop::Copy
+                                                       : editor::PositionDrop::Move;
+        const editor::EditorRequests r = app.editors.Patterns().DropPositions(from, to, dest, op);
+        app.editors.Handle(r);
+        if (r.modified)
+            app.modified = true;
+        ChipView& v = app.chipViews[static_cast<size_t>(chip)];
+        v.pos_sel_from = v.pos_sel_to = -1;
+        app.posAnchor[static_cast<size_t>(chip)] = -1;
+        PositionsChanged(app);
+        PatternFieldsChanged(app);
+    });
     pt.on_position_key([&app](int chip, const slint::private_api::KeyEvent& e) {
         return PositionKey(app, chip, ToEditorKey(e), std::string(e.text));
     });

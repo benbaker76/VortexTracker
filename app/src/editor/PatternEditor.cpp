@@ -4447,4 +4447,128 @@ EditorRequests PatternEditor::ResetPositionColors()
     return r;
 }
 
+// C# PositionsGrid_DragDrop and its nine PositionsGridDragDrop_{Move,Copy,
+// Clone}Items{FromLeftToRight,FromLeftToRight2,FromRightToLeft} helpers, with
+// ShiftLoopPosition, GetNewPatternNumbers and CloneAndCopyPattern.
+EditorRequests PatternEditor::DropPositions(int from, int to, int dest, PositionDrop op)
+{
+    auto lock = vt::WaveOutAPI::LockAudio();
+    EditorRequests r;
+    r.handled = true;
+    if (!Module())
+        return r;
+    ChipState& s = st();
+    vt::VTM& m = *s.vtm;
+    vt::Position& pl = m.Positions;
+    const int length = pl.Length;
+    if (from > to)
+        std::swap(from, to);
+    // The C# returned only when dest was the block's first cell: a drop on
+    // another of its cells ran none of the helpers but still saved an undo
+    // step and shifted the loop position.
+    if (from < 0 || to >= length || dest < 0 || dest > length || (dest >= from && dest <= to))
+        return r;
+    const int n = to - from + 1;
+    const bool toRight = dest > to;
+    // Where the block starts afterwards. Moved right it ends at dest
+    // (MoveItemsFromLeftToRight; on the empty cell, at the list's end:
+    // ...LeftToRight2); copied right it goes after dest (CopyItemsFromLeftToRight,
+    // ...2 at the end); dropped left it starts at dest (...FromRightToLeft).
+    const int start = op == PositionDrop::Move ? (toRight ? std::min(dest, length - 1) - n + 1 : dest)
+                                               : (toRight ? std::min(dest + 1, length) : dest);
+    const int newLength = op == PositionDrop::Move ? length : length + n;
+    // C# IncreaseTrackLength did not check: past 256 positions it overran the arrays.
+    if (newLength > vt::MaxPositionCount) {
+        r.message = "Not Enough Free Positions: the Position List Holds " + std::to_string(vt::MaxPositionCount) +
+                    " at Most.";
+        return r;
+    }
+    // C# GetNewPatternNumbers: numbered on from the highest in the position
+    // list. (The C# took the highest of all 256 cells, those past the list's
+    // end too, wasting numbers; and returned after saving the undo step when
+    // there were too few.)
+    int firstNewPattern = 0;
+    if (op == PositionDrop::Clone) {
+        firstNewPattern = *std::max_element(pl.Value.begin(), pl.Value.begin() + length) + 1;
+        if (firstNewPattern + n - 1 > vt::MaxPatternIndex) {
+            r.message = "Not Enough Free Pattern Numbers to Clone " + std::to_string(n) + " Pattern" +
+                        (n > 1 ? "s" : "") + " (the Last is " + std::to_string(vt::MaxPatternIndex) + ").";
+            return r;
+        }
+    }
+
+    if (op == PositionDrop::Clone)
+        SaveTrackUndo();
+    else
+        SavePositionsUndo();
+
+    std::vector<int> values(pl.Value.begin(), pl.Value.begin() + length);
+    std::vector<int> colors(pl.Colors.begin(), pl.Colors.begin() + length);
+    std::vector<int> blockValues(values.begin() + from, values.begin() + to + 1);
+    const std::vector<int> blockColors(colors.begin() + from, colors.begin() + to + 1);
+    int loop = pl.Loop;
+    if (op == PositionDrop::Move) {
+        values.erase(values.begin() + from, values.begin() + to + 1);
+        colors.erase(colors.begin() + from, colors.begin() + to + 1);
+        // C# ShiftLoopPosition(POS_MOVE): the loop follows its position
+        if (loop >= from && loop <= to) {
+            loop += start - from;
+        } else {
+            if (loop > to)
+                loop -= n;
+            if (loop >= start)
+                loop += n;
+        }
+    } else {
+        if (op == PositionDrop::Clone) {
+            // C# CloneAndCopyPattern: the Tracks Manager copied the three
+            // channels with the envelope and noise columns, and the length:
+            // all of the pattern.
+            for (int i = 0; i < n; i++) {
+                const int newPattern = firstNewPattern + i;
+                const vt::Pattern* src = pattern(blockValues[static_cast<size_t>(i)]);
+                const vt::Pattern copy = src ? *src : vt::Pattern();
+                vt::Pattern& dst = validatePattern(newPattern);
+                if (src)
+                    dst = copy;
+                blockValues[static_cast<size_t>(i)] = newPattern;
+            }
+        }
+        // C# ShiftLoopPosition(POS_COPY) moved the loop when dest <= loop,
+        // also when copying right onto the loop's own cell, where the block
+        // goes after it: the loop moves when the block goes before it.
+        if (loop >= start)
+            loop += n;
+    }
+    // (The C# helpers' shifts read past the moved cells - one cell past the
+    // list for ...LeftToRight2, the copies' sources for CopyItemsFromLeftToRight
+    // - which the block then overwrote.)
+    values.insert(values.begin() + start, blockValues.begin(), blockValues.end());
+    colors.insert(colors.begin() + start, blockColors.begin(), blockColors.end());
+    for (int i = 0; i < newLength; i++) {
+        pl.Value[static_cast<size_t>(i)] = values[static_cast<size_t>(i)];
+        pl.Colors[static_cast<size_t>(i)] = colors[static_cast<size_t>(i)];
+    }
+    pl.Length = newLength;
+    pl.Loop = std::clamp(loop, 0, std::max(newLength - 1, 0));
+
+    // C# PositionMakeSelection(first, last): the first dropped position and
+    // its pattern from line 0 (ChangePattern); after a copy / clone the
+    // cursor on channel A's note in the middle row.
+    s.positionIndex = start;
+    changePattern(pl.Value[static_cast<size_t>(start)], r);
+    if (op != PositionDrop::Move) {
+        s.cursorX = 8;
+        s.cursorY = centerLineIndex_;
+        RemoveSelection();
+    }
+    if (op == PositionDrop::Clone)
+        SaveTrackRedo();
+    else
+        SavePositionsRedo();
+    synchronizeModules();
+    r.modified = r.lengthChanged = r.positionChanged = r.positionsModified = r.redraw = true;
+    return r;
+}
+
 } // namespace editor

@@ -113,6 +113,12 @@ export component PositionStrip inherits Rectangle {
     in property <int> size: 2;        // Options' Position Size: 8..18 pt (C# InitStringGridMetrics)
     callback clicked(int, bool);      // position, Shift
     callback context-menu(int, length, length);
+    // a drag of the selection (or the pressed cell) dropped on a cell:
+    // from, to, the cell, Ctrl (copy), Shift (clone) (C# PositionsGrid_DragDrop)
+    callback dropped(int, int, int, bool, bool);
+    property <int> drag-from: -1;
+    property <int> drag-target: -1;
+    property <bool> dragging: root.drag-from >= 0 && root.drag-target >= 0 && root.drag-target != root.drag-from;
     callback key(KeyEvent) -> bool;
     public function grab-focus() { keys.focus(); }
 
@@ -184,17 +190,44 @@ export component PositionStrip inherits Rectangle {
             // grid lines, right and bottom
             Rectangle { x: parent.width - 1px; width: 1px; background: #c0c0c0; }
             Rectangle { y: parent.height - 1px; height: 1px; background: #c0c0c0; }
+            // the drop marker: the cell a drag would land on
+            if root.dragging && i == root.drag-target: Rectangle {
+                x: 0;
+                width: 3px;
+                background: #c00000;
+            }
             TouchArea {
+                property <bool> in-range: root.sel-from >= 0 && i >= min(root.sel-from, root.sel-to) && i <= max(root.sel-from, root.sel-to);
                 pointer-event(e) => {
                     // the empty cell after the list takes a click too (typing a
                     // number there adds a position, C# PositionsGrid_KeyPress)
                     if e.kind == PointerEventKind.down && i <= root.positions.length {
                         keys.focus();
                         if e.button == PointerEventButton.left {
-                            root.clicked(i, e.modifiers.shift);
+                            // a press inside the selection keeps it, to drag it
+                            if !(self.in-range && !e.modifiers.shift) {
+                                root.clicked(i, e.modifiers.shift);
+                            }
+                            root.drag-from = real && !e.modifiers.shift ? i : -1;
+                            root.drag-target = -1;
                         } else if e.button == PointerEventButton.right && real {
                             root.context-menu(i, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
                         }
+                    }
+                    if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
+                        if root.dragging {
+                            root.dropped(root.drag-from, root.drag-from, min(root.drag-target, root.positions.length),
+                                         e.modifiers.control, e.modifiers.shift);
+                        } else if self.in-range && root.drag-from == i {
+                            root.clicked(i, false);   // a click in the selection: just that cell
+                        }
+                        root.drag-from = -1;
+                        root.drag-target = -1;
+                    }
+                }
+                moved => {
+                    if root.drag-from >= 0 && self.pressed {
+                        root.drag-target = max(0, i + floor(self.mouse-x / root.cell-w));
                     }
                 }
             }
@@ -316,6 +349,7 @@ export global PatternsTab {
     callback author-edited(int, string);
     callback position-clicked(int, int, bool);    // position, Shift (extends the selection)
     callback position-key(int, KeyEvent) -> bool;  // keys in the position list
+    callback position-drop(int, int, int, bool, bool);  // chip, the dragged cell, the cell dropped on, Ctrl, Shift
     callback position-menu(int, int, length, length);
     callback lowlight-menu(int, length, length);
     callback auto-hl-toggled(int, bool);
@@ -462,6 +496,7 @@ export component PatternsPage inherits Rectangle {
         size: root.data.position-size;
         playing: root.data.play-position;
         clicked(i, shift) => { PatternsTab.position-clicked(root.chip, i, shift); }
+        dropped(from, to, dest, ctrl, shift) => { PatternsTab.position-drop(root.chip, from, dest, ctrl, shift); }
         key(e) => { PatternsTab.position-key(root.chip, e) }
         context-menu(i, x, y) => { PatternsTab.position-menu(root.chip, i, x, y); }
     }

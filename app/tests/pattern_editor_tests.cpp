@@ -1106,6 +1106,243 @@ void TestPositionCommands()
     CHECK_EQ(k.m->Positions.Colors[0], 1);
 }
 
+// positions 0..n-1 showing patterns 0..n-1, colour 20 + i
+void SetPositions(Fixture& f, int n)
+{
+    f.m->Positions.Length = n;
+    f.m->Positions.Loop = 0;
+    for (int i = 0; i < n; i++) {
+        f.m->Positions.Value[static_cast<size_t>(i)] = i;
+        f.m->Positions.Colors[static_cast<size_t>(i)] = 20 + i;
+        if (!f.m->Patterns[static_cast<size_t>(i)])
+            f.m->Patterns[static_cast<size_t>(i)] = std::make_unique<vt::Pattern>();
+    }
+    f.ed.SetModules(f.m.get());
+}
+
+// the position list as "0,3,4,..."
+std::string Order(const vt::VTM& m)
+{
+    std::string s;
+    for (int i = 0; i < m.Positions.Length; i++)
+        s += (i ? "," : "") + std::to_string(m.Positions.Value[static_cast<size_t>(i)]);
+    return s;
+}
+
+std::string ColorOrder(const vt::VTM& m)
+{
+    std::string s;
+    for (int i = 0; i < m.Positions.Length; i++)
+        s += (i ? "," : "") + std::to_string(m.Positions.Colors[static_cast<size_t>(i)] - 20);
+    return s;
+}
+
+void TestDropPositions()
+{
+    // Move right: the block ends at the cell dropped on
+    Fixture f;
+    SetPositions(f, 6);
+    f.m->Positions.Loop = 3;
+    f.ed.SelectPosition(5);
+    EditorRequests r = f.ed.DropPositions(1, 2, 4, PositionDrop::Move);
+    CHECK(r.modified && r.positionsModified && r.positionChanged && r.lengthChanged && r.redraw);
+    CHECK(Order(*f.m) == "0,3,4,1,2,5");
+    CHECK(ColorOrder(*f.m) == "0,3,4,1,2,5");
+    CHECK_EQ(f.m->Positions.Length, 6);
+    CHECK_EQ(f.m->Positions.Loop, 1);  // it follows position 3 (pattern 3)
+    CHECK_EQ(f.ed.PositionIndex(), 3);
+    CHECK_EQ(f.ed.PatternIndex(), 1);
+    CHECK_EQ(f.ed.CurrentPatternLine(), 0);
+    CHECK_EQ(f.ed.UndoCount(0), 1);
+    f.ed.Undo();
+    CHECK(Order(*f.m) == "0,1,2,3,4,5");
+    CHECK(ColorOrder(*f.m) == "0,1,2,3,4,5");
+    CHECK_EQ(f.m->Positions.Loop, 3);
+    CHECK_EQ(f.ed.PositionIndex(), 5);
+    f.ed.Redo();
+    CHECK(Order(*f.m) == "0,3,4,1,2,5");
+    CHECK_EQ(f.m->Positions.Loop, 1);
+    CHECK_EQ(f.ed.PositionIndex(), 3);
+    // the loop inside the block moves with it
+    SetPositions(f, 6);
+    f.m->Positions.Loop = 2;
+    f.ed.DropPositions(1, 2, 4, PositionDrop::Move);
+    CHECK_EQ(f.m->Positions.Loop, 4);
+    // a loop after the drop cell stays
+    SetPositions(f, 6);
+    f.m->Positions.Loop = 5;
+    f.ed.DropPositions(1, 2, 4, PositionDrop::Move);
+    CHECK_EQ(f.m->Positions.Loop, 5);
+
+    // Move left: the block starts at the cell dropped on
+    SetPositions(f, 6);
+    f.m->Positions.Loop = 2;
+    r = f.ed.DropPositions(3, 4, 1, PositionDrop::Move);
+    CHECK(r.positionsModified);
+    CHECK(Order(*f.m) == "0,3,4,1,2,5");
+    CHECK(ColorOrder(*f.m) == "0,3,4,1,2,5");
+    CHECK_EQ(f.m->Positions.Loop, 4);
+    CHECK_EQ(f.ed.PositionIndex(), 1);
+    CHECK_EQ(f.ed.PatternIndex(), 3);
+    SetPositions(f, 6);
+    f.m->Positions.Loop = 4;
+    f.ed.DropPositions(3, 4, 0, PositionDrop::Move);
+    CHECK(Order(*f.m) == "3,4,0,1,2,5");
+    CHECK_EQ(f.m->Positions.Loop, 1);
+    f.ed.Undo();
+    CHECK(Order(*f.m) == "0,1,2,3,4,5");
+    CHECK_EQ(f.m->Positions.Loop, 4);
+    f.ed.Redo();
+    CHECK(Order(*f.m) == "3,4,0,1,2,5");
+
+    // Move to the empty cell after the list: to the end
+    SetPositions(f, 6);
+    f.m->Positions.Loop = 3;
+    f.ed.DropPositions(1, 2, 6, PositionDrop::Move);
+    CHECK(Order(*f.m) == "0,3,4,5,1,2");
+    CHECK_EQ(f.m->Positions.Loop, 1);
+    CHECK_EQ(f.ed.PositionIndex(), 4);
+    CHECK_EQ(f.ed.PatternIndex(), 1);
+    f.ed.Undo();
+    CHECK(Order(*f.m) == "0,1,2,3,4,5");
+    f.ed.Redo();
+    CHECK(Order(*f.m) == "0,3,4,5,1,2");
+
+    // Nothing inside the block, or out of range; no undo step
+    SetPositions(f, 6);
+    r = f.ed.DropPositions(1, 3, 1, PositionDrop::Move);
+    CHECK(!r.modified);
+    r = f.ed.DropPositions(1, 3, 3, PositionDrop::Copy);
+    CHECK(!r.modified);
+    r = f.ed.DropPositions(1, 3, 7, PositionDrop::Move);
+    CHECK(!r.modified);
+    r = f.ed.DropPositions(4, 6, 0, PositionDrop::Move);
+    CHECK(!r.modified);
+    CHECK(Order(*f.m) == "0,1,2,3,4,5");
+    CHECK_EQ(f.ed.UndoCount(0), 0);
+
+    // Copy right: after the cell dropped on
+    SetPositions(f, 6);
+    f.m->Positions.Loop = 3;  // the drop cell: the C# moved it, here it stays
+    f.ed.SetCursor(10, 30);
+    r = f.ed.DropPositions(1, 2, 3, PositionDrop::Copy);
+    CHECK(r.modified && r.positionsModified && r.positionChanged && r.lengthChanged);
+    CHECK(Order(*f.m) == "0,1,2,3,1,2,4,5");
+    CHECK(ColorOrder(*f.m) == "0,1,2,3,1,2,4,5");
+    CHECK_EQ(f.m->Positions.Length, 8);
+    CHECK_EQ(f.m->Positions.Loop, 3);
+    CHECK_EQ(f.ed.PositionIndex(), 4);
+    CHECK_EQ(f.ed.PatternIndex(), 1);
+    CHECK_EQ(f.ed.CurrentPatternLine(), 0);
+    CHECK_EQ(f.ed.CursorX(), 8);
+    CHECK(!f.m->Patterns[6]);  // no new patterns
+    f.ed.Undo();
+    CHECK(Order(*f.m) == "0,1,2,3,4,5");
+    CHECK_EQ(f.m->Positions.Loop, 3);
+    f.ed.Redo();
+    CHECK(Order(*f.m) == "0,1,2,3,1,2,4,5");
+    // a loop after the drop cell moves on
+    SetPositions(f, 6);
+    f.m->Positions.Loop = 4;
+    f.ed.DropPositions(1, 2, 3, PositionDrop::Copy);
+    CHECK_EQ(f.m->Positions.Loop, 6);
+
+    // Copy left: at the cell dropped on
+    SetPositions(f, 6);
+    f.m->Positions.Loop = 1;
+    f.ed.DropPositions(3, 4, 1, PositionDrop::Copy);
+    CHECK(Order(*f.m) == "0,3,4,1,2,3,4,5");
+    CHECK_EQ(f.m->Positions.Loop, 3);
+    CHECK_EQ(f.ed.PositionIndex(), 1);
+    CHECK_EQ(f.ed.PatternIndex(), 3);
+    f.ed.Undo();
+    CHECK(Order(*f.m) == "0,1,2,3,4,5");
+    CHECK_EQ(f.m->Positions.Loop, 1);
+    f.ed.Redo();
+    CHECK(Order(*f.m) == "0,3,4,1,2,3,4,5");
+    CHECK_EQ(f.m->Positions.Loop, 3);
+
+    // Copy to the end
+    SetPositions(f, 6);
+    f.m->Positions.Loop = 5;
+    f.ed.DropPositions(0, 1, 6, PositionDrop::Copy);
+    CHECK(Order(*f.m) == "0,1,2,3,4,5,0,1");
+    CHECK_EQ(f.m->Positions.Loop, 5);
+    CHECK_EQ(f.ed.PositionIndex(), 6);
+    f.ed.Undo();
+    CHECK(Order(*f.m) == "0,1,2,3,4,5");
+    f.ed.Redo();
+    CHECK(Order(*f.m) == "0,1,2,3,4,5,0,1");
+
+    // Clone: new patterns numbered on, the same content, their own
+    SetPositions(f, 6);
+    f.m->Positions.Loop = 2;
+    Pat(*f.m, 1).Length = 20;
+    Pat(*f.m, 1).Lines[3].Channel[2].Note = 40;
+    Pat(*f.m, 1).Lines[4].Envelope = 0x123;
+    Pat(*f.m, 1).Lines[5].Noise = 7;
+    Pat(*f.m, 2).Lines[0].Channel[0].Sample = 9;
+    r = f.ed.DropPositions(1, 2, 6, PositionDrop::Clone);
+    CHECK(r.modified && r.positionsModified && r.positionChanged && r.lengthChanged);
+    CHECK(Order(*f.m) == "0,1,2,3,4,5,6,7");
+    CHECK(ColorOrder(*f.m) == "0,1,2,3,4,5,1,2");
+    CHECK_EQ(f.m->Positions.Loop, 2);
+    CHECK_EQ(f.ed.PositionIndex(), 6);
+    CHECK_EQ(f.ed.PatternIndex(), 6);
+    CHECK_EQ(Pat(*f.m, 6).Length, 20);
+    CHECK_EQ(Cell(*f.m, 6, 3, 2).Note, 40);
+    CHECK_EQ(Pat(*f.m, 6).Lines[4].Envelope, 0x123);
+    CHECK_EQ(Pat(*f.m, 6).Lines[5].Noise, 7);
+    CHECK_EQ(Cell(*f.m, 7, 0, 0).Sample, 9);
+    Pat(*f.m, 6).Lines[3].Channel[2].Note = 41;
+    CHECK_EQ(Cell(*f.m, 1, 3, 2).Note, 40);
+    Pat(*f.m, 6).Lines[3].Channel[2].Note = 40;
+    f.ed.Undo();
+    CHECK(Order(*f.m) == "0,1,2,3,4,5");
+    CHECK(!f.m->Patterns[6] && !f.m->Patterns[7]);
+    f.ed.Redo();
+    CHECK(Order(*f.m) == "0,1,2,3,4,5,6,7");
+    CHECK_EQ(Cell(*f.m, 6, 3, 2).Note, 40);
+    CHECK_EQ(Pat(*f.m, 6).Length, 20);
+    // cloned right (after the drop cell) and left (at it), a pattern twice
+    SetPositions(f, 6);
+    f.m->Positions.Value[2] = 1;
+    f.m->Positions.Loop = 4;
+    f.ed.DropPositions(1, 2, 3, PositionDrop::Clone);
+    CHECK(Order(*f.m) == "0,1,1,3,6,7,4,5");
+    CHECK_EQ(f.m->Positions.Loop, 6);
+    CHECK_EQ(f.ed.PositionIndex(), 4);
+    CHECK_EQ(Pat(*f.m, 7).Length, 20);
+    SetPositions(f, 6);
+    f.ed.DropPositions(4, 4, 0, PositionDrop::Clone);
+    CHECK(Order(*f.m) == "6,0,1,2,3,4,5");
+    CHECK_EQ(f.ed.PositionIndex(), 0);
+
+    // Limits: 256 positions
+    SetPositions(f, 6);
+    f.m->Positions.Length = vt::MaxPositionCount - 1;
+    r = f.ed.DropPositions(0, 1, 3, PositionDrop::Copy);
+    CHECK(!r.modified && !r.message.empty());
+    CHECK_EQ(f.m->Positions.Length, vt::MaxPositionCount - 1);
+    CHECK_EQ(f.ed.UndoCount(0), 0);
+    r = f.ed.DropPositions(0, 0, vt::MaxPositionCount - 1, PositionDrop::Copy);
+    CHECK(r.modified && r.message.empty());
+    CHECK_EQ(f.m->Positions.Length, vt::MaxPositionCount);
+    CHECK_EQ(f.ed.PositionIndex(), vt::MaxPositionIndex);
+    r = f.ed.DropPositions(0, 0, 3, PositionDrop::Move);  // a move still works
+    CHECK(r.modified);
+    // ... and the last pattern number
+    SetPositions(f, 6);
+    f.m->Positions.Value[5] = vt::MaxPatternIndex - 1;
+    r = f.ed.DropPositions(1, 2, 6, PositionDrop::Clone);
+    CHECK(!r.modified && !r.message.empty());
+    CHECK_EQ(f.m->Positions.Length, 6);
+    CHECK_EQ(f.ed.UndoCount(0), 0);
+    r = f.ed.DropPositions(1, 1, 6, PositionDrop::Clone);
+    CHECK(r.modified);
+    CHECK_EQ(f.m->Positions.Value[6], vt::MaxPatternIndex);
+}
+
 } // namespace
 
 int main()
@@ -1130,6 +1367,7 @@ int main()
     TestPackPattern();
     TestSwapChannels();
     TestPositionCommands();
+    TestDropPositions();
     std::printf("%d checks, %d failed\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

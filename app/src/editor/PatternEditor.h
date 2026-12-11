@@ -90,6 +90,13 @@ enum class PositionColor : int {
     Light5 = 13,
 };
 
+// How positions dragged in the position list are dropped (C#
+// PositionsGrid_DragDrop): a plain drag moves them (POS_MOVE), Ctrl copies
+// them (POS_COPY), Shift clones them, the copies getting new patterns with
+// the same content. (C# Shift+Ctrl: its OperationType said copy but no
+// branch ran; the host should pass Copy.)
+enum class PositionDrop { Move, Copy, Clone };
+
 // What the host must do after an event. Several may be set at once.
 struct EditorRequests {
     bool handled = false;          // the editor used the key / mouse event
@@ -389,6 +396,18 @@ public:
     // back to 0, whatever is selected. The C# asked first: MessageBox "Delete
     // All Colors?" (Yes / No; No does nothing). Undoable here.
     EditorRequests ResetPositionColors();
+    // C# PositionsGrid_DragDrop: positions from..to (inclusive) dropped on
+    // `dest` (dest may be Positions.Length, the empty cell after the list).
+    // Dropped right of the block (dest > to), the block goes after cell dest
+    // (moved: it ends at dest; copied: it starts at dest + 1); dropped left
+    // (dest < from), it starts at dest; on the empty cell, at the list's end.
+    // The loop position follows the position it marked. The first dropped
+    // position is then shown (C# PositionMakeSelection; for Copy / Clone at
+    // line 0, the cursor on channel A's note). Nothing when dest is inside
+    // from..to; a message when a copy would pass 256 positions or a clone
+    // finds too few free pattern numbers. One undo step (the positions, or
+    // the whole song for Clone).
+    EditorRequests DropPositions(int from, int to, int dest, PositionDrop op);
 
     // Undo records for edits made outside this editor (the position list,
     // the tracks manager, pattern length...), as C# did it: call ...Undo()
