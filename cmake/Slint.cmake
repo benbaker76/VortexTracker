@@ -58,3 +58,18 @@ if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
         endif()
     endforeach()
 endif()
+
+# Rust's standard library calls ntdll directly (NtReadFile etc.) since
+# Rust 1.80; a static Slint doesn't say so.
+if(WIN32)
+    foreach(_t Slint::slint_cpp Slint::Slint)
+        if(TARGET ${_t})
+            get_target_property(_real ${_t} ALIASED_TARGET)
+            if(NOT _real)
+                set(_real ${_t})
+            endif()
+            set_property(TARGET ${_real} APPEND PROPERTY INTERFACE_LINK_LIBRARIES ntdll)
+            break()
+        endif()
+    endforeach()
+endif()

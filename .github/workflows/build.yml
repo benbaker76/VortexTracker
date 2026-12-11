@@ -66,6 +66,15 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vortextracker-${{ matrix.name }}
+          path: |
+            build/app/VortexTracker.exe
+            build/app/VortexTracker
+            build/app/VortexTracker.app
+          if-no-files-found: ignore
+
       - name: Golden checks (Linux)
         if: runner.os == 'Linux'
         shell: bash
