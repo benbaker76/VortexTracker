@@ -465,9 +465,13 @@ void EditorHost::EditPosition(PositionOp op, int position)
 void EditorHost::SetPositionPattern(int position, int pattern)
 {
     vt::VTM* m = patterns_.Module();
-    if (!m || position < 0 || position >= m->Positions.Length || pattern < 0 || pattern > vt::MaxPatternIndex)
+    // C# ChangePositionValue: the cell after the list adds a position
+    if (!m || position < 0 || position > m->Positions.Length || position >= 256 || pattern < 0 ||
+        pattern > vt::MaxPatternIndex)
         return;
     patterns_.SavePositionsUndo();
+    if (position == m->Positions.Length)
+        m->Positions.Length++;
     m->Positions.Value[static_cast<size_t>(position)] = pattern;
     if (!m->Patterns[static_cast<size_t>(pattern)])
         m->Patterns[static_cast<size_t>(pattern)] = std::make_unique<vt::Pattern>();

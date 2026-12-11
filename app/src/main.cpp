@@ -4,6 +4,8 @@
 //     VortexTracker [module] [--screenshot file.png [--frames N]] [--play] [--options] [--about] [--tab 0|1|2] [--plugin name]
 
 #include "EditorHost.h"
+#include "platform/Priority.h"
+#include "HotKeys.h"
 #include "Dialogs.h"
 #include "Settings.h"
 #include "Song.h"
@@ -98,6 +100,10 @@ struct App {
         int mute = 0, t = 0, n = 0, e = 0, solo = 0;  // 0 off, 1 on, 2 on by another's solo
     };
     std::array<std::array<ChanButtons, 3>, 3> chan{}, chanSaved{};
+    // the position list's Shift selection anchor and the number being typed
+    // into it (C# PositionsGrid.Selection, InputPNumber), per chip
+    std::array<int, 3> posAnchor{-1, -1, -1};
+    std::array<int, 3> inputPNumber{};
     // the open context menu's handler (an item's id)
     std::function<void(const std::string&)> menuHandler;
     bool running = true;
@@ -125,6 +131,91 @@ struct App {
     int screenshotFrames = 30;
     int frameCount = 0;
 };
+
+// Options' Window Theme (C# ColorThemes.WinColorThemes / SetWindowColors):
+// the original recoloured Windows' system colours; here they are the Win
+// global's. 0 "Default" keeps the Windows 10 look the widgets are drawn in.
+void ApplyWindowTheme(App& app, int theme)
+{
+    // C# WinColors order: SCROLLBAR, MENU, MENUTEXT, MENUHILIGHT, MENUBAR,
+    // WINDOW, WINDOWFRAME, WINDOWTEXT, ACTIVEBORDER, INACTIVEBORDER,
+    // APPWORKSPACE, HIGHLIGHT, HIGHLIGHTTEXT, BTNFACE, BTNSHADOW, BTNTEXT,
+    // BTNHIGHLIGHT, 3DLIGHT, GRAYTEXT, 3DDKSHADOW, HOTLIGHT, INFOTEXT, INFOBK;
+    // Delphi BGR values, as the table was written
+    static const uint32_t table[6][23] = {
+        {0xC8D0D4, 0xE6E3E1, 0x2D2319, 0x7D5F3C, 0xE6E3E1, 0xF0F0F0, 0x000000, 0x2D2319, 0x321900, 0x321900, 0x808080, 0x735532,
+         0xFFF5EB, 0xE6E3E1, 0xD2CFCD, 0x000000, 0xFAF7F5, 0xF5EBE1, 0xAAA096, 0xC8C5C3, 0x7D5F3C, 0x000000, 0xE1FFFF},
+        {0xC8D0D4, 0xE5EDF0, 0x000000, 0x958370, 0xE5EDF0, 0xFBFBFB, 0x000000, 0x000000, 0xC8D0D4, 0xC8D0D4, 0x808080, 0x958370,
+         0xF5F5F5, 0xE5EDF0, 0xC2CDD4, 0x000000, 0xFAFAFA, 0xE9E9E9, 0x969696, 0xC2CDD4, 0x64C8C0, 0x000000, 0xE0EDEE},
+        {0xC8D0D4, 0xE8E8E8, 0x000000, 0x967A55, 0xE8E8E8, 0xFFFFFF, 0x000000, 0x000000, 0xC8D0D4, 0xC8D0D4, 0x808080, 0x967A55,
+         0xFFFFFF, 0xE8E8E8, 0xC8C8C8, 0x000000, 0xE8E8E8, 0xEBEBEB, 0xC8C8C8, 0xA0A0A0, 0xB7B7B7, 0x000000, 0xE8E8E8},
+        {0xC8D0D4, 0xFFFFFF, 0x4B4B4B, 0xEA9A3B, 0xF3EFEF, 0xFFFFFF, 0x000000, 0x000000, 0xC8D0D4, 0xC8D0D4, 0x808080, 0xDD7E26,
+         0xFFFFFF, 0xF3EFEF, 0xACA899, 0x000000, 0xFFFFFF, 0xE2EFF1, 0x99A8AC, 0xC8C5C3, 0x800000, 0x000000, 0xE8E8E8},
+        {0xC8D0D4, 0xDCDCDC, 0x000000, 0x926836, 0xDCDCDC, 0xFFFFFF, 0x000000, 0x000000, 0xC8D0D4, 0xC8D0D4, 0x808080, 0x926836,
+         0xFFFFFF, 0xDCDCDC, 0xB4B4B4, 0x000000, 0xDCDCDC, 0xEBEBEB, 0xB4B4B4, 0xA0A0A0, 0xB7B7B7, 0x000000, 0xDCDCDC},
+        {0xD0D0D0, 0xFFFFFF, 0x000000, 0x9A785C, 0xFFFFFF, 0xFFFFFF, 0x000000, 0x000000, 0xD0D0D0, 0xD0D0D0, 0x808080, 0x99705E,
+         0xFFFFFF, 0xFFFFFF, 0xC2CDD4, 0x000000, 0xFFFFFF, 0xE2EFF1, 0x99A8AC, 0xC2CDD4, 0x800000, 0x000000, 0xFFFFFF},
+    };
+    auto rgb = [](uint32_t bgr) {
+        return slint::Color::from_rgb_uint8(bgr & 0xFF, (bgr >> 8) & 0xFF, (bgr >> 16) & 0xFF);
+    };
+    auto hex = [](uint32_t c) {
+        return slint::Color::from_rgb_uint8((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF);
+    };
+    const Win& w = (*app.ui)->global<Win>();
+    if (theme < 1 || theme > 6) {
+        // the widgets' own Windows 10 colours
+        w.set_face(hex(0xF0F0F0));
+        w.set_window(hex(0xFFFFFF));
+        w.set_text(hex(0x000000));
+        w.set_disabled_text(hex(0xA0A0A0));
+        w.set_button(hex(0xE1E1E1));
+        w.set_button_border(hex(0xADADAD));
+        w.set_hover(hex(0xE5F1FB));
+        w.set_hover_border(hex(0x0078D7));
+        w.set_pressed(hex(0xCCE4F7));
+        w.set_pressed_border(hex(0x005499));
+        w.set_field_border(hex(0x7A7A7A));
+        w.set_highlight(hex(0x0078D7));
+        w.set_etch_dark(hex(0xD5DFE5));
+        w.set_etch_light(hex(0xFFFFFF));
+        w.set_info_back(hex(0xFFFFE1));
+        w.set_info_text(hex(0x000000));
+    } else {
+        const uint32_t* t = table[theme - 1];
+        enum { Menu = 1, Window = 5, WindowText = 7, Highlight = 11, BtnFace = 13, BtnShadow = 14, BtnText = 15,
+               BtnHighlight = 16, Light3D = 17, GrayText = 18, DkShadow3D = 19, HotLight = 20, InfoText = 21, InfoBk = 22 };
+        w.set_face(rgb(t[BtnFace]));
+        w.set_window(rgb(t[Window]));
+        w.set_text(rgb(t[BtnText]));
+        w.set_disabled_text(rgb(t[GrayText]));
+        w.set_button(rgb(t[Light3D]));
+        w.set_button_border(rgb(t[BtnShadow]));
+        w.set_hover(rgb(t[BtnHighlight]));
+        w.set_hover_border(rgb(t[HotLight]));
+        w.set_pressed(rgb(t[Menu]));
+        w.set_pressed_border(rgb(t[Highlight]));
+        w.set_field_border(rgb(t[DkShadow3D]));
+        w.set_highlight(rgb(t[Highlight]));
+        w.set_etch_dark(rgb(t[BtnShadow]));
+        w.set_etch_light(rgb(t[BtnHighlight]));
+        w.set_info_back(rgb(t[InfoBk]));
+        w.set_info_text(rgb(t[InfoText]));
+        (void)WindowText;
+    }
+    app.dirty = true;
+}
+
+// The editors' face: Options' font, its bold cut when Font Bold is on and
+// the face has one (C# TrackFontBold).
+std::string EditorFace(const Settings& s)
+{
+    if (s.fontBold && s.face.find("bold") == std::string::npos)
+        for (const char* f : gfx::MsdfText::FaceNames())
+            if (s.face + "bold" == f)
+                return s.face + "bold";
+    return s.face;
+}
 
 uint32_t KeyFor(uint32_t ground)
 {
@@ -290,6 +381,7 @@ ChipView NewChipView()
     v.so_browser_visible = Bools({true, true});
     v.join_label = "-- - --";
     v.play_position = -1;
+    v.pos_sel_from = v.pos_sel_to = -1;
     return v;
 }
 
@@ -320,6 +412,7 @@ void FillChip(App& app, int c, ChipView& v)
                              i == m->Positions.Loop});
     v.positions = std::make_shared<slint::VectorModel<PositionCell>>(cells);
     v.position = c < pe.ChipCount() ? pe.PositionIndex(c) : 0;
+    v.position_size = std::clamp(app.settings.positionSize, 0, 5);
     v.hl_step = pe.hlStep;
     v.auto_hl = pe.autoHL;
     v.envelope_as_note = vt::Main::EnvelopeAsNote;
@@ -1072,13 +1165,18 @@ void ConfigureHardware(App& app)
 // The settings put to work: after a live change in Options, its Cancel, or OK.
 void ApplySettings(App& app)
 {
+    ApplyWindowTheme(app, app.settings.windowTheme);
+    platform::ApplyPriority(app.settings.priority);
+    if (app.chipModel)
+        RefreshChips(app);  // Position Size
     app.editors.Patterns().ctrlClickOpens = !app.settings.disableCtrlClick;
     Settings& s = app.settings;
     s.ApplyToEngine();
     ApplyTheme(app);
     app.followPlay = s.followPlay;
-    if (s.face != app.appliedFace && app.text.Init(s.face.c_str()))
-        app.appliedFace = s.face;
+    const std::string face = EditorFace(s);
+    if (face != app.appliedFace && app.text.Init(face.c_str()))
+        app.appliedFace = face;
     if (s.audioDevice != app.appliedAudioDevice) {
         app.appliedAudioDevice = s.audioDevice;
         app.audio.Open(s.audioDevice, SampleRate, Channels,
@@ -1149,6 +1247,14 @@ dialogs::DialogHost MakeDialogHost(App& app)
         for (const auto& [name, pattern] : f)
             out.push_back({name, pattern});
         return out;
+    };
+    h.keyText = [](const std::string& text, bool control, bool shift, bool alt) {
+        slint::private_api::KeyEvent e{};
+        e.text = slint::SharedString(text);
+        e.modifiers.control = control;
+        e.modifiers.shift = shift;
+        e.modifiers.alt = alt;
+        return hotkeys::ToText(ToEditorKey(e));
     };
     h.pickOpen = [&app, filters](const dialogs::DialogHost::Filters& f, std::function<void(const std::string&)> done) {
         PickOpen(app, filters(f), std::move(done));
@@ -1596,6 +1702,152 @@ void SetLowLight(App& app, int chip, int n)
     RefreshChips(app);
 }
 
+void PositionCommand(App& app, int chip, int pos, const std::string& id);
+void Play(App& app, const std::string& what);
+
+// The reassignable shortcuts (C# HotKeys.HandleHotKey) in the tracks or the
+// position list. The position ones only act in the position list; the
+// editor's own (jumps, the two toggles) are the editor's keys, so a
+// reassigned one is handed to the editor as its default key.
+bool RunHotKey(App& app, int chip, const editor::KeyEvent& k, bool positionList)
+{
+    const hotkeys::HotKey* h = app.settings.hotKeys.Match(k);
+    if (!h)
+        return false;
+    const std::string a = h->action;
+    if (a.rfind("pos-", 0) == 0) {
+        if (!positionList)
+            return false;
+        PositionCommand(app, chip, app.chipViews[static_cast<size_t>(chip)].position, a);
+        return true;
+    }
+    if (a.rfind("jump-", 0) == 0 || a == "use-last-note-params" || a == "move-between-patterns") {
+        editor::KeyEvent d;
+        std::string ch;
+        if (!hotkeys::Parse(h->shortcut, d.key, ch, d.mods))
+            return false;
+        d.text = ch.empty() ? "" : std::string(1, static_cast<char>(std::tolower(static_cast<unsigned char>(ch[0]))));
+        const bool same = d.key == k.key && d.mods.control == k.mods.control && d.mods.shift == k.mods.shift &&
+                          d.mods.alt == k.mods.alt;
+        if (same || positionList)
+            return false;  // the editor's own key
+        app.editors.KeyDown(chip, EditorHost::View::Pattern, d);
+        PatternFieldsChanged(app);
+        return true;
+    }
+    if (a.rfind("play", 0) == 0 || a == "stop") {
+        Play(app, a);
+        return true;
+    }
+    MainWindow& ui = **app.ui;
+    if (a == "hotkey-toggle-looping") {
+        ui.set_looping(!ui.get_looping());
+        Action(app, "toggle-looping");
+    } else if (a == "hotkey-toggle-looping-all") {
+        ui.set_looping_all(!ui.get_looping_all());
+        Action(app, "toggle-looping-all");
+    } else {
+        Action(app, a);
+    }
+    return true;
+}
+
+// The position list's selection: `pos` alone, or from the anchor with
+// Shift (C# PositionsGrid.Selection). The shown position follows it.
+void SelectPositionCell(App& app, int chip, int pos, bool shift)
+{
+    if (chip < 0 || chip >= 3)
+        return;
+    app.editors.SetCurrentChip(chip);
+    const vt::VTM* m = app.song.Module(chip);
+    if (!m)
+        return;
+    pos = std::clamp(pos, 0, std::min(m->Positions.Length, 255));
+    ChipView& v = app.chipViews[static_cast<size_t>(chip)];
+    int& anchor = app.posAnchor[static_cast<size_t>(chip)];
+    if (shift && anchor >= 0) {
+        v.pos_sel_from = anchor;
+        v.pos_sel_to = std::min(pos, m->Positions.Length - 1);
+    } else {
+        anchor = pos;
+        v.pos_sel_from = v.pos_sel_to = -1;
+    }
+    app.inputPNumber[static_cast<size_t>(chip)] = 0;
+    if (pos < m->Positions.Length) {
+        app.position = pos;
+        app.editors.Patterns().SelectPosition(pos);
+    } else {
+        v.position = pos;  // the empty cell after the list: a number typed adds a position
+    }
+    PushChip(app, chip);
+    PatternFieldsChanged(app);
+}
+
+// The selected range (from <= to), or the one position.
+std::pair<int, int> PositionRange(const App& app, int chip, int pos)
+{
+    const ChipView& v = app.chipViews[static_cast<size_t>(chip)];
+    if (v.pos_sel_from >= 0 && v.pos_sel_to >= 0 && pos >= std::min(v.pos_sel_from, v.pos_sel_to) &&
+        pos <= std::max(v.pos_sel_from, v.pos_sel_to))
+        return {std::min(v.pos_sel_from, v.pos_sel_to), std::max(v.pos_sel_from, v.pos_sel_to)};
+    return {pos, pos};
+}
+
+void PositionCommand(App& app, int chip, int pos, const std::string& id);
+
+// Keys in the position list (C# PositionsGrid_KeyDown / KeyPress and the
+// position hotkeys: Ins, Del, Ctrl+D, Ctrl+Shift+D, L).
+bool PositionKey(App& app, int chip, const editor::KeyEvent& k, const std::string& text)
+{
+    if (chip < 0 || chip >= 3)
+        return false;
+    const vt::VTM* m = app.song.Module(chip);
+    if (!m)
+        return false;
+    ChipView& v = app.chipViews[static_cast<size_t>(chip)];
+    const int pos = v.position;
+    int& number = app.inputPNumber[static_cast<size_t>(chip)];
+    const bool none = !k.mods.control && !k.mods.alt && !k.mods.shift;
+    // digits type the pattern number (not while this song's module plays)
+    if (!k.mods.control && !k.mods.alt && text.size() == 1 && text[0] >= '0' && text[0] <= '9') {
+        const bool modulePlays = app.song.Playing() && vt::AY::PlayMode == vt::PlayModes::PlayModule;
+        if (!modulePlays && pos <= m->Positions.Length) {
+            number = number * 10 + (text[0] - '0');
+            if (number > vt::MaxPatternIndex)
+                number = text[0] - '0';
+            app.editors.SetCurrentChip(chip);
+            app.editors.SetPositionPattern(pos, number);
+            app.position = pos;
+            PositionsChanged(app);
+            PatternFieldsChanged(app);
+            return true;
+        }
+        number = 0;
+        return false;
+    }
+    number = 0;
+    using K = editor::Key;
+    if (k.key == K::Left || k.key == K::Right) {
+        SelectPositionCell(app, chip, pos + (k.key == K::Left ? -1 : 1), k.mods.shift);
+        return true;
+    }
+    if (k.key == K::Home || k.key == K::End) {
+        SelectPositionCell(app, chip, k.key == K::Home ? 0 : m->Positions.Length - 1, k.mods.shift);
+        return true;
+    }
+    auto ch = [&](char c) {
+        return k.key == K::Character && k.text.size() == 1 && std::tolower(static_cast<unsigned char>(k.text[0])) == c;
+    };
+    if (ch('`') && none) {
+        v.focus_tracks++;
+        PushChip(app, chip);
+        return true;
+    }
+    if (RunHotKey(app, chip, k, true))
+        return true;
+    return false;
+}
+
 // The position list's menu items on position `pos` of `chip` (C# MainForm
 // PopupMenu1 handlers; the selection is the one position here).
 void PositionCommand(App& app, int chip, int pos, const std::string& id)
@@ -1619,10 +1871,11 @@ void PositionCommand(App& app, int chip, int pos, const std::string& id)
         editor::PositionColor::Teal};
     // C#: Renumber and Clean are off while the whole module plays
     const bool modulePlays = app.song.Playing() && vt::AY::PlayMode == vt::PlayModes::PlayModule;
+    const auto [from, to] = PositionRange(app, chip, pos);
     if (id.rfind("pos-color:", 0) == 0) {
         const int i = std::atoi(id.c_str() + 10);
         if (i >= 0 && i < 13)
-            done(pe.SetPositionColor(pos, pos, colors[i]));
+            done(pe.SetPositionColor(from, to, colors[i]));
     } else if (id == "pos-reset-colors") {
         if (AskYesNo(app, "Delete All Colors?"))
             done(pe.ResetPositionColors());
@@ -1646,13 +1899,13 @@ void PositionCommand(App& app, int chip, int pos, const std::string& id)
             done(pe.RenumberPatterns());
     } else if (id == "pos-clean") {
         if (!modulePlays)
-            done(pe.CleanPatterns(pos, pos));
+            done(pe.CleanPatterns(from, to));
     } else if (id == "pos-fill-empty") {
         done(pe.AutoNumeratePatterns(pos));
     } else if (id == "pos-patterns-length") {
         // C# ChangePatternsLength1_Click: InputQuery until a number 1..256
         dialogs::AskText("Enter New Length For Selected Patterns From 1 to 256", "",
-                         [&app, chip, pos, done](const std::string& text) {
+                         [&app, chip, pos, from, to, done](const std::string& text) {
                              char* end = nullptr;
                              const long n = std::strtol(text.c_str(), &end, 10);
                              if (text.empty() || *end != 0 || n < 1 || n > 256) {
@@ -1660,7 +1913,7 @@ void PositionCommand(App& app, int chip, int pos, const std::string& id)
                                  return;
                              }
                              app.editors.SetCurrentChip(chip);
-                             done(app.editors.Patterns().ChangePatternsLength(static_cast<int>(n), pos, pos));
+                             done(app.editors.Patterns().ChangePatternsLength(static_cast<int>(n), from, to));
                          });
     }
 }
@@ -2120,11 +2373,11 @@ void WireUi(App& app)
             app.modified = true;
         }
     });
-    pt.on_position_clicked([&app](int chip, int i) { app.editors.SetCurrentChip(chip);
-        app.position = i;
-        app.editors.Patterns().SelectPosition(i);
-        PatternFieldsChanged(app);
-        app.dirty = true;
+    pt.on_position_clicked([&app](int chip, int i, bool shift) {
+        SelectPositionCell(app, chip, i, shift);
+    });
+    pt.on_position_key([&app](int chip, const slint::private_api::KeyEvent& e) {
+        return PositionKey(app, chip, ToEditorKey(e), std::string(e.text));
     });
     pt.on_hl_step_edited([&app](int chip, int v) { app.editors.SetCurrentChip(chip);
         app.editors.Patterns().hlStep = v;
@@ -2394,6 +2647,8 @@ void WireUi(App& app)
         }
         if (k.key == editor::Key::None)
             return false;
+        if (ToView(v) == EditorHost::View::Pattern && RunHotKey(app, chip, k, false))
+            return true;
         app.editors.KeyDown(chip, ToView(v), k);
         PatternFieldsChanged(app);
         if (ToView(v) == EditorHost::View::Pattern)
@@ -2830,9 +3085,9 @@ int main(int argc, char** argv)
 
     app.settings.Load();
     app.followPlay = app.settings.followPlay;
-    if (!app.text.Init(app.settings.face.c_str()))
+    if (!app.text.Init(EditorFace(app.settings).c_str()))
         SDL_Log("MSDF text: no shader or atlas; the pattern editor will be blank");
-    app.appliedFace = app.settings.face;
+    app.appliedFace = EditorFace(app.settings);
 
     try {
         app.midi = std::make_unique<midi::MidiService>();

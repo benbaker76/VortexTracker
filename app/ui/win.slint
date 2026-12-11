@@ -11,20 +11,23 @@ export global Win {
     out property <color> state-red: #ff0000;
     out property <color> state-red2: #ff8080;
     out property <color> state-yellow: #ffe000;
-    out property <color> face: #f0f0f0;
-    out property <color> window: #ffffff;
-    out property <color> text: #000000;
-    out property <color> disabled-text: #a0a0a0;
-    out property <color> button: #e1e1e1;
-    out property <color> button-border: #adadad;
-    out property <color> hover: #e5f1fb;
-    out property <color> hover-border: #0078d7;
-    out property <color> pressed: #cce4f7;
-    out property <color> pressed-border: #005499;
-    out property <color> field-border: #7a7a7a;
-    out property <color> highlight: #0078d7;
-    out property <color> etch-dark: #d5dfe5;
-    out property <color> etch-light: #ffffff;
+    // Options' Window Theme sets these (C# SetWindowColors: the system colours)
+    in property <color> face: #f0f0f0;
+    in property <color> window: #ffffff;
+    in property <color> text: #000000;
+    in property <color> disabled-text: #a0a0a0;
+    in property <color> button: #e1e1e1;
+    in property <color> button-border: #adadad;
+    in property <color> hover: #e5f1fb;
+    in property <color> hover-border: #0078d7;
+    in property <color> pressed: #cce4f7;
+    in property <color> pressed-border: #005499;
+    in property <color> field-border: #7a7a7a;
+    in property <color> highlight: #0078d7;
+    in property <color> etch-dark: #d5dfe5;
+    in property <color> etch-light: #ffffff;
+    in property <color> info-back: #ffffe1;   // tooltips
+    in property <color> info-text: #000000;
     // Microsoft Sans Serif 8.25 pt in the song window and dialogs, Segoe UI 9
     // pt in menus, toolbar and status bar: 11 and 12 px at 96 DPI.
     out property <length> font-size: 11px;
@@ -506,13 +509,13 @@ export component ToolTipLayer inherits Rectangle {
     y: ToolTip.y;
     width: tip.preferred-width + 10px;
     height: tip.preferred-height + 6px;
-    background: #ffffe1;
+    background: Win.info-back;
     border-width: 1px;
     border-color: #767676;
     tip := Text {
         text: ToolTip.text;
         font-size: Win.ui-font-size;
-        color: Win.text;
+        color: Win.info-text;
         horizontal-alignment: center;
         vertical-alignment: center;
     }

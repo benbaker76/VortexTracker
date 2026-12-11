@@ -105,18 +105,28 @@ global Grid {
 export component PositionStrip inherits Rectangle {
     in property <[PositionCell]> positions;
     in property <int> selected;   // the model's; a click reports, C++ selects
+    in property <int> sel-from: -1;   // a range selected with Shift (C# PositionsGrid.Selection)
+    in property <int> sel-to: -1;
     in property <int> playing: -1;    // the position being played/edited (▲ under it)
-    callback clicked(int);
+    in property <int> size: 2;        // Options' Position Size: 8..18 pt (C# InitStringGridMetrics)
+    callback clicked(int, bool);      // position, Shift
     callback context-menu(int, length, length);
+    callback key(KeyEvent) -> bool;
+    public function grab-focus() { keys.focus(); }
 
-    // Microsoft Sans Serif Bold 12 pt (PositionSize 2): "0" is about 9 px
-    // wide, a cell 3 of them + 4.
-    property <length> cell-w: 31px;
-    property <length> row-h: 33px;
+    // Microsoft Sans Serif Bold at 8 + 2 * size pt: a digit about 0.56 em
+    // wide, a cell 3 of them + 4, the row the character height + 13
+    property <length> font-px: (8 + 2 * root.size) * 96px / 72;
+    property <length> cell-w: round(root.font-px * 0.5625 / 1px) * 3px + 4px;
+    property <length> row-h: round(root.font-px * 1.25 / 1px) * 1px + 13px;
     property <int> columns: max(root.positions.length + 1, ceil(root.width / root.cell-w));
 
     height: root.row-h + 14px;
     background: Win.face;
+
+    keys := FocusScope {
+        key-pressed(e) => { root.key(e) ? EventResult.accept : EventResult.reject }
+    }
 
     flick := Flickable {
         height: root.row-h;
@@ -124,16 +134,16 @@ export component PositionStrip inherits Rectangle {
         for i in root.columns: Rectangle {
             property <bool> real: i < root.positions.length;
             property <int> colour: real ? root.positions[i].color : 0;
-            property <bool> sel: real && i == root.selected;
+            property <bool> sel: real && (i == root.selected || (root.sel-from >= 0 && i >= min(root.sel-from, root.sel-to) && i <= max(root.sel-from, root.sel-to)));
             property <color> fg: sel ? white : (colour == 0 || colour > 8 ? black : white);
             x: i * root.cell-w;
             width: root.cell-w;
             height: root.row-h;
-            background: sel ? #062142 : Grid.color(colour);
+            background: sel ? (keys.has-focus ? #062142 : #3c5a80) : Grid.color(colour);
             Text {
                 visible: real;
                 text: real ? root.positions[i].pattern : "";
-                font-size: 16px;
+                font-size: root.font-px;
                 font-weight: 700;
                 color: fg;
                 horizontal-alignment: center;
@@ -174,10 +184,13 @@ export component PositionStrip inherits Rectangle {
             Rectangle { y: parent.height - 1px; height: 1px; background: #c0c0c0; }
             TouchArea {
                 pointer-event(e) => {
-                    if e.kind == PointerEventKind.down && real {
+                    // the empty cell after the list takes a click too (typing a
+                    // number there adds a position, C# PositionsGrid_KeyPress)
+                    if e.kind == PointerEventKind.down && i <= root.positions.length {
+                        keys.focus();
                         if e.button == PointerEventButton.left {
-                            root.clicked(i);
-                        } else if e.button == PointerEventButton.right {
+                            root.clicked(i, e.modifiers.shift);
+                        } else if e.button == PointerEventButton.right && real {
                             root.context-menu(i, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
                         }
                     }
@@ -231,6 +244,10 @@ export struct ChipView {
     positions: [PositionCell],
     position: int,
     play-position: int,
+    pos-sel-from: int,
+    pos-sel-to: int,
+    position-size: int,
+    focus-tracks: int,   // C++ counts it up: the tracks take the keys
     channel-x: [length],
     channel-w: [length],
     autohl-w: length,
@@ -295,7 +312,8 @@ export global PatternsTab {
     callback disconnect(int);
     callback title-edited(int, string);
     callback author-edited(int, string);
-    callback position-clicked(int, int);
+    callback position-clicked(int, int, bool);    // position, Shift (extends the selection)
+    callback position-key(int, KeyEvent) -> bool;  // keys in the position list
     callback position-menu(int, int, length, length);
     callback lowlight-menu(int, length, length);
     callback auto-hl-toggled(int, bool);
@@ -437,8 +455,12 @@ export component PatternsPage inherits Rectangle {
         width: root.width;
         positions: root.data.positions;
         selected: root.data.position;
+        sel-from: root.data.pos-sel-from;
+        sel-to: root.data.pos-sel-to;
+        size: root.data.position-size;
         playing: root.data.play-position;
-        clicked(i) => { PatternsTab.position-clicked(root.chip, i); tracks.grab-focus(); }
+        clicked(i, shift) => { PatternsTab.position-clicked(root.chip, i, shift); }
+        key(e) => { PatternsTab.position-key(root.chip, e) }
         context-menu(i, x, y) => { PatternsTab.position-menu(root.chip, i, x, y); }
     }
 
@@ -480,6 +502,11 @@ export component PatternsPage inherits Rectangle {
             width: root.data.channel-w[i];
         }
     }
+
+    // C++ counts focus-tracks up when the tracks should take the keys (` in
+    // the position list, C# PositionsGrid_KeyDown)
+    property <int> focus-tracks: root.data.focus-tracks;
+    changed focus-tracks => { tracks.grab-focus(); }
 
     // Row 5: the pattern editor
     tracks := GlArea {

@@ -51,6 +51,9 @@ struct DialogHost {
     // File dialogs (filters: {description, "ext;ext"}): open calls back with
     // the path; save calls `write` with the chosen path (false + error: failed).
     using Filters = std::vector<std::pair<std::string, std::string>>;
+    // A key (Slint's KeyEvent text and modifiers) as a shortcut's text
+    // ("Ctrl+Shift+O"; "" for a lone modifier).
+    std::function<std::string(const std::string& text, bool control, bool shift, bool alt)> keyText;
     std::function<void(const Filters&, std::function<void(const std::string&)>)> pickOpen;
     std::function<void(const Filters&, const std::string& fileName,
                        std::function<bool(const std::string&, std::string&)>)>

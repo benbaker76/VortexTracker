@@ -2,6 +2,7 @@
 // folder (SDL_GetPrefPath; the browser's IndexedDB-backed one on the web).
 #pragma once
 
+#include "HotKeys.h"
 #include "Themes.h"
 
 #include <string>
@@ -23,6 +24,7 @@ struct Settings {
     bool followPlay = true;
     std::string theme = "FruityLoops";  // a colour theme by name (the original's screenshots' one)
     themes::ThemeList themeList;        // [ColorThemes]: the built-in ones and the user's
+    hotkeys::Table hotKeys;             // [HotKeys]: the reassignable shortcuts
     // [Plugins]
     std::string plugins = "OrGen";    // the enabled ones, "a;b"
 
@@ -52,7 +54,7 @@ struct Settings {
 
     // [Appearance] (Options > Appearance; face, fontSize and theme are under [Editor])
     bool fontBold = false;
-    int positionSize = 0;             // 0..5, the position list's cell size step
+    int positionSize = 2;             // 0..5, the position list's font size step (8..18 pt)
     int windowTheme = 0;              // Default, Crystaline, Yellow, Soft, Relief, Flatlines, Light
 
     // [Chip] (Options > Chip Emulation)

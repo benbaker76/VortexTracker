@@ -83,6 +83,8 @@ export global OptionsForm {
     // ---- HotKeys
     in property <[WinListRow]> hotkeys;
     in-out property <int> hotkey;
+    // a key pressed on the list: reassign the selected row (C# HotKeyList_KeyDown)
+    callback hotkey-pressed(KeyEvent) -> bool;
 
     // ---- Compatibility
     in property <[WinListRow]> file-associations;
@@ -627,6 +629,11 @@ export component OptionsWindow inherits WinDialog {
 
         // ---- HotKeys ---------------------------------------------------------------
         if OptionsForm.tab == 4: Rectangle {
+            keys := FocusScope {
+                key-pressed(e) => { OptionsForm.hotkey-pressed(e) ? EventResult.accept : EventResult.reject }
+            }
+            property <int> hotkey-row: OptionsForm.hotkey;
+            changed hotkey-row => { keys.focus(); }
             WinGroupFrame {
                 x: 8px; y: 8px; width: 521px; height: 481px;
                 WinListView {

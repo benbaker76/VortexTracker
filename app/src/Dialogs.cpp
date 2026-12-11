@@ -134,51 +134,6 @@ constexpr std::array<int, 7> SampleRates = {11025, 22050, 44100, 48000, 88200, 9
 constexpr std::array<int, 4> SampleBits = {8, 16, 24, 32};
 
 // HotKeys.AllHotKeys: name and default shortcut
-constexpr const char* HotKeys[][2] = {
-    {"Options", "Ctrl+Shift+O"},
-    {"Play/Stop", "Space"},
-    {"Play From Line", "F5"},
-    {"Play Track From Start", "F6"},
-    {"Play Pattern From Line", "F7"},
-    {"Play Pattern From Start", "F8"},
-    {"Stop", "Esc"},
-    {"Toggle Looping", "Ctrl+L"},
-    {"Toggle Looping All", "Ctrl+Alt+L"},
-    {"Toggle Samples", "Ctrl+M"},
-    {"Undo", "Ctrl+Z"},
-    {"Redo", "Ctrl+Shift+Z"},
-    {"Copy Pattern To OpenMPT", "Ctrl+Shift+M"},
-    {"Copy Pattern To Renoise", "Ctrl+Shift+R"},
-    {"Copy Pattern To FamiTracker", "Ctrl+Shift+F"},
-    {"Transpose +1", "Num +"},
-    {"Transpose -1", "Num -"},
-    {"Transpose +3", "Shift+Num +"},
-    {"Transpose -3", "Shift+Num -"},
-    {"Transpose +5", "Ctrl+Shift+Num +"},
-    {"Transpose -5", "Ctrl+Shift+Num -"},
-    {"Transpose +12", "Ctrl+Num +"},
-    {"Transpose -12", "Ctrl+Num -"},
-    {"Expand Pattern", "Ctrl+Shift+/"},
-    {"Compress Pattern", "Ctrl+Shift+Num *"},
-    {"Split Pattern", "Alt+X"},
-    {"Pattern Packer", "Ctrl+P"},
-    {"Swap Selected Channels Left", "Ctrl+Alt+Left"},
-    {"Swap Selected Channels Right", "Ctrl+Alt+Right"},
-    {"Show Tracks Manager", "Ctrl+T"},
-    {"Set Loop Position", "L"},
-    {"Insert Positions", "Ins"},
-    {"Delete Positions", "Del"},
-    {"Duplicate Positions", "Ctrl+D"},
-    {"Clone Positions", "Ctrl+Shift+D"},
-    {"Toggle Chip", "Ctrl+Alt+C"},
-    {"Toggle Channels", "Ctrl+Alt+A"},
-    {"Use Last Note Params - On/Off", "Shift+Esc"},
-    {"Move Between Patterns - On/Off", "Shift+`"},
-    {"Jump To The Pattern First Line", "Ctrl+Home"},
-    {"Jump To The Pattern Last Line", "Ctrl+End"},
-    {"Jump To The Line Start", "Home"},
-    {"Jump To The Line End", "End"},
-};
 
 // MainForm.FileAssociations: checked, extension, type
 constexpr const char* FileAssociations[][3] = {
@@ -343,6 +298,16 @@ void ApplyOptions()
         g_host.applySettings();
 }
 
+// The HotKeys tab's list from the settings (C# InitOptionsHotKeys).
+void FillHotKeys()
+{
+    std::vector<WinListRow> keys;
+    const auto& all = hotkeys::All();
+    for (size_t i = 0; i < all.size(); i++)
+        keys.push_back(Row({all[i].name, g_host.settings->hotKeys.Shortcut(i)}, false));
+    Ui().global<OptionsForm>().set_hotkeys(std::make_shared<slint::VectorModel<WinListRow>>(keys));
+}
+
 void FillOptions()
 {
     const OptionsForm& o = Ui().global<OptionsForm>();
@@ -423,10 +388,7 @@ void FillOptions()
     o.set_device_clock(S(std::to_string(s.deviceClock)));
     o.set_playing(g_host.playing && g_host.playing());
     // HotKeys
-    std::vector<WinListRow> keys;
-    for (const auto& k : HotKeys)
-        keys.push_back(Row({k[0], k[1]}, false));
-    o.set_hotkeys(std::make_shared<slint::VectorModel<WinListRow>>(keys));
+    FillHotKeys();
     o.set_hotkey(-1);
     // Compatibility
     if (!g_fileAssoc) {
@@ -523,6 +485,37 @@ void WireOptions()
             (unsigned(c.red()) << 16) | (unsigned(c.green()) << 8) | c.blue();
         if (g_host.applySettings)
             g_host.applySettings();
+    });
+    // C# HotKeyList_KeyDown / ReAssignHotKey
+    o.on_hotkey_pressed([](const slint::private_api::KeyEvent& e) {
+        const int row = Ui().global<OptionsForm>().get_hotkey();
+        const auto& all = hotkeys::All();
+        if (row < 0 || row >= static_cast<int>(all.size()) || !g_host.keyText)
+            return false;
+        const std::string text =
+            g_host.keyText(std::string(e.text), e.modifiers.control || e.modifiers.meta, e.modifiers.shift, e.modifiers.alt);
+        if (text.empty())
+            return false;  // a lone modifier: wait for the key
+        const size_t i = static_cast<size_t>(row);
+        if (hotkeys::IsSystem(text)) {
+            Status("Error: " + std::string(all[i].name) + " Key " + text + " is a system key.");
+            return true;
+        }
+        // the jumps take no Shift (it extends the selection)
+        const std::string type = all[i].type;
+        if (type.rfind("Jump", 0) == 0 && text.rfind("Shift", 0) == 0)
+            return true;
+        hotkeys::Table& t = g_host.settings->hotKeys;
+        const int owner = t.Owner(text, i);
+        if (owner >= 0) {
+            if (!g_host.confirm || !g_host.confirm(std::string(all[i].name) + " Key " + text + " already assigned to " +
+                                                   all[static_cast<size_t>(owner)].name + ". Assign anyway?"))
+                return true;
+            t.Assign(static_cast<size_t>(owner), "");
+        }
+        t.Assign(i, text);
+        FillHotKeys();
+        return true;
     });
     o.on_get_device_list([] {
         // "Default Device" and the output devices
