@@ -66,6 +66,12 @@ void Download(const std::string& path);
 // after writing anything under DataDir() (Settings::Save, saving a song).
 void SyncFS();
 
+// The song has unsaved changes: the page asks before it is closed or
+// reloaded (beforeunload).
+void SetModified(bool modified);
+// The browser's confirm(): true for OK.
+bool Confirm(const std::string& text);
+
 // The page's status line, and its message bar (instead of a blocking alert).
 void SetStatus(const std::string& text, bool error = false);
 void Message(const std::string& text);

@@ -4,6 +4,7 @@
 // no .slint of their own (the static Slint has no interpreter): C++ copies
 // the description into `params` and sends the changes back.
 
+import "../resources/fonts/Liberation Mono.ttf";
 import { Win, WinDialog, WinButton, WinCheckBox, WinComboBox, WinLabel, WinTextArea,
          WinTextBox, WinTrackBar, WinUpDown } from "win.slint";
 
@@ -221,7 +222,7 @@ export component PluginPanel inherits WinDialog {
         if root.preview != "": WinTextArea {
             vertical-stretch: 1;
             wrap: false;
-            font-family: "monospace";
+            font-family: "Liberation Mono";
             font-size: 12px;
             text: root.preview;
         }

@@ -80,6 +80,15 @@ public:
     bool ReplaceOrnament(int index, const vt::Ornament& o, bool undoable);
     bool ReplaceSample(int index, const vt::Sample& s, bool undoable);
 
+    // Plugins' previews (VtHost preview_*), on the current chip's module: the
+    // sample / ornament goes into the reserved preview slot (32) and plays on
+    // the reserved pattern's preview line, as a browser preview does, until
+    // PreviewStop.
+    void PreviewSample(const vt::Sample& sample, int note);
+    void PreviewOrnament(const vt::Ornament& ornament, int note, int sample);
+    void PreviewNote(int note, int sample, int ornament);
+    void PreviewStop();
+
     void MidiNoteOn(int note);
     void MidiNoteOff(int note);
 

@@ -365,6 +365,11 @@ registerProcessor('vortex-out', VortexOut);`;
       e.preventDefault();
   }
 
+  // unsaved changes: the browser asks before the page goes (web::SetModified)
+  window.addEventListener('beforeunload', function (e) {
+    if (web.modified) { e.preventDefault(); e.returnValue = ''; }
+  });
+
   function bindUI() {
     var c = $('canvas');
     c.addEventListener('mousedown', function () { c.focus(); });
@@ -399,6 +404,7 @@ registerProcessor('vortex-out', VortexOut);`;
   var web = {
     running: false,
     setStatus: setStatus, message: message, sync: syncSoon, download: download, openPicker: openPicker, pickFile: pickFile,
+    setModified: function (t, on) { web.modified = !!on; },
     setFullscreen: setFullscreen, relayout: relayout, importFiles: importFiles,
     dataDir: DIR, songsDir: SONGS,
     started: function () {   // the program runs (onRuntimeInitialized, and web::Init)

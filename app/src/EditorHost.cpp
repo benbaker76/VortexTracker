@@ -548,6 +548,71 @@ void EditorHost::FollowPlay(int chip, int position, int pattern, int line, bool 
         handle(patterns_.FollowPlay(chip, position, pattern, line));
 }
 
+void EditorHost::PreviewSample(const vt::Sample& sample, int note)
+{
+    vt::VTM* vtm = patterns_.Module();
+    if (!vtm || SongPlaying())
+        return;
+    {
+        auto lock = vt::WaveOutAPI::LockAudio();
+        vtm->Samples[vt::PreviewSampleIndex] = std::make_unique<vt::Sample>(sample);
+        vt::Line& line = vtm->ReservedPattern.Lines[3];
+        line = vtm->ReservedPattern.Lines[1];  // the sample test line's other fields
+        line.Channel[0].Note = static_cast<int8_t>(std::clamp(note, 0, 95));
+        line.Channel[0].Sample = vt::PreviewSampleIndex;
+    }
+    editor::SamOrnRequests r;
+    r.playTestLine = 3;
+    handle(r);
+}
+
+void EditorHost::PreviewOrnament(const vt::Ornament& ornament, int note, int sample)
+{
+    vt::VTM* vtm = patterns_.Module();
+    if (!vtm || SongPlaying())
+        return;
+    {
+        auto lock = vt::WaveOutAPI::LockAudio();
+        vtm->Ornaments[vt::PreviewOrnamentIndex] = std::make_unique<vt::Ornament>(ornament);
+        vt::Line& line = vtm->ReservedPattern.Lines[2];
+        line = vtm->ReservedPattern.Lines[0];  // the ornament test line's other fields
+        line.Channel[0].Note = static_cast<int8_t>(std::clamp(note, 0, 95));
+        if (sample >= 1 && sample <= 31)
+            line.Channel[0].Sample = static_cast<uint8_t>(sample);
+        line.Channel[0].Ornament = vt::PreviewOrnamentIndex;
+    }
+    editor::SamOrnRequests r;
+    r.playTestLine = 2;
+    handle(r);
+}
+
+void EditorHost::PreviewNote(int note, int sample, int ornament)
+{
+    vt::VTM* vtm = patterns_.Module();
+    if (!vtm || SongPlaying())
+        return;
+    {
+        auto lock = vt::WaveOutAPI::LockAudio();
+        vt::Line& line = vtm->ReservedPattern.Lines[3];
+        line = vtm->ReservedPattern.Lines[1];
+        line.Channel[0].Note = static_cast<int8_t>(std::clamp(note, 0, 95));
+        if (sample >= 1 && sample <= 31)
+            line.Channel[0].Sample = static_cast<uint8_t>(sample);
+        if (ornament >= 0 && ornament <= 15)
+            line.Channel[0].Ornament = static_cast<uint8_t>(ornament);
+    }
+    editor::SamOrnRequests r;
+    r.playTestLine = 3;
+    handle(r);
+}
+
+void EditorHost::PreviewStop()
+{
+    if (vt::AY::PlayMode == vt::PlayModes::PlayLine && vt::WaveOutAPI::IsPlaying)
+        vt::WaveOutAPI::StopPlaying();
+    previewing_ = false;
+}
+
 void EditorHost::previewStop()
 {
     if (!previewing_)

@@ -53,6 +53,19 @@ void SetHooks(Hooks hooks) { g_hooks = std::move(hooks); }
 bool ShowOpenDialog() { return js_web_open_picker() != 0; }
 void Download(const std::string& path) { js_web_call("download", path.c_str(), 0); }
 void SyncFS() { js_web_call("sync", "", 0); }
+void SetModified(bool modified)
+{
+    static int last = -1;
+    if (last == static_cast<int>(modified))
+        return;
+    last = modified;
+    js_web_call("setModified", "", modified ? 1 : 0);
+}
+
+EM_JS(int, js_web_confirm, (const char* text), { return window.confirm(UTF8ToString(text)) ? 1 : 0; });
+
+bool Confirm(const std::string& text) { return js_web_confirm(text.c_str()) != 0; }
+
 void SetStatus(const std::string& text, bool error) { js_web_call("setStatus", text.c_str(), error ? 1 : 0); }
 void Message(const std::string& text) { js_web_call("message", text.c_str(), 0); }
 

@@ -803,7 +803,8 @@ bool ConfirmDiscard(App& app)
     if (!app.modified)
         return true;
 #ifdef __EMSCRIPTEN__
-    return true;  // the page asks before it is closed (beforeunload)
+    // (the page itself asks before it is closed: web::SetModified)
+    return web::Confirm("The song has changes that aren't saved. Discard them?");
 #else
     const SDL_MessageBoxButtonData buttons[] = {
         {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "Save"},
@@ -1405,6 +1406,12 @@ void RefreshPluginList(App& app)
 plugins::PluginHostServices PluginServices(App& app)
 {
     plugins::PluginHostServices s;
+    s.previewSample = [&app](const vt::Sample& smp, int note) { app.editors.PreviewSample(smp, note); };
+    s.previewOrnament = [&app](const vt::Ornament& o, int note, int sample) {
+        app.editors.PreviewOrnament(o, note, sample);
+    };
+    s.previewNote = [&app](int note, int sample, int ornament) { app.editors.PreviewNote(note, sample, ornament); };
+    s.previewStop = [&app] { app.editors.PreviewStop(); };
     s.selection = [&app] {
         VtSelection v{};
         EditorHost& ed = app.editors;
@@ -3144,6 +3151,9 @@ void Frame(App& app)
         });
     FollowPlayback(app);
     AutoBackup(app);
+#ifdef __EMSCRIPTEN__
+    web::SetModified(app.modified);
+#endif
     if (app.plugins)
         app.plugins->Pump();
     // the caret blinks every half second

@@ -7,6 +7,7 @@
 
 import { Win, TipTimer, WinButton, WinLabel, WinCheckBox, WinNumUpDown, WinTextBox, WinGroupFrame, WinRadioGroup, WinComboBox } from "win.slint";
 import "../resources/fonts/Arrows.ttf";
+import "../resources/fonts/Liberation Mono.ttf";
 
 export global Theme {
     // The key colour: whatever is painted in it shows the GL view beneath.
@@ -899,7 +900,7 @@ export component InfoPage inherits Rectangle {
             info := TextInput {
                 width: parent.width;
                 text: root.data.info;
-                font-family: "Courier New";
+                font-family: "Liberation Mono";  // the C# RichTextBox's Courier New, embedded for every platform
                 font-size: 16px;
                 color: Win.text;
                 read-only: !root.editing;
