@@ -14,6 +14,7 @@
 #include <vt/AppEvents.h>
 #include <vt/Ayumi.h>
 #include <vt/FXM2VTM.h>
+#include <vt/Headless.h>
 #include <vt/Main.h>
 #include <vt/ModuleLoader.h>
 #include <vt/SoundChip.h>
@@ -43,7 +44,6 @@ constexpr int FrameBytes = Channels * Bits / 8;
 constexpr int TracksCursorXLeft = 3;
 int MaxFrames = SampleRate * 20;
 
-std::array<int, 3> WindowPositionIndex{};
 
 void ApplyGlobals()
 {
@@ -78,83 +78,12 @@ void ApplyGlobals()
     WaveOutAPI::ExportLoops = 0;
 }
 
-// ChildForm.RerollToInt
-void RerollToInt(int intIndex, int chip)
-{
-    VTM* vtm = AY::PlayingModule[chip];
-    VTModule::Module_SetPointer(vtm, chip);
-    VTModule::Module_SetDelay(static_cast<int8_t>(vtm->InitialDelay));
-    VTModule::Module_SetCurrentPosition(0);
-    if (intIndex > 0) {
-        do {
-            if (VTModule::Module_PlayCurrentLine() == PlayLineResult::AllPatternsEnded) {
-                if (!AY::LoopAllowed && (!Main::LoopAllAllowed || AY::ChipCount != 1)) {
-                    AY::RealEnd[chip] = true;
-                    AY::SoundChip[chip]->SetAmplitudeA(0);
-                    AY::SoundChip[chip]->SetAmplitudeB(0);
-                    AY::SoundChip[chip]->SetAmplitudeC(0);
-                }
-            }
-        } while (VTModule::PlayArgs[chip].IntCount < intIndex && !AY::RealEnd[chip]);
-        WaveOutAPI::LineReady = true;
-    }
-}
-
-// ChildForm.RestartPlayingPosition on the lead window, without UnResetPlaying
-void RestartPlayingPosition(int position)
-{
-    if (!WaveOutAPI::IsPlaying || AY::PlayMode == PlayModes::PlayLine)
-        return;
-    VTM* vtm = AY::PlayingModule[0];
-    if (position > vtm->Positions.Length - 1)
-        return;
-    WaveOutAPI::InitForAllTypes(true);
-    VTModule::Module_SetPointer(vtm, 0);
-    VTModule::Module_SetDelay(static_cast<int8_t>(vtm->InitialDelay));
-    VTModule::Module_SetCurrentPosition(0);
-    if (position > 0) {
-        PlayLineResult r;
-        do
-            r = VTModule::Module_PlayCurrentLine();
-        while (r != PlayLineResult::AllPatternsEnded && VTModule::PlayArgs[0].PositionIndex != position);
-        WaveOutAPI::LineReady = true;
-    }
-    for (int i = 1; i < AY::ChipCount; i++)
-        RerollToInt(VTModule::PlayArgs[0].IntCount, i);
-}
-
-// ChildForm.ChangePositions, lead window = chip 0
-void ChangePositions(int chip)
-{
-    VTM* vtm = AY::PlayingModule[chip];
-    const int ci = VTModule::ChipIndex;
-    if (chip != 0) {
-        if (WindowPositionIndex[chip] >= vtm->Positions.Length - 1)
-            VTModule::Module_SetCurrentPosition(vtm->Positions.Loop);
-        else
-            VTModule::Module_SetCurrentPosition(VTModule::PlayArgs[ci].PositionIndex + 1);
-        WindowPositionIndex[chip] = VTModule::PlayArgs[ci].PositionIndex;
-        return;
-    }
-    if (VTModule::PlayArgs[ci].PositionIndex == WaveAyumi::ToPosition) {
-        if (WaveAyumi::PlayAll)
-            VTModule::Module_SetCurrentPosition(vtm->Positions.Loop);
-        else
-            VTModule::Module_SetCurrentPosition(WaveAyumi::FromPosition);
-        if (WaveOutAPI::ExportLoops > 0)
-            WaveOutAPI::ExportLoops--;
-        else
-            WaveOutAPI::ExportFinished = true;
-    } else {
-        VTModule::Module_SetCurrentPosition(VTModule::PlayArgs[ci].PositionIndex + 1);
-    }
-    WindowPositionIndex[0] = VTModule::PlayArgs[ci].PositionIndex;
-}
-
 void InstallHeadlessUi()
 {
     AppEvents::IsOnUIThread = [] { return true; };
     AppEvents::Dispatcher = [](AppEventArgs& e) {
+        if (Headless::Dispatch(e))
+            return;
         switch (e.EventType) {
         case EventType::MessageBox: {
             auto buttons = std::any_cast<MyMessageBoxButtons>(e.Params.at(2));
@@ -162,17 +91,6 @@ void InstallHeadlessUi()
             e.Result = yesNo ? 6 : 1;
             break;
         }
-        case EventType::SetFromAndToPosition:
-            WaveAyumi::FromPosition = 0;
-            WaveAyumi::ToPosition = AY::PlayingModule[0]->Positions.Length - 1;
-            WaveAyumi::PositionCount = WaveAyumi::ToPosition - WaveAyumi::FromPosition + 1;
-            break;
-        case EventType::RestartPlayingPosition:
-            RestartPlayingPosition(std::any_cast<int>(e.Params.at(0)));
-            break;
-        case EventType::ChangePositions:
-            ChangePositions(std::any_cast<int>(e.Params.at(0)));
-            break;
         default:  // FXMDialog: keep the computed values; the rest is UI only
             break;
         }
@@ -287,7 +205,7 @@ void RenderExport(const Modules& mods, const std::string& outBase, const std::st
     WaveAyumi::ExportSeparate = false;
     WaveAyumi::IsrStep = (mods[0]->IntFreq / 1000.0) / SampleRate;
     WaveOutAPI::ExportLoops = 0;
-    WindowPositionIndex = {};
+    Headless::BeginExport();
 
     const std::string wav = outBase + ".export.tmp.wav";
     Main::VTExit = false;
@@ -330,7 +248,7 @@ int main(int argc, char** argv)
                 mods.size() == 1 ? outBase + ".vt2" : outBase + "." + std::to_string(i + 1) + ".vt2";
             std::filesystem::remove(name);
             VTModule::Module_SetPointer(mods[i].get(), static_cast<int>(i));
-            VTModule::VTM2TextFile(name, *mods[i], i > 0, TracksCursorXLeft);
+            VTModule::VTM2TextFile(name, *mods[i], i > 0, TracksCursorXLeft, "\r\n", /*csharpQuirks=*/true);
         }
         std::printf("loaded %zu chip(s)\n", mods.size());
     } catch (const std::exception& e) {

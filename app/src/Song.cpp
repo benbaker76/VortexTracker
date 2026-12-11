@@ -1,12 +1,19 @@
 #include "Song.h"
 
 #include <vt/AY.h>
+#include <vt/Headless.h>
+#include <vt/PT32VTM.h>
+#include <vt/VTM2PT3.h>
+#include <vt/WaveAyumi.h>
+#include <vt/ZXModule.h>
 #include <vt/Main.h>
 #include <vt/ModuleLoader.h>
 #include <vt/VTModule.h>
 #include <vt/WaveOutAPI.h>
 
 #include <exception>
+#include <filesystem>
+#include <fstream>
 
 void Song::InitEngine(int sampleRate, int channels)
 {
@@ -112,5 +119,102 @@ bool Song::AudiblePosition(uint64_t queuedBytes, PlayPosition& where) const
     if (!vt::WaveOutAPI::GetAudiblePlayPosition(queuedBytes, info))
         return false;
     where = {info[0].Position, info[0].Pattern, info[0].Line};
+    return true;
+}
+
+bool Song::Save(const std::string& path, bool asText, std::string& error)
+{
+    if (Empty()) {
+        error = "Nothing to save.";
+        return false;
+    }
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    if (!out) {
+        error = "Can't write " + path;
+        return false;
+    }
+    if (asText) {
+        // the chips one after another; the 2nd and 3rd without the header
+        // lines (C#'s append), into one stream rather than reopening the
+        // file, which in C# overwrote the start of it
+        for (int i = 0; i < ChipCount(); i++)
+            vt::VTModule::VTM2TextFile(out, *Module(i), i > 0, 3);
+    } else {
+        static const char* TooBig =
+            "Can't compile the module: PT3 modules are limited to 64 KiB. It can still be saved as text (.vt2).";
+        vt::VTM2PT3 compiler;
+        vt::PT3 pt3;
+        std::vector<uint8_t> data(65536);
+        int size = 0;
+        uint16_t sizes[3] = {};
+        for (int i = 0; i < ChipCount(); i++) {
+            if (!compiler.Initialize(data, pt3, *Module(i), size)) {
+                error = TooBig;
+                return false;
+            }
+            out.write(reinterpret_cast<const char*>(data.data()), size);
+            sizes[i] = static_cast<uint16_t>(size);
+        }
+        // TurboSound: the trailer that says where the modules are
+        if (ChipCount() == 3) {
+            vt::TSData3 ts("PT3!", "PT3!", "02TS", "03TS");
+            ts.Size0 = sizes[0];
+            ts.Size1 = sizes[1];
+            ts.Size2 = sizes[2];
+            const auto bytes = ts.ToBytes();
+            out.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+        } else if (ChipCount() == 2) {
+            vt::TSData2 ts("PT3!", "PT3!", "02TS");
+            ts.Size1 = sizes[0];
+            ts.Size2 = sizes[1];
+            const auto bytes = ts.ToBytes();
+            out.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+        }
+    }
+    out.close();
+    if (!out) {
+        error = "Writing " + path + " failed.";
+        return false;
+    }
+    path_ = path;
+    return true;
+}
+
+bool Song::ExportWav(const std::string& path, bool ym, int sampleRate, std::string& error)
+{
+    if (Empty()) {
+        error = "Nothing to export.";
+        return false;
+    }
+    Stop();
+    {
+        auto lock = vt::WaveOutAPI::LockAudio();
+        vt::AY::ChipCount = ChipCount();
+        vt::AY::LoopAllowed = false;
+        vt::AY::ActiveModule = Module(0);
+        for (int i = 0; i < 3; i++)
+            vt::AY::PlayingModule[i] = Module(i);
+        vt::AY::SetAYFreq(Module(0)->ChipFreq);
+        vt::AY::SetIntFreq(Module(0)->IntFreq);
+    }
+    vt::WaveAyumi::IsYm = ym;
+    vt::WaveAyumi::SampleRate = sampleRate;
+    vt::WaveAyumi::BitRate = 16;
+    vt::WaveAyumi::NumChannels = 2;
+    vt::WaveAyumi::ExportSelected = true;  // the whole song
+    vt::WaveAyumi::ExportSeparate = false;
+    vt::WaveAyumi::IsrStep = (Module(0)->IntFreq / 1000.0) / sampleRate;
+    vt::WaveOutAPI::ExportLoops = 0;
+    vt::Headless::BeginExport();
+    try {
+        vt::WaveAyumi::CreateWaveAyumi(path);
+    } catch (const std::exception& e) {
+        error = e.what();
+        return false;
+    }
+    if (!std::filesystem::exists(path)) {
+        error = "The export wrote nothing.";
+        return false;
+    }
     return true;
 }

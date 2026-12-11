@@ -87,8 +87,10 @@ public:
     // `newLine` is what C#'s TextWriter.WriteLine wrote (Environment.NewLine,
     // "\r\n" on Windows where the golden files are made).
     static void SavePattern(std::ostream& out, const VTM& vtm, int n, int tracksCursorXLeft, std::string_view newLine = "\r\n");
-    static void SaveOrnament(std::ostream& out, const VTM& vtm, int n, std::string_view newLine = "\r\n");
-    static void SaveSample(std::ostream& out, const VTM& vtm, int n, std::string_view newLine = "\r\n");
+    static void SaveOrnament(std::ostream& out, const VTM& vtm, int n, std::string_view newLine = "\r\n",
+                             bool csharpQuirks = false);
+    static void SaveSample(std::ostream& out, const VTM& vtm, int n, std::string_view newLine = "\r\n",
+                             bool csharpQuirks = false);
 
     std::string ToString() const;
 };

@@ -20,6 +20,7 @@
 
 #include <vt/AppEvents.h>
 #include <vt/FXM2VTM.h>
+#include <vt/Headless.h>
 #include <vt/Main.h>
 #include <vt/WaveOutAPI.h>
 
@@ -32,8 +33,10 @@
 #endif
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstring>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -73,6 +76,7 @@ struct App {
     // While a file loads, libvt's warnings are collected for the status bar
     // rather than shown as boxes that would stop the window from drawing.
     bool loading = false;
+    bool exporting = false;  // a WAV export answers libvt through vt::Headless
     std::vector<std::string> serialNames;  // the ports listed in Options
     std::function<void()> afterFirstFrame;  // e.g. the file named on the command line
     std::vector<std::string> loadMessages;
@@ -240,6 +244,8 @@ void SDLCALL OpenDialogDone(void* user, const char* const* files, int)
 void HandleAppEvent(App& app, vt::AppEventArgs& e)
 {
     using vt::EventType;
+    if (app.exporting && vt::Headless::Dispatch(e))
+        return;
     switch (e.EventType) {
     case EventType::MessageBox: {
         // libvt's (text, caption): some callers put the detail in the caption
@@ -285,6 +291,105 @@ void HandleAppEvent(App& app, vt::AppEventArgs& e)
         break;
     }
     e.Complete();
+}
+
+std::string Lower(std::string s)
+{
+    for (char& c : s)
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
+std::string Extension(const std::string& path) { return Lower(std::filesystem::path(path).extension().string()); }
+
+void SaveTo(App& app, std::string path)
+{
+    std::string ext = Extension(path);
+    if (ext != ".vt2" && ext != ".pt3") {
+        path += ".vt2";
+        ext = ".vt2";
+    }
+    std::string error;
+    if (!app.song.Save(path, ext == ".vt2", error)) {
+        SetStatus(app, "Not saved: " + error);
+        return;
+    }
+#ifdef __EMSCRIPTEN__
+    web::SyncFS();
+#endif
+    app.modified = false;
+    app.settings.AddRecent(path);
+    app.settings.Save();
+    UpdateRecent(app);
+    SetStatus(app, "Saved " + path);
+}
+
+void ExportWavTo(App& app, std::string path)
+{
+    if (Extension(path) != ".wav")
+        path += ".wav";
+    SetStatus(app, "Exporting " + path + "…");
+    std::string error;
+    app.exporting = true;
+    const bool ok = app.song.ExportWav(path, app.settings.ym, SampleRate, error);
+    app.exporting = false;
+    (*app.ui)->set_playing(false);
+    SetStatus(app, ok ? "Exported " + path : "Export failed: " + error);
+#ifdef __EMSCRIPTEN__
+    if (ok) {
+        web::SyncFS();
+        web::Download(path);
+    }
+#endif
+}
+
+#ifndef __EMSCRIPTEN__
+struct SaveDialog {
+    App* app;
+    bool wav;
+};
+
+void SDLCALL SaveDialogDone(void* user, const char* const* files, int)
+{
+    std::unique_ptr<SaveDialog> d(static_cast<SaveDialog*>(user));
+    if (!files || !files[0])
+        return;
+    std::string path = files[0];
+    App* app = d->app;
+    const bool wav = d->wav;
+    slint::invoke_from_event_loop([app, path, wav] {
+        if (wav)
+            ExportWavTo(*app, path);
+        else
+            SaveTo(*app, path);
+    });
+}
+#endif
+
+void SaveAs(App& app, bool wav)
+{
+#ifdef __EMSCRIPTEN__
+    // into the persistent songs folder, then offered as a download
+    std::string name = app.song.Path().empty() ? "Untitled" : std::filesystem::path(app.song.Path()).stem().string();
+    const std::string path = std::string(web::SongsDir()) + "/" + name + (wav ? ".wav" : ".vt2");
+    if (wav) {
+        ExportWavTo(app, path);
+    } else {
+        SaveTo(app, path);
+        web::Download(path);
+    }
+#else
+    static const SDL_DialogFileFilter songFilters[] = {
+        {"Vortex Tracker text module", "vt2"},
+        {"ProTracker 3 module", "pt3"},
+    };
+    static const SDL_DialogFileFilter wavFilters[] = {{"WAV audio", "wav"}};
+    std::string start = app.song.Path().empty() ? app.settings.lastFolder : app.song.Path();
+    if (wav && !app.song.Path().empty())
+        start = std::filesystem::path(app.song.Path()).replace_extension(".wav").string();
+    SDL_ShowSaveFileDialog(&SaveDialogDone, new SaveDialog{&app, wav}, app.window, wav ? wavFilters : songFilters,
+                           wav ? 1 : 2, start.empty() ? nullptr : start.c_str());
+#endif
 }
 
 template <class T>
@@ -439,6 +544,15 @@ void WireUi(App& app)
         adapter->SetKeyColor(key);
 
     ui.on_quit([&app] { app.running = false; });
+    ui.on_save_module([&app] {
+        const std::string ext = Extension(app.song.Path());
+        if (app.song.Path().empty() || (ext != ".vt2" && ext != ".pt3"))
+            SaveAs(app, false);
+        else
+            SaveTo(app, app.song.Path());
+    });
+    ui.on_save_module_as([&app] { SaveAs(app, false); });
+    ui.on_export_wav([&app] { SaveAs(app, true); });
     ui.on_options([&app] { ShowOptions(app); });
     ui.global<OptionsData>().on_accepted([&app] { AcceptOptions(app); });
     ui.global<OptionsData>().on_cancelled([&app] {

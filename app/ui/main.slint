@@ -106,6 +106,8 @@ export component MainWindow inherits Window {
     callback new-module();
     callback open-module();
     callback save-module();
+    callback save-module-as();
+    callback export-wav();
     callback quit();
     callback play-module();
     callback play-pattern();
@@ -144,6 +146,8 @@ export component MainWindow inherits Window {
             MenuItem { title: "New"; activated => { root.new-module(); } }
             MenuItem { title: "Open…"; activated => { root.open-module(); } }
             MenuItem { title: "Save"; activated => { root.save-module(); } }
+            MenuItem { title: "Save As…"; activated => { root.save-module-as(); } }
+            MenuItem { title: "Export WAV…"; activated => { root.export-wav(); } }
             Menu {
                 title: "Recent";
                 for f[i] in root.recent-files: MenuItem { title: f; activated => { root.open-recent(i); } }

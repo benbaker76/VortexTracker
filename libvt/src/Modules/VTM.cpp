@@ -449,7 +449,7 @@ void VTM::SavePattern(std::ostream& out, const VTM& vtm, int n, int tracksCursor
     Main::DecBaseNoiseOn = decBaseNoiseOn;
 }
 
-void VTM::SaveOrnament(std::ostream& out, const VTM& vtm, int n, std::string_view newLine)
+void VTM::SaveOrnament(std::ostream& out, const VTM& vtm, int n, std::string_view newLine, bool csharpQuirks)
 {
     const Ornament* ornament = vtm.Ornaments.at(n).get();
 
@@ -465,7 +465,7 @@ void VTM::SaveOrnament(std::ostream& out, const VTM& vtm, int n, std::string_vie
 
             out << Helpers::FormatDec(ornament->Offsets.at(i));
 
-            if (i < l)  // always: the C# wrote a trailing ','
+            if (csharpQuirks ? i < l : i < l - 1)  // the C# always wrote a trailing ','
                 out << ',';
         }
 
@@ -473,7 +473,7 @@ void VTM::SaveOrnament(std::ostream& out, const VTM& vtm, int n, std::string_vie
     }
 }
 
-void VTM::SaveSample(std::ostream& out, const VTM& vtm, int n, std::string_view newLine)
+void VTM::SaveSample(std::ostream& out, const VTM& vtm, int n, std::string_view newLine, bool csharpQuirks)
 {
     const Sample* sample = vtm.Samples.at(n).get();
 
@@ -489,6 +489,10 @@ void VTM::SaveSample(std::ostream& out, const VTM& vtm, int n, std::string_view 
 
             if (i == lp)
                 out << " L";
+            // a line a tick (the C# put them all on one line, which its own
+            // loader read back as one tick)
+            if (!csharpQuirks && i < l - 1)
+                out << newLine;
         }
 
         out << newLine;

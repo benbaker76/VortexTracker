@@ -264,10 +264,16 @@ public:
     // Environment.NewLine, "\r\n" on Windows where the golden files are made.
     // `append` reproduces FileMode.OpenOrCreate: the file is NOT truncated
     // and writing starts at offset 0.
+    // Writes the module as Vortex Tracker II text, which LoadModuleFromText
+    // reads back. csharpQuirks reproduces the C# writer byte for byte, bugs
+    // included (NoteTable by name, an unsubstituted Colors= line,
+    // [Ornament0]/[Sample0], a sample's ticks on one line, a trailing comma
+    // after an ornament) -- files its own loader rejected. Only the golden
+    // checks (vtcli) want that.
     static void VTM2TextFile(const std::string& fileName, const vt::VTM& vtm, bool append, int tracksCursorXLeft,
-                             std::string_view newLine = "\r\n");
+                             std::string_view newLine = "\r\n", bool csharpQuirks = false);
     static void VTM2TextFile(std::ostream& textWriter, const vt::VTM& vtm, bool append, int tracksCursorXLeft,
-                             std::string_view newLine = "\r\n");
+                             std::string_view newLine = "\r\n", bool csharpQuirks = false);
 
     // MIDI/playback event worker (VTModule_MidiWorker.cs). Started lazily by
     // the first queued event (C# started it in the static constructor).

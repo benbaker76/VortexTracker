@@ -24,6 +24,15 @@ public:
     // A new, empty module (one pattern, one position).
     void New();
 
+    // Saves as Vortex Tracker text (.vt2) or compiled PT3 (asText false),
+    // TurboSound chips included, as the C# SavePT3 did. A PT3 over 64 KiB
+    // can't be compiled: false, with `error` saying so.
+    bool Save(const std::string& path, bool asText, std::string& error);
+    // Renders the whole song (no repeats) to a WAV file, as File > Export
+    // WAV did with its default options. Stops playback. Blocks until done.
+    bool ExportWav(const std::string& path, bool ym, int sampleRate, std::string& error);
+    void SetPath(const std::string& path) { path_ = path; }
+
     bool Empty() const { return modules_.empty(); }
     int ChipCount() const { return static_cast<int>(modules_.size()); }
     vt::VTM* Module(int chip = 0) const

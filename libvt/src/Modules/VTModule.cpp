@@ -1314,7 +1314,7 @@ void VTModule::FreeVTM(std::unique_ptr<vt::VTM>& vtm)
 //    C# threw when it was null; here `vtm` is used then).
 
 void VTModule::VTM2TextFile(std::ostream& textWriter, const vt::VTM& vtm, bool append, int tracksCursorXLeft,
-                            std::string_view newLine)
+                            std::string_view newLine, bool csharpQuirks)
 {
     const bool decBaseNoiseOn = Main::DecBaseNoiseOn;
     const bool envelopeAsNode = Main::EnvelopeAsNote;
@@ -1336,7 +1336,10 @@ void VTModule::VTM2TextFile(std::ostream& textWriter, const vt::VTM& vtm, bool a
     if (!append)
         writeLine("ShowInfo=" + std::string(vtm.ShowInfo ? "1" : "0"));
 
-    writeLine("NoteTable=" + NoteTableTypeName(vtm.NoteTable));
+    if (csharpQuirks)
+        writeLine("NoteTable=" + NoteTableTypeName(vtm.NoteTable));
+    else
+        writeLine("NoteTable=" + D(static_cast<int>(vtm.NoteTable)));
     writeLine("ChipFreq=" + D(vtm.ChipFreq));
     writeLine("IntFreq=" + D(vtm.IntFreq));
     writeLine("Speed=" + D(vtm.InitialDelay));
@@ -1357,7 +1360,7 @@ void VTModule::VTM2TextFile(std::ostream& textWriter, const vt::VTM& vtm, bool a
 
     writeLine("");
 
-    {
+    if (csharpQuirks) {
         std::string colors;
         for (i = 0; i < vtm.Positions.Length - 1; i++) {
             colors += "${vtm.Positions.Colors[i]},";
@@ -1366,6 +1369,17 @@ void VTModule::VTM2TextFile(std::ostream& textWriter, const vt::VTM& vtm, bool a
 
         colors += D(vtm.Positions.Colors.at(j + 1));
         writeLine("Colors=" + colors);
+    } else {
+        // the position colours, when any is set
+        bool any = false;
+        for (i = 0; i < vtm.Positions.Length; i++)
+            any = any || vtm.Positions.Colors.at(i) != 0;
+        if (any) {
+            std::string colors;
+            for (i = 0; i < vtm.Positions.Length; i++)
+                colors += (i ? "," : "") + D(vtm.Positions.Colors.at(i));
+            writeLine("Colors=" + colors);
+        }
     }
 
     writeLine("");
@@ -1382,19 +1396,21 @@ void VTModule::VTM2TextFile(std::ostream& textWriter, const vt::VTM& vtm, bool a
         }
     }
 
-    for (i = 0; i < ornamentCount; i++) {
+    // [Ornament0] and [Sample0] (the C# wrote them) aren't loadable
+    for (i = csharpQuirks ? 0 : 1; i < ornamentCount; i++) {
         writeLine("[Ornament" + D(i) + "]");
-        vt::VTM::SaveOrnament(textWriter, vtm, i, newLine);
+        vt::VTM::SaveOrnament(textWriter, vtm, i, newLine, csharpQuirks);
         writeLine("");
     }
 
-    for (i = 0; i < 32; i++) {
+    for (i = csharpQuirks ? 0 : 1; i < 32; i++) {
         writeLine("[Sample" + D(i) + "]");
-        vt::VTM::SaveSample(textWriter, vtm, i, newLine);
+        vt::VTM::SaveSample(textWriter, vtm, i, newLine, csharpQuirks);
         writeLine("");
     }
 
-    for (i = 0; i < MaxPatternIndex; i++) {
+    // the C# stopped one short and lost pattern 84
+    for (i = 0; i < (csharpQuirks ? MaxPatternIndex : MaxPatternCount); i++) {
         if (vtm.Patterns[i] != nullptr) {
             writeLine("[Pattern" + D(i) + "]");
             vt::VTM::SavePattern(textWriter, vtm, i, tracksCursorXLeft, newLine);
@@ -1415,7 +1431,7 @@ void VTModule::VTM2TextFile(std::ostream& textWriter, const vt::VTM& vtm, bool a
 }
 
 void VTModule::VTM2TextFile(const std::string& fileName, const vt::VTM& vtm, bool append, int tracksCursorXLeft,
-                            std::string_view newLine)
+                            std::string_view newLine, bool csharpQuirks)
 {
     std::fstream file;
     if (append) {
@@ -1429,7 +1445,7 @@ void VTModule::VTM2TextFile(const std::string& fileName, const vt::VTM& vtm, boo
     if (!file.is_open())
         throw std::runtime_error("Could not open file: " + fileName);
 
-    VTM2TextFile(file, vtm, append, tracksCursorXLeft, newLine);
+    VTM2TextFile(file, vtm, append, tracksCursorXLeft, newLine, csharpQuirks);
 }
 
 } // namespace vt
