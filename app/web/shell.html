@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vortex Tracker</title>
+<!-- Toolbar icons: Tabler Icons (https://tabler.io/icons), MIT License, Copyright (c) 2020-2024 Paweł Kuna -->
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1e2128; color: #c0c4cc;
+               font: 13px/18px system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  #bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 4px 8px; background: #2b2f38;
+         border-bottom: 1px solid #3b4252; }
+  #bar strong { margin-right: 6px; color: #e5e9f0; }
+  #bar button { font: inherit; background: #3b4252; color: #e5e9f0; border: 1px solid #4c566a; border-radius: 3px;
+                padding: 2px 8px; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+  #bar button:hover { background: #434c5e; }
+  #bar .ic { width: 16px; height: 16px; flex: none; }
+  #status { flex: 1; min-width: 12em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: #a3be8c; }
+  #status.error { color: #ebcb8b; }
+  .needs-run { display: none !important; }
+  body.running .needs-run { display: inline-flex !important; }
+  #msg { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 6px 8px; background: #4c3b2a;
+         color: #fbe3c4; border-bottom: 1px solid #8a6a3c; white-space: pre-wrap; }
+  #msg[hidden] { display: none; }
+  #msgtext { flex: 1; }
+  #msgclose { font: inherit; background: none; color: inherit; border: 1px solid #8a6a3c; border-radius: 3px; cursor: pointer; }
+  #stage { flex: 1; position: relative; min-height: 0; overflow: hidden; background: #1e2128; }
+  #stage:fullscreen { width: 100vw; height: 100vh; }
+  /* The CSS size is the SDL window size (SDL sees an "external" size); the backing store is CSS x DPR. */
+  #canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; outline: none; }
+  input[type=file] { display: none; }
+  noscript { display: block; padding: 2em; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <strong>Vortex Tracker</strong>
+  <button id="btn-open" title="Open a module from this computer (it is kept in the browser's Songs folder)"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2"/><path d="M7 9l5 -5l5 5"/><path d="M12 4l0 12"/></svg><span>Open module</span></button>
+  <button id="btn-song" class="needs-run" title="Download the current song file"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2"/><path d="M12 17v-6"/><path d="M9.5 14.5l2.5 2.5l2.5 -2.5"/></svg><span>Download song</span></button>
+  <button id="btn-full" title="Full screen"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8v-2a2 2 0 0 1 2 -2h2"/><path d="M4 16v2a2 2 0 0 0 2 2h2"/><path d="M16 4h2a2 2 0 0 1 2 2v2"/><path d="M16 20h2a2 2 0 0 0 2 -2v-2"/></svg><span>Full screen</span></button>
+  <span id="status">Loading...</span>
+  <input type="file" id="songfile" multiple accept=".vt2,.pt3,.pt2,.pt1,.stc,.stp,.sqt,.asc,.psc,.psm,.fls,.ftc,.gtr,.fxm,.ay,.txt">
+</div>
+<div id="msg" hidden><span id="msgtext"></span><button id="msgclose" title="Close">OK</button></div>
+<div id="stage">
+  <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+</div>
+<noscript>Vortex Tracker needs JavaScript and WebAssembly.</noscript>
+<script>
+  var Module = {
+    canvas: document.getElementById('canvas'),
+    setStatus: function (t) { if (t) { var s = document.getElementById('status'); s.textContent = t; s.className = ''; } },
+    onAbort: function (w) { var s = document.getElementById('status'); s.textContent = 'Vortex Tracker stopped: ' + w; s.className = 'error'; },
+  };
+  window.addEventListener('error', function (e) {
+    var s = document.getElementById('status'); s.textContent = 'Error: ' + e.message; s.className = 'error';
+  });
+</script>
+{{{ SCRIPT }}}
+</body>
+</html>

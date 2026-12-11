@@ -20,6 +20,13 @@ std::vector<std::string> AudioDevice::DeviceNames()
 bool AudioDevice::Open(const std::string& deviceName, int sampleRate, int channels, Render render)
 {
     Close();
+#ifdef __EMSCRIPTEN__
+    if (AudioWeb::Available() && web_.Open(deviceName, sampleRate, channels, render)) {
+        sampleRate_ = sampleRate;
+        channels_ = channels;
+        return true;
+    }
+#endif
     SDL_AudioDeviceID device = SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK;
     if (!deviceName.empty()) {
         int count = 0;
@@ -45,8 +52,20 @@ bool AudioDevice::Open(const std::string& deviceName, int sampleRate, int channe
     return true;
 }
 
+bool AudioDevice::IsOpen() const
+{
+#ifdef __EMSCRIPTEN__
+    if (web_.IsOpen())
+        return true;
+#endif
+    return stream_ != nullptr;
+}
+
 void AudioDevice::Close()
 {
+#ifdef __EMSCRIPTEN__
+    web_.Close();
+#endif
     if (stream_) {
         SDL_DestroyAudioStream(stream_);
         stream_ = nullptr;
@@ -55,6 +74,12 @@ void AudioDevice::Close()
 
 void AudioDevice::Pause(bool paused)
 {
+#ifdef __EMSCRIPTEN__
+    if (web_.IsOpen()) {
+        web_.Pause(paused);
+        return;
+    }
+#endif
     if (!stream_)
         return;
     if (paused)
@@ -63,8 +88,21 @@ void AudioDevice::Pause(bool paused)
         SDL_ResumeAudioStreamDevice(stream_);
 }
 
+uint64_t AudioDevice::FramesRendered() const
+{
+#ifdef __EMSCRIPTEN__
+    if (web_.IsOpen())
+        return web_.FramesRendered();
+#endif
+    return framesRendered_.load();
+}
+
 uint64_t AudioDevice::FramesPlayed() const
 {
+#ifdef __EMSCRIPTEN__
+    if (web_.IsOpen())
+        return web_.FramesPlayed();
+#endif
     if (!stream_)
         return 0;
     // what SDL still holds has not been heard yet
@@ -76,6 +114,10 @@ uint64_t AudioDevice::FramesPlayed() const
 
 uint64_t AudioDevice::QueuedBytes() const
 {
+#ifdef __EMSCRIPTEN__
+    if (web_.IsOpen())
+        return web_.QueuedBytes();
+#endif
     if (!stream_)
         return 0;
     const int queued = SDL_GetAudioStreamQueued(stream_);

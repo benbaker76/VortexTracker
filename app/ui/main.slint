@@ -5,7 +5,7 @@
 // (see app/src/platform/SdlSlintPlatform.h). Its geometry and input go to
 // C++ through the callbacks below.
 
-import { Button, ComboBox, StandardListView, VerticalBox, HorizontalBox, Slider } from "std-widgets.slint";
+import { Button, ComboBox, StandardListView, VerticalBox, HorizontalBox, Slider, SpinBox } from "std-widgets.slint";
 import { OptionsDialog, OptionsData } from "options.slint";
 import { AboutDialog } from "about.slint";
 export { OptionsData }
@@ -54,6 +54,35 @@ component PatternHole inherits Rectangle {
     public function grab-focus() { focus.focus(); }
 }
 
+component TabButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> active;
+    callback clicked();
+    height: 26px;
+    min-width: 96px;
+    border-radius: 4px;
+    background: root.active ? #3b4252 : (ta.has-hover ? #2a2d35 : transparent);
+    Text { text: root.text; color: root.active ? #e5e9f0 : #9aa0aa; horizontal-alignment: center; vertical-alignment: center; }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+component Field inherits HorizontalLayout {
+    in property <string> label;
+    in property <int> minimum;
+    in property <int> maximum;
+    in-out property <int> value;
+    callback edited(int);
+    spacing: 4px;
+    Text { text: root.label; color: #9aa0aa; vertical-alignment: center; }
+    SpinBox {
+        width: 86px;
+        minimum: root.minimum;
+        maximum: root.maximum;
+        value <=> root.value;
+        edited(v) => { root.edited(v); }
+    }
+}
+
 export component MainWindow inherits Window {
     title: "Vortex Tracker " + root.version;
     preferred-width: 1280px;
@@ -89,6 +118,20 @@ export component MainWindow inherits Window {
     in property <[string]> recent-files;
     callback open-recent(int);
 
+    // the editors: 0 patterns, 1 samples, 2 ornaments
+    in-out property <int> current-tab;
+    callback tab-selected(int);
+    in-out property <int> sample-number: 1;
+    in-out property <int> sample-length: 1;
+    in-out property <int> sample-loop: 0;
+    in-out property <int> ornament-number: 1;
+    in-out property <int> ornament-length: 1;
+    in-out property <int> ornament-loop: 0;
+    in-out property <int> edit-octave: 4;
+    callback item-number-edited(int);
+    callback item-length-edited(int);
+    callback item-loop-edited(int);
+    callback octave-edited(int);
     callback pattern-geometry(length, length, length, length);
     callback pattern-key-pressed(KeyEvent) -> bool;
     callback pattern-key-released(KeyEvent) -> bool;
@@ -164,13 +207,39 @@ export component MainWindow inherits Window {
                 }
             }
 
-            pattern := PatternHole {
+            VerticalLayout {
                 horizontal-stretch: 1;
+                HorizontalLayout {
+                    padding: 4px;
+                    spacing: 4px;
+                    TabButton { text: "Patterns"; active: root.current-tab == 0; clicked => { root.tab-selected(0); } }
+                    TabButton { text: "Samples"; active: root.current-tab == 1; clicked => { root.tab-selected(1); } }
+                    TabButton { text: "Ornaments"; active: root.current-tab == 2; clicked => { root.tab-selected(2); } }
+                    Rectangle { width: 16px; }
+                    if root.current-tab == 1: HorizontalLayout {
+                        spacing: 10px;
+                        Field { label: "Sample"; minimum: 1; maximum: 31; value <=> root.sample-number; edited(v) => { root.item-number-edited(v); } }
+                        Field { label: "Length"; minimum: 1; maximum: 64; value <=> root.sample-length; edited(v) => { root.item-length-edited(v); } }
+                        Field { label: "Loop"; minimum: 0; maximum: 63; value <=> root.sample-loop; edited(v) => { root.item-loop-edited(v); } }
+                        Field { label: "Octave"; minimum: 1; maximum: 8; value <=> root.edit-octave; edited(v) => { root.octave-edited(v); } }
+                    }
+                    if root.current-tab == 2: HorizontalLayout {
+                        spacing: 10px;
+                        Field { label: "Ornament"; minimum: 1; maximum: 15; value <=> root.ornament-number; edited(v) => { root.item-number-edited(v); } }
+                        Field { label: "Length"; minimum: 1; maximum: 255; value <=> root.ornament-length; edited(v) => { root.item-length-edited(v); } }
+                        Field { label: "Loop"; minimum: 0; maximum: 254; value <=> root.ornament-loop; edited(v) => { root.item-loop-edited(v); } }
+                        Field { label: "Octave"; minimum: 1; maximum: 8; value <=> root.edit-octave; edited(v) => { root.octave-edited(v); } }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+            pattern := PatternHole {
+                vertical-stretch: 1;
                 geometry-changed(x, y, w, h) => { root.pattern-geometry(x, y, w, h); }
                 key-pressed(e) => { root.pattern-key-pressed(e) }
                 key-released(e) => { root.pattern-key-released(e) }
                 pointer(e, x, y) => { root.pattern-pointer(e, x, y); }
                 scrolled(x, y, dx, dy) => { root.pattern-scrolled(x, y, dx, dy) }
+            }
             }
         }
 

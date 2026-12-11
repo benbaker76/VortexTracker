@@ -7,12 +7,19 @@
 
 #include <SDL3/SDL.h>
 
+#ifdef __EMSCRIPTEN__
+#include "platform/Web.h"
+#endif
+
 #include <algorithm>
 #include <exception>
 #include <filesystem>
 
 std::string Settings::FilePath()
 {
+#ifdef __EMSCRIPTEN__
+    return std::string(web::DataDir()) + "/VortexTracker.ini";  // /vortex, kept in IndexedDB
+#endif
     char* dir = SDL_GetPrefPath("RustyPixels", "VortexTracker");
     std::string path = dir ? std::string(dir) + "VortexTracker.ini" : "VortexTracker.ini";
     SDL_free(dir);
@@ -72,6 +79,9 @@ void Settings::Save() const
         for (size_t i = 0; i < recentFiles.size(); i++)
             ini.SetValue("Files", "Recent" + std::to_string(i), recentFiles[i]);
         ini.SaveToFile(FilePath());
+#ifdef __EMSCRIPTEN__
+        web::SyncFS();
+#endif
     } catch (const std::exception& e) {
         SDL_Log("settings: %s", e.what());
     }

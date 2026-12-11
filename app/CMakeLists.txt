@@ -67,12 +67,8 @@ else()
 endif()
 
 if(EMSCRIPTEN)
-    # WebGL 2 is OpenGL ES 3.0; the page's canvas is the window.
-    target_link_options(VortexTracker PRIVATE
-        -sMAX_WEBGL_VERSION=2 -sMIN_WEBGL_VERSION=2
-        -sALLOW_MEMORY_GROWTH=1
-        -sEXPORTED_RUNTIME_METHODS=ccall)
-    set_target_properties(VortexTracker PROPERTIES SUFFIX ".html")
+    # WebGL 2, the page (shell, IndexedDB, AudioWorklet, Web MIDI): app/web
+    include(${CMAKE_CURRENT_SOURCE_DIR}/web/VortexWeb.cmake)
 elseif(APPLE)
     set_target_properties(VortexTracker PROPERTIES
         MACOSX_BUNDLE_GUI_IDENTIFIER uk.rustypixels.vortextracker

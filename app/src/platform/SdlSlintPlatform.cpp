@@ -308,6 +308,12 @@ void SdlWindowAdapter::set_visible(bool visible)
 
 void SdlWindowAdapter::set_size(slint::PhysicalSize size)
 {
+#ifdef __EMSCRIPTEN__
+    // the page sizes the canvas
+    (void)size;
+    SyncGeometry();
+    return;
+#endif
     SDL_SetWindowSize(window_, static_cast<int>(size.width / scale_), static_cast<int>(size.height / scale_));
     SyncGeometry();
 }
@@ -315,10 +321,12 @@ void SdlWindowAdapter::set_size(slint::PhysicalSize size)
 void SdlWindowAdapter::update_window_properties(const WindowProperties& props)
 {
     SDL_SetWindowTitle(window_, std::string(props.title()).c_str());
+#ifndef __EMSCRIPTEN__  // the page sizes the canvas
     auto constraints = props.layout_constraints();
     if (constraints.min)
         SDL_SetWindowMinimumSize(window_, static_cast<int>(constraints.min->width),
                                  static_cast<int>(constraints.min->height));
+#endif
     if (props.is_fullscreen() != ((SDL_GetWindowFlags(window_) & SDL_WINDOW_FULLSCREEN) != 0))
         SDL_SetWindowFullscreen(window_, props.is_fullscreen());
 }

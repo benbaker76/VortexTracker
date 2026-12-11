@@ -1,5 +1,9 @@
 // The audio device: an SDL3 audio stream that asks for samples as it needs
 // them. libvt renders them; this only moves them to the hardware.
+//
+// On the web the page's AudioWorklet output (AudioWeb.h) is used instead when
+// the browser has one; SDL's Web Audio is the fallback. Either way the Render
+// callback then runs on the main thread.
 #pragma once
 
 #include <SDL3/SDL.h>
@@ -9,6 +13,10 @@
 #include <functional>
 #include <string>
 #include <vector>
+
+#ifdef __EMSCRIPTEN__
+#include "audio/AudioWeb.h"
+#endif
 
 namespace audio {
 
@@ -25,14 +33,14 @@ public:
 
     bool Open(const std::string& deviceName, int sampleRate, int channels, Render render);
     void Close();
-    bool IsOpen() const { return stream_ != nullptr; }
+    bool IsOpen() const;
     void Pause(bool paused);
 
     int SampleRate() const { return sampleRate_; }
     int Channels() const { return channels_; }
     // Frames handed to SDL since Open, and an estimate of how many of them
     // have been heard: what the editor follows during playback.
-    uint64_t FramesRendered() const { return framesRendered_.load(); }
+    uint64_t FramesRendered() const;
     uint64_t FramesPlayed() const;
     // Bytes handed to SDL that it has not played yet.
     uint64_t QueuedBytes() const;
@@ -45,6 +53,9 @@ private:
     int channels_ = 2;
     std::vector<int16_t> scratch_;
     std::atomic<uint64_t> framesRendered_{0};
+#ifdef __EMSCRIPTEN__
+    AudioWeb web_;  // used while web_.IsOpen()
+#endif
 };
 
 } // namespace audio
