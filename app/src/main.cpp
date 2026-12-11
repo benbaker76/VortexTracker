@@ -90,12 +90,27 @@ struct App {
 uint32_t KeyFor(uint32_t ground)
 {
     // one step of blue from the editor's ground: invisible, and never what
-    // anything else in the UI is painted with
-    return (ground & 0xFFFF00) | (((ground & 0xFF) + 1) & 0xFF);
+    // anything else in the UI is painted with (down a step on a ground that
+    // is already full blue, e.g. a white theme)
+    const uint32_t blue = ground & 0xFF;
+    return (ground & 0xFFFF00) | (blue == 0xFF ? blue - 1 : blue + 1);
 }
 
-// The editors' ground: the colour key is one step from it.
-constexpr uint32_t EditorGround = 0x101114;
+// The editors' colours from the settings, and the colour key to match.
+void ApplyTheme(App& app)
+{
+    editor::PatternTheme theme;  // the built-in dark one
+    if (!app.settings.theme.empty())
+        theme = editor::PatternTheme::FromVT(app.settings.theme);
+    app.editors.SetTheme(theme);
+    const uint32_t key = KeyFor(theme.ground);
+    (*app.ui)->global<Theme>().set_key(
+        slint::Color::from_rgb_uint8((key >> 16) & 0xFF, (key >> 8) & 0xFF, key & 0xFF));
+    if (auto* adapter = app.platform->Adapter())
+        adapter->SetKeyColor(key);
+    app.dirty = true;
+}
+
 
 void UpdateRecent(App& app)
 {
@@ -204,8 +219,46 @@ editor::KeyEvent ToEditorKey(const slint::private_api::KeyEvent& e)
 }
 
 
+std::string Extension(const std::string& path);
+
+// Unsaved changes: save them, drop them, or stay. true: go on.
+bool ConfirmDiscard(App& app)
+{
+    if (!app.modified)
+        return true;
+#ifdef __EMSCRIPTEN__
+    return true;  // the page asks before it is closed (beforeunload)
+#else
+    const SDL_MessageBoxButtonData buttons[] = {
+        {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "Save"},
+        {0, 2, "Don't save"},
+        {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "Cancel"},
+    };
+    const SDL_MessageBoxData data{SDL_MESSAGEBOX_WARNING, app.window, "Vortex Tracker",
+                                  "The song has changes that aren't saved.", 3, buttons, nullptr};
+    int choice = 0;
+    if (!SDL_ShowMessageBox(&data, &choice))
+        return true;
+    if (choice == 0)
+        return false;
+    if (choice == 1) {
+        const std::string ext = Extension(app.song.Path());
+        if (app.song.Path().empty() || (ext != ".vt2" && ext != ".pt3"))
+            return false;  // needs a name: Save As first
+        std::string error;
+        if (!app.song.Save(app.song.Path(), ext == ".vt2", error)) {
+            SetStatus(app, "Not saved: " + error);
+            return false;
+        }
+    }
+    return true;
+#endif
+}
+
 void OpenFile(App& app, const std::string& path)
 {
+    if (!ConfirmDiscard(app))
+        return;
     std::string error;
     app.loading = true;
     app.loadMessages.clear();
@@ -219,6 +272,7 @@ void OpenFile(App& app, const std::string& path)
         return;
     }
     SongChanged(app);
+    app.modified = false;
     app.settings.AddRecent(path);
     app.settings.Save();
     UpdateRecent(app);
@@ -434,6 +488,10 @@ void ShowOptions(App& app)
     const auto serial = WithNone("None", serialLabels);
     o.set_audio_devices(Strings(audio));
     o.set_faces(Strings(faces));
+    std::vector<std::string> themes = editor::PatternTheme::VTThemeNames();
+    themes.insert(themes.begin(), "Dark (built in)");
+    o.set_themes(Strings(themes));
+    o.set_theme(s.theme.empty() ? 0 : IndexOf(themes, s.theme));
     o.set_midi_inputs(Strings(ins));
     o.set_midi_outputs(Strings(outs));
     o.set_serial_ports(Strings(serial));
@@ -493,6 +551,7 @@ void AcceptOptions(App& app)
     const bool reloadFace = newFace != s.face;
     s.face = newFace;
     s.cellHeight = static_cast<float>(o.get_cell_height());
+    s.theme = pick(o.get_themes(), o.get_theme());
     s.followPlay = o.get_follow_play();
     s.midiInput = pick(o.get_midi_inputs(), o.get_midi_input());
     s.midiOutput = pick(o.get_midi_outputs(), o.get_midi_output());
@@ -508,6 +567,7 @@ void AcceptOptions(App& app)
     s.Save();
 
     s.ApplyToEngine();
+    ApplyTheme(app);
     app.followPlay = s.followPlay;
     if (reloadFace)
         app.text.Init(s.face.c_str());
@@ -538,12 +598,24 @@ void WireUi(App& app)
     ui.set_status("Open a module (File > Open, or drop one on the window). F5 plays, F6 plays the pattern, "
                   "Esc stops.");
 
-    const uint32_t key = KeyFor(EditorGround);
-    ui.global<Theme>().set_key(slint::Color::from_rgb_uint8((key >> 16) & 0xFF, (key >> 8) & 0xFF, key & 0xFF));
-    if (auto* adapter = app.platform->Adapter())
-        adapter->SetKeyColor(key);
+    ApplyTheme(app);
 
-    ui.on_quit([&app] { app.running = false; });
+    ui.on_quit([&app] {
+        if (ConfirmDiscard(app))
+            app.running = false;
+    });
+    ui.on_title_edited([&app](const slint::SharedString& t) {
+        if (vt::VTM* m = app.song.Module(0)) {
+            m->Title = std::string(t).substr(0, 32);  // the VT2/PT3 limit
+            app.modified = true;
+        }
+    });
+    ui.on_author_edited([&app](const slint::SharedString& t) {
+        if (vt::VTM* m = app.song.Module(0)) {
+            m->Author = std::string(t).substr(0, 32);
+            app.modified = true;
+        }
+    });
     ui.on_save_module([&app] {
         const std::string ext = Extension(app.song.Path());
         if (app.song.Path().empty() || (ext != ".vt2" && ext != ".pt3"))
@@ -564,7 +636,10 @@ void WireUi(App& app)
             OpenFile(app, std::string(app.settings.recentFiles[static_cast<size_t>(i)]));
     });
     ui.on_new_module([&app] {
+        if (!ConfirmDiscard(app))
+            return;
         app.song.New();
+        app.modified = false;
         SongChanged(app);
     });
     ui.on_open_module([&app] {
@@ -765,8 +840,10 @@ bool SaveScreenshot(const std::string& path, int w, int h)
 
 void HandleSdlEvent(App& app, const SDL_Event& event)
 {
-    if (event.type == SDL_EVENT_QUIT)
-        app.running = false;
+    if (event.type == SDL_EVENT_QUIT) {
+        if (ConfirmDiscard(app))
+            app.running = false;
+    }
     else if (event.type == SDL_EVENT_DROP_FILE && event.drop.data)
         OpenFile(app, event.drop.data);
     else if (event.type != app.platform->WakeEventType())
@@ -825,7 +902,7 @@ void Frame(App& app)
     const float scale = adapter->ScaleFactor();
 
     glViewport(0, 0, fbW, fbH);
-    const gfx::Color ground = gfx::Color::Rgb(EditorGround);
+    const gfx::Color ground = gfx::Color::Rgb(app.editors.Ground());
     glClearColor(ground.r, ground.g, ground.b, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
 

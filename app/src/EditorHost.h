@@ -33,6 +33,10 @@ public:
 
     // The area the editors draw in (framebuffer pixels) and the line height.
     void Layout(const gfx::Rect& rect, float cellH);
+    // The colours of all three editors (the sample/ornament editors take
+    // theirs from the pattern editor's roles).
+    void SetTheme(const editor::PatternTheme& theme);
+    uint32_t Ground() const { return patternView_.Theme().ground; }
     void Draw(gfx::MsdfText& text, float seconds);
 
     void KeyDown(const editor::KeyEvent& e);

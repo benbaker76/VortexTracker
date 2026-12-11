@@ -8,6 +8,7 @@ export global OptionsData {
     // lists
     in property <[string]> audio-devices;
     in property <[string]> faces;
+    in property <[string]> themes;
     in property <[string]> midi-inputs;
     in property <[string]> midi-outputs;
     in property <[string]> serial-ports;
@@ -20,6 +21,7 @@ export global OptionsData {
     in-out property <int> allocation: 1;
     in-out property <int> volume: 56;
     in-out property <int> face;
+    in-out property <int> theme;
     in-out property <int> cell-height: 18;
     in-out property <bool> follow-play: true;
     in-out property <int> midi-input;
@@ -101,6 +103,9 @@ export component OptionsDialog inherits Rectangle {
                         alignment: start;
                         Row { label: "Font";
                             ComboBox { model: OptionsData.faces; current-index <=> OptionsData.face; }
+                        }
+                        Row { label: "Colours";
+                            ComboBox { model: OptionsData.themes; current-index <=> OptionsData.theme; }
                         }
                         Row { label: "Line height";
                             SpinBox { minimum: 10; maximum: 48; value <=> OptionsData.cell-height; }

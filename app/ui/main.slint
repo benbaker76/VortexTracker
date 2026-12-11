@@ -5,7 +5,7 @@
 // (see app/src/platform/SdlSlintPlatform.h). Its geometry and input go to
 // C++ through the callbacks below.
 
-import { Button, ComboBox, StandardListView, VerticalBox, HorizontalBox, Slider, SpinBox } from "std-widgets.slint";
+import { Button, ComboBox, StandardListView, VerticalBox, HorizontalBox, Slider, SpinBox, LineEdit } from "std-widgets.slint";
 import { OptionsDialog, OptionsData } from "options.slint";
 import { AboutDialog } from "about.slint";
 export { OptionsData }
@@ -93,8 +93,10 @@ export component MainWindow inherits Window {
     default-font-size: 13px;
 
     in property <string> version;
-    in property <string> module-title;
-    in property <string> module-author;
+    in-out property <string> module-title;
+    in-out property <string> module-author;
+    callback title-edited(string);
+    callback author-edited(string);
     in property <bool> playing;
     in property <string> status;
     in property <[PositionItem]> positions;
@@ -177,9 +179,9 @@ export component MainWindow inherits Window {
             Button { text: root.playing ? "Stop" : "Play"; clicked => { root.playing ? root.stop() : root.play-module(); } }
             Button { text: "Play pattern"; clicked => { root.play-pattern(); } }
             Text { text: "Title"; color: Theme.dim; vertical-alignment: center; }
-            Text { text: root.module-title; color: Theme.text; vertical-alignment: center; min-width: 200px; }
+            LineEdit { text <=> root.module-title; min-width: 220px; edited(t) => { root.title-edited(t); } accepted(t) => { root.focus-pattern(); } }
             Text { text: "Author"; color: Theme.dim; vertical-alignment: center; }
-            Text { text: root.module-author; color: Theme.text; vertical-alignment: center; min-width: 160px; }
+            LineEdit { text <=> root.module-author; min-width: 180px; edited(t) => { root.author-edited(t); } accepted(t) => { root.focus-pattern(); } }
             Text { text: "Speed " + root.speed; color: Theme.dim; vertical-alignment: center; }
             Rectangle { horizontal-stretch: 1; }
         }

@@ -73,6 +73,28 @@ void EditorHost::SetTab(Tab tab)
         onRedraw();
 }
 
+void EditorHost::SetTheme(const editor::PatternTheme& t)
+{
+    patternView_.SetTheme(t);
+    editor::SamOrnTheme so = sampleView_.Theme();
+    so.background = t.ground;
+    so.selBackground = t.selLineBackground;
+    so.text = t.text;
+    so.selText = t.selLineText;
+    so.lineNum = t.lineNum;
+    so.selLineNum = t.selLineNum;
+    so.noise = t.noise;
+    so.selNoise = t.selNoise;
+    so.separators = t.separators;
+    so.tone = t.noteParams;
+    so.selTone = t.selNoteParams;
+    so.highlBackground = t.highlBackground;
+    sampleView_.SetTheme(so);
+    ornamentView_.SetTheme(so);
+    if (onRedraw)
+        onRedraw();
+}
+
 void EditorHost::Layout(const gfx::Rect& rect, float cellH)
 {
     rect_ = rect;
