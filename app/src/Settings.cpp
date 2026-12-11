@@ -38,6 +38,7 @@ void Settings::Load()
         samplesUserDir = ini.GetValue("Files", "SamplesUserFolder", samplesUserDir);
         for (int i = 0; i < 3; i++)
             toolBars[i] = ini.GetValue<bool>("Interface", "ToolBar" + std::to_string(i), toolBars[i]);
+        fileAssociations = ini.GetValue("Interface", "FileAssociations", fileAssociations);
         ornamentsUserDir = ini.GetValue("Files", "OrnamentsUserFolder", ornamentsUserDir);
         hotKeys.Read(ini);
         audioDevice = ini.GetValue("Audio", "Device", audioDevice);
@@ -157,6 +158,7 @@ void Settings::Save() const
         ini.SetValue("Files", "SamplesUserFolder", samplesUserDir);
         for (int i = 0; i < 3; i++)
             ini.SetValue("Interface", "ToolBar" + std::to_string(i), toolBars[i]);
+        ini.SetValue("Interface", "FileAssociations", fileAssociations);
         ini.SetValue("Files", "OrnamentsUserFolder", ornamentsUserDir);
         hotKeys.Write(ini);
         ini.SaveToFile(FilePath());

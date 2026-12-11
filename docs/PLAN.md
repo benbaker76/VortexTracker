@@ -168,30 +168,39 @@ Status as of 2026-12-11.
 1. **libvt port** — done. Every LibVT class; the golden checks pass for
    all 92 loadable test modules (.vt2 dump, live PCM, export PCM).
 2. **App shell** — done. SDL3 window, Slint layer (keyed over GL), MSDF
-   text, SDL3 audio pulling from libvt, RtMidi, playback with the editor
-   following the audible position, settings (ini), Options, About,
-   recent files, colour themes (the C# version's 27).
-3. **Editing** — mostly done. Pattern editor (keyboard piano, fields,
-   selection, undo/redo, clipboard incl. OpenMPT/Renoise; FamiTracker's
-   binary clipboard has no portable equivalent), sample and ornament
-   editors with test lines and mouse drawing, position list editing,
-   title/author. Still to do: split pattern, pattern packer, swap
-   channels, tracks manager, toggle samples, global transposition,
-   TurboSound chip management in the UI, the samples/ornaments file
-   browser's panel (its model exists), spectrum/VU meters.
-4. **Files** — mostly done. Open (all formats), Save / Save As (.vt2,
-   PT3 incl. TurboSound), Export WAV, unsaved-changes prompt. libvt's
-   VT2 writer now writes files its loader reads (the C#'s didn't; the
-   C#-exact bytes are kept behind csharpQuirks for the goldens). Still
-   to do: YM/PSG export, ZX export (player + module), export options
-   (rate, bits, repeats, per-channel).
+   text, SDL3 audio pulling from libvt in Options' format (rate, bits,
+   channels), RtMidi, playback with the editors following the audible
+   position, settings (ini), the original's dialogs (Options with all six
+   tabs, About, Track Info, Tracks Manager, Global Transposition, Toggle
+   Samples, Unloop, TurboSound, Export WAV / ZX, FXM parameters,
+   Progress, Plugin Manager), colour themes (the 27 built in, user themes,
+   .vtt files), window themes, hotkeys, hints, auto backups.
+3. **Editing** — done. The original's song window per chip, side by side
+   for TurboSound (2 or 3 chips, Join / Disconnect); pattern editor
+   (keyboard piano, fields, selection, undo/redo, clipboard incl.
+   OpenMPT/Renoise; FamiTracker's binary clipboard has no portable
+   equivalent), the tracks' context menu (transposes, expand / shrink /
+   split / pattern packer, swap channels, Copy To), channel mute / solo /
+   T / N / E and the song Mute / Solo, low-light templates, the spectrum
+   and VU bars while playing; sample and ornament editors with test lines,
+   mouse drawing, their strips' menus (swap, pack) and file browsers (with
+   their menu); the position list with its keys, range selection,
+   colours, menu and drag and drop.
+4. **Files** — done. Open (all formats), Save / Save As (.vt2, PT3 incl.
+   TurboSound), Save as Modules / Template, pattern (.vtp), sample (.vts)
+   and ornament (.vto) Load / Save, Export WAV (on a thread, with
+   progress), YM, PSG, SNDH, ZX (player + module), unsaved-changes
+   prompts, file associations (Windows).
 5. **MIDI and serial** — done in code, not yet tried on hardware:
    YM2149Fx3 register stream and notes mode, serial ports. Needs the
    firmware's R13 patch for envelope-correct register streaming, and
    the device clock confirmed (README 500 kHz vs YM2149.h 2 MHz). MIDI
    input drives the editors' note entry.
-6. **Plugins** — not started (`vt_plugin.h`, OrGen built in).
+6. **Plugins** — done: `vt_plugin.h` (built in and native libraries),
+   OrGen and a logger built in, panels described by the plugin and built
+   by the host, previews.
 7. **Web build** — working (headless Chromium: open, play, persist).
    Not yet tried in a real browser with audio and Web MIDI.
-8. **Packaging** — not started. CI builds Linux, Windows and the web;
-   macOS needs Actions minutes for a private repository.
+8. **Packaging** — CI builds Linux, Windows and the web and keeps the
+   builds as artifacts; macOS needs Actions minutes for a private
+   repository.

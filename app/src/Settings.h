@@ -24,7 +24,8 @@ struct Settings {
     bool followPlay = true;
     // the browsers' user folders (C# SamplesQuickDir / OrnamentsQuickDir)
     std::string samplesUserDir, ornamentsUserDir;
-    bool toolBars[3] = {true, true, true};  // File, Play, Track Tools (C# ToolBar0..2)
+    bool toolBars[3] = {true, true, true};
+    std::string fileAssociations = "11000000000000";  // Options' list, "1" / "0" each (C# FileAssociations)  // File, Play, Track Tools (C# ToolBar0..2)
     std::string theme = "FruityLoops";  // a colour theme by name (the original's screenshots' one)
     themes::ThemeList themeList;        // [ColorThemes]: the built-in ones and the user's
     hotkeys::Table hotKeys;             // [HotKeys]: the reassignable shortcuts

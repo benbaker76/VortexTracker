@@ -5,6 +5,7 @@
 
 
 #include "Dialogs.h"
+#include "platform/FileAssociations.h"
 
 #include "Settings.h"
 #include "Song.h"
@@ -135,15 +136,16 @@ constexpr std::array<int, 4> SampleBits = {8, 16, 24, 32};
 
 // HotKeys.AllHotKeys: name and default shortcut
 
-// MainForm.FileAssociations: checked, extension, type
+// MainForm.FileAssociations: extension, ProgID, type (checked: the settings'
+// fileAssociations string, "1" / "0" each, the C#'s)
 constexpr const char* FileAssociations[][3] = {
-    {"1", ".vt2", "VortexTracker 2 Module"},      {"1", ".vtt", "VortexTracker Color Theme"},
-    {"0", ".pt1", "ProTracker 1 Module"},         {"0", ".pt2", "ProTracker 2 Module"},
-    {"0", ".pt3", "ProTracker 3 Module"},         {"0", ".ftc", "Fast Tracker Module"},
-    {"0", ".stc", "SoundTracker 1.X Module"},     {"0", ".stp", "SoundTracker Pro Module"},
-    {"0", ".asc", "ASC Sound Master Module"},     {"0", ".fls", "Flash Tracker Module"},
-    {"0", ".gtr", "Global Tracker Module"},       {"0", ".psc", "Pro Sound Creator Module"},
-    {"0", ".psm", "Pro Sound Maker Module"},      {"0", ".sqt", "SQ-Tracker Module"},
+    {".vt2", "VortexTracker2", "VortexTracker 2 Module"}, {".vtt", "VortexTracker2Theme", "VortexTracker Color Theme"},
+    {".pt1", "ProTracker1", "ProTracker 1 Module"},       {".pt2", "ProTracker2", "ProTracker 2 Module"},
+    {".pt3", "ProTracker3", "ProTracker 3 Module"},       {".ftc", "FastTracker", "Fast Tracker Module"},
+    {".stc", "SoundTracker1", "SoundTracker 1.X Module"}, {".stp", "SoundTrackerPro", "SoundTracker Pro Module"},
+    {".asc", "ASCSoundMaster", "ASC Sound Master Module"}, {".fls", "FlashTracker", "Flash Tracker Module"},
+    {".gtr", "GlobalTracker", "Global Tracker Module"},   {".psc", "ProSoundCreator", "Pro Sound Creator Module"},
+    {".psm", "ProSoundMaker", "Pro Sound Maker Module"},  {".sqt", "SQTracker", "SQ-Tracker Module"},
 };
 
 WinListRow Row(std::vector<std::string> cells, bool checked)
@@ -391,10 +393,14 @@ void FillOptions()
     FillHotKeys();
     o.set_hotkey(-1);
     // Compatibility
-    if (!g_fileAssoc) {
+    {
         g_fileAssoc = std::make_shared<slint::VectorModel<WinListRow>>();
-        for (const auto& f : FileAssociations)
-            g_fileAssoc->push_back(Row({f[1], f[2]}, f[0][0] == '1'));
+        const std::string& on = s.fileAssociations;
+        size_t i = 0;
+        for (const auto& f : FileAssociations) {
+            g_fileAssoc->push_back(Row({f[0], f[2]}, i < on.size() && on[i] == '1'));
+            i++;
+        }
     }
     o.set_file_associations(g_fileAssoc);
     o.set_save_header(s.saveHeader);
@@ -406,8 +412,19 @@ void WireOptions()
     const OptionsForm& o = Ui().global<OptionsForm>();
     o.on_changed([] { ApplyOptions(); });
     o.on_accepted([] {
-        // OK: ApplyFileAssociations (Windows only: nothing here), WriteConfig, hide
+        // OK: ApplyFileAssociations, WriteConfig, hide
         ApplyOptions();
+        if (g_fileAssoc) {
+            std::string on;
+            std::vector<platform::FileAssociation> list;
+            for (size_t i = 0; i < g_fileAssoc->row_count() && i < std::size(FileAssociations); i++) {
+                const bool c = g_fileAssoc->row_data(i)->checked;
+                on += c ? '1' : '0';
+                list.push_back({FileAssociations[i][0], FileAssociations[i][1], FileAssociations[i][2], c});
+            }
+            g_host.settings->fileAssociations = on;
+            platform::ApplyFileAssociations(list);
+        }
         g_host.settings->Save();
         Ui().global<OptionsForm>().set_shown(false);
     });
