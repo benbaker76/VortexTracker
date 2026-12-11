@@ -163,20 +163,35 @@ Proposal:
 
 ## Phases
 
-1. **libvt port** (done): every LibVT class, the golden checks
-   passing for all 92 modules, both render paths.
-2. **App shell** (in progress): window, Slint layer, MSDF pattern view,
-   audio device, MIDI service. Then playback wired to libvt with the editor
-   following the play position.
-3. **Editing:** pattern editor (cursor, selection, note entry, undo/redo,
-   clipboard incl. the OpenMPT/Renoise/FamiTracker formats), positions,
-   samples and ornaments editors, track info, TurboSound (2/3 chips).
-4. **Files:** open/save/save-as (.vt2, PT3 export via VTM2PT3), WAV/YM/PSG
-   export, recent files, options (audio device, chip, panning, filter,
-   note table, colour themes, key bindings) in an ini like VT.ini.
-5. **MIDI and serial:** register stream and notes mode for the YM2149Fx3; MIDI learn.
-6. **Plugins:** `vt_plugin.h`, OrGen as the first built-in.
-7. **Web build:** SDL3 + WebGL 2 + Web Audio + Web MIDI; files through the
-   browser's file picker and local storage.
-8. **Packaging:** Windows zip/installer, macOS universal .app/.dmg (signed),
-   Linux tarball/AppImage, a static page for the web build.
+Status as of 2026-12-11.
+
+1. **libvt port** — done. Every LibVT class; the golden checks pass for
+   all 92 loadable test modules (.vt2 dump, live PCM, export PCM).
+2. **App shell** — done. SDL3 window, Slint layer (keyed over GL), MSDF
+   text, SDL3 audio pulling from libvt, RtMidi, playback with the editor
+   following the audible position, settings (ini), Options, About,
+   recent files, colour themes (the C# version's 27).
+3. **Editing** — mostly done. Pattern editor (keyboard piano, fields,
+   selection, undo/redo, clipboard incl. OpenMPT/Renoise; FamiTracker's
+   binary clipboard has no portable equivalent), sample and ornament
+   editors with test lines and mouse drawing, position list editing,
+   title/author. Still to do: split pattern, pattern packer, swap
+   channels, tracks manager, toggle samples, global transposition,
+   TurboSound chip management in the UI, the samples/ornaments file
+   browser's panel (its model exists), spectrum/VU meters.
+4. **Files** — mostly done. Open (all formats), Save / Save As (.vt2,
+   PT3 incl. TurboSound), Export WAV, unsaved-changes prompt. libvt's
+   VT2 writer now writes files its loader reads (the C#'s didn't; the
+   C#-exact bytes are kept behind csharpQuirks for the goldens). Still
+   to do: YM/PSG export, ZX export (player + module), export options
+   (rate, bits, repeats, per-channel).
+5. **MIDI and serial** — done in code, not yet tried on hardware:
+   YM2149Fx3 register stream and notes mode, serial ports. Needs the
+   firmware's R13 patch for envelope-correct register streaming, and
+   the device clock confirmed (README 500 kHz vs YM2149.h 2 MHz). MIDI
+   input drives the editors' note entry.
+6. **Plugins** — not started (`vt_plugin.h`, OrGen built in).
+7. **Web build** — working (headless Chromium: open, play, persist).
+   Not yet tried in a real browser with audio and Web MIDI.
+8. **Packaging** — not started. CI builds Linux, Windows and the web;
+   macOS needs Actions minutes for a private repository.
