@@ -882,7 +882,19 @@ void Frame(App& app)
     if (app.platform->QuitRequested())
         app.running = false;
     if (app.midi)
-        app.midi->Poll([](const midi::Message&) {});
+        app.midi->Poll([&app](const midi::Message& m) {
+            // MIDI 24 (C1) is the tracker's C-1, as the MIDI out maps it (the
+            // C# took 21 off on the way in, a minor third from its own out)
+            const int note = m.Data1() - 24;
+            if (m.Type() == 0x90 && m.Data2() > 0)
+                app.editors.MidiNoteOn(note);
+            else if (m.Type() == 0x80 || (m.Type() == 0x90 && m.Data2() == 0))
+                app.editors.MidiNoteOff(note);
+            else if (m.Status() == 0xFA)
+                (*app.ui)->invoke_play_module();
+            else if (m.Status() == 0xFC)
+                (*app.ui)->invoke_stop();
+        });
     FollowPlayback(app);
     // the caret blinks every half second
     const bool caretPhase = ((SDL_GetTicks() - app.start) / 500) % 2 == 0;
