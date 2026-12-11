@@ -16,6 +16,11 @@ enum class Key {
     Insert, Delete, Backspace, Return, Tab, Escape, Space,
     F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12,
     NumpadPlus, NumpadMinus, NumpadMultiply, NumpadDivide,
+    // The keypad's digits (the pattern editor: octave 1-8, auto envelope 0,
+    // select all 5), whatever Num Lock says. Hosts that cannot tell them
+    // from the main row send Key::Character instead.
+    Numpad0, Numpad1, Numpad2, Numpad3, Numpad4, Numpad5, Numpad6, Numpad7, Numpad8, Numpad9,
+    CapsLock,
 };
 
 struct Modifiers {

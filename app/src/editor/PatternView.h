@@ -1,11 +1,19 @@
-// The pattern editor's picture: a vt::Pattern laid out as Vortex Tracker
-// lays it out, drawn with MSDF text into the rectangle the Slint layout
-// leaves for it.
+// The pattern editor's picture, drawn with MSDF text into the rectangle the
+// Slint layout leaves for it, as the C# Tracks.DrawTracks drew it:
 //
-//   LL|EEEE|NN|NNN SEOV CDPP|NNN SEOV CDPP|NNN SEOV CDPP
+//   LL EEEE NN NNN SEOV CDPP NNN SEOV CDPP NNN SEOV CDPP
 //
-// line, envelope period, noise, then per channel: note, sample, envelope
-// shape, ornament, volume, and the effect (command, delay, parameter).
+// line number, envelope period, noise, then per channel: note, sample,
+// envelope shape, ornament, volume, and the command (number, delay,
+// parameter), with 2-pixel separator bars between the column groups. The
+// line under the editor's middle row is the "selected line"; every hlStep-th
+// line is highlighted; the previous and next positions' patterns are shown
+// greyed above and below (the "out" colours); the selection and the caret
+// invert what they cover, as the C# shader did.
+//
+// Text comes from vt::VTModule::GetPatternLineString / GetOutPatternLineString,
+// so it is the C#'s, with vt::Main's DecBaseLinesOn / DecBaseNoiseOn /
+// EnvelopeAsNote.
 #pragma once
 
 #include "gfx/MsdfText.h"
@@ -17,21 +25,44 @@
 
 namespace editor {
 
+class PatternEditor;
+
+// The C# colour theme roles of the pattern editor (ColorThemes.cs ThemeColor
+// Background..OutSeparators), plus the row of the player when it is not the
+// selected line.
 struct PatternTheme {
-    uint32_t ground = 0x101114;      // the editor's own background (the key is one step from it)
-    uint32_t text = 0xc8ccd4;
-    uint32_t dim = 0x5c6370;
-    uint32_t lineNumbers = 0x7c818c;
-    uint32_t highlightRow = 0x1b1d23; // every fourth line
-    uint32_t cursorRow = 0x2a3140;
-    uint32_t playRow = 0x3a2a1a;
-    uint32_t cursor = 0x5e81ac;
-    uint32_t note = 0xe5e9f0;
-    uint32_t sample = 0x88c0d0;
-    uint32_t ornament = 0xa3be8c;
-    uint32_t volume = 0xebcb8b;
-    uint32_t command = 0xd08770;
-    uint32_t separator = 0x3b4252;
+    uint32_t ground = 0x101114;            // Background (the colour key is one step from it)
+    uint32_t selLineBackground = 0x2A3140;
+    uint32_t highlBackground = 0x1B1D23;
+    uint32_t outBackground = 0x0C0D10;
+    uint32_t outHlBackground = 0x15161B;
+    uint32_t text = 0x5C6370;
+    uint32_t selLineText = 0xC8CCD4;
+    uint32_t highlText = 0x6A7180;
+    uint32_t outText = 0x3B4252;
+    uint32_t lineNum = 0x7C818C;
+    uint32_t selLineNum = 0xE5E9F0;
+    uint32_t highlLineNum = 0xA0A6B2;
+    uint32_t envelope = 0xB48EAD;
+    uint32_t selEnvelope = 0xE5E9F0;
+    uint32_t noise = 0xD08770;
+    uint32_t selNoise = 0xE5E9F0;
+    uint32_t note = 0xE5E9F0;
+    uint32_t selNote = 0xFFFFFF;
+    uint32_t noteParams = 0x88C0D0;
+    uint32_t selNoteParams = 0xE5E9F0;
+    uint32_t noteCommands = 0xEBCB8B;
+    uint32_t selNoteCommands = 0xE5E9F0;
+    uint32_t separators = 0x3B4252;
+    uint32_t outSeparators = 0x262A33;
+    uint32_t playRow = 0x3A2A1A;           // not in the C#: the player's line when the view does not follow it
+    bool drawSeparators = true;            // C# !MainForm.DisableSeparators
+
+    // The C#'s built-in themes (ColorThemes.DefaultColorThemes: "Default",
+    // "Classic Vortex 1.0", "MmcM", "n1k-o", ...). Unknown names give the
+    // first, "Default" (white ground).
+    static PatternTheme FromVT(const std::string& name);
+    static std::vector<std::string> VTThemeNames();
 };
 
 class PatternView {
@@ -41,24 +72,45 @@ public:
     const gfx::Rect& GetRect() const { return rect_; }
     void SetCellHeight(float pixels) { cellH_ = pixels; }
     float CellHeight() const { return cellH_; }
+    float CellWidth() const { return cellH_ * 0.6f; }
     void SetTheme(const PatternTheme& t) { theme_ = t; }
     const PatternTheme& Theme() const { return theme_; }
 
-    // The cursor: line, and column in characters of the line text.
+    // C# Tracks.FitNumberOfLines: the rows drawn, height / line height + 1
+    // (the last one may be cut). Give it to PatternEditor::SetVisibleLines.
+    int VisibleLines() const;
+    // The pattern area's characters across (C# PatternCharCount: 52, 53 with
+    // decimal line numbers) and its left edge in pixels.
+    static int PatternCharCount();
+    float PatternLeft() const;
+
+    // Draws the editor's current chip (or `chip`): its shown pattern with the
+    // cursor, selection and highlights, the neighbouring positions' lines.
+    // `playLine`: the player's line in the shown pattern, -1 none (drawn only
+    // when it is not the selected line). `caretOn` blinks the caret (C#: 500 ms).
+    void Draw(gfx::MsdfText& text, const PatternEditor& editor, int chip = -1, int playLine = -1,
+              bool caretOn = true);
+
+    // Pixel (relative to the rect's top-left, framebuffer pixels) to the
+    // editor's cell: col counted from the first envelope digit (the C#
+    // CursorX space; negative over the line numbers), row from the top row.
+    // Pass them to PatternEditor::OnMouse.
+    void HitTest(float x, float y, int& col, int& row) const;
+
+    // ---- The shell's first interface, kept for main.cpp until it drives a
+    // PatternEditor: a bare pattern with a cursor line (centred) and column
+    // (in characters of LineText).
     int cursorLine = 0;
     int cursorColumn = 8;
-    // The line being played, or -1.
     int playLine = -1;
-
     void Draw(gfx::MsdfText& text, const vt::Pattern* pattern);
-
-    // The text of one line, as the tracker shows it.
+    // The text of one line with line number and separators.
     static std::string LineText(const vt::Pattern& pattern, int line);
-    // How many lines fit.
-    int VisibleLines() const;
 
 private:
-    uint32_t columnColour(int column) const;
+    struct Frame;  // what one Draw needs
+    void drawFrame(gfx::MsdfText& text, const Frame& f);
+
     gfx::Rect rect_;
     float cellH_ = 18.0f;
     PatternTheme theme_;
