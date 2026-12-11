@@ -17,13 +17,17 @@ std::vector<std::string> AudioDevice::DeviceNames()
     return names;
 }
 
-bool AudioDevice::Open(const std::string& deviceName, int sampleRate, int channels, Render render)
+bool AudioDevice::Open(const std::string& deviceName, int sampleRate, int channels, int bits, Render render)
 {
     Close();
 #ifdef __EMSCRIPTEN__
-    if (AudioWeb::Available() && web_.Open(deviceName, sampleRate, channels, render)) {
+    // the AudioWorklet takes 16-bit samples
+    if (bits == 16 && AudioWeb::Available() &&
+        web_.Open(deviceName, sampleRate, channels,
+                  [render](int16_t* samples, int frames) { render(reinterpret_cast<uint8_t*>(samples), frames); })) {
         sampleRate_ = sampleRate;
         channels_ = channels;
+        bytesPerSample_ = 2;
         return true;
     }
 #endif
@@ -38,10 +42,12 @@ bool AudioDevice::Open(const std::string& deviceName, int sampleRate, int channe
         }
         SDL_free(ids);
     }
-    SDL_AudioSpec spec{SDL_AUDIO_S16, channels, sampleRate};
+    const SDL_AudioFormat format = bits == 8 ? SDL_AUDIO_U8 : bits == 32 ? SDL_AUDIO_S32 : SDL_AUDIO_S16;
+    SDL_AudioSpec spec{format, channels, sampleRate};
     render_ = std::move(render);
     sampleRate_ = sampleRate;
     channels_ = channels;
+    bytesPerSample_ = bits == 8 ? 1 : bits == 32 ? 4 : 2;
     framesRendered_ = 0;
     stream_ = SDL_OpenAudioDeviceStream(device, &spec, &AudioDevice::callback, this);
     if (!stream_) {
@@ -107,7 +113,8 @@ uint64_t AudioDevice::FramesPlayed() const
         return 0;
     // what SDL still holds has not been heard yet
     const int queued = SDL_GetAudioStreamQueued(stream_);
-    const uint64_t queuedFrames = queued > 0 ? static_cast<uint64_t>(queued) / (sizeof(int16_t) * channels_) : 0;
+    const uint64_t queuedFrames =
+        queued > 0 ? static_cast<uint64_t>(queued) / static_cast<uint64_t>(bytesPerSample_ * channels_) : 0;
     const uint64_t rendered = framesRendered_.load();
     return rendered > queuedFrames ? rendered - queuedFrames : 0;
 }
@@ -129,13 +136,13 @@ void SDLCALL AudioDevice::callback(void* user, SDL_AudioStream* stream, int addi
     auto* self = static_cast<AudioDevice*>(user);
     if (additional <= 0)
         return;
-    const int frameBytes = static_cast<int>(sizeof(int16_t)) * self->channels_;
+    const int frameBytes = self->bytesPerSample_ * self->channels_;
     const int frames = (additional + frameBytes - 1) / frameBytes;
-    self->scratch_.resize(static_cast<size_t>(frames) * self->channels_);
+    self->scratch_.resize(static_cast<size_t>(frames) * static_cast<size_t>(frameBytes));
     if (self->render_)
         self->render_(self->scratch_.data(), frames);
     else
-        std::fill(self->scratch_.begin(), self->scratch_.end(), int16_t{0});
+        std::fill(self->scratch_.begin(), self->scratch_.end(), static_cast<uint8_t>(self->bytesPerSample_ == 1 ? 0x80 : 0));
     SDL_PutAudioStreamData(stream, self->scratch_.data(), frames * frameBytes);
     self->framesRendered_ += static_cast<uint64_t>(frames);
 }

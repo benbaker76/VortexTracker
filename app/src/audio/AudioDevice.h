@@ -22,16 +22,16 @@ namespace audio {
 
 class AudioDevice {
 public:
-    // Fills `frames` frames of interleaved signed 16-bit samples. Called on
-    // SDL's audio thread.
-    using Render = std::function<void(int16_t* samples, int frames)>;
+    // Fills `frames` frames of interleaved samples in the format opened
+    // (bits: 8 unsigned, 16 or 32 signed). Called on SDL's audio thread.
+    using Render = std::function<void(uint8_t* samples, int frames)>;
 
     ~AudioDevice() { Close(); }
 
     // The playback devices SDL knows, by name; an empty name is the default.
     static std::vector<std::string> DeviceNames();
 
-    bool Open(const std::string& deviceName, int sampleRate, int channels, Render render);
+    bool Open(const std::string& deviceName, int sampleRate, int channels, int bits, Render render);
     void Close();
     bool IsOpen() const;
     void Pause(bool paused);
@@ -51,7 +51,8 @@ private:
     Render render_;
     int sampleRate_ = 44100;
     int channels_ = 2;
-    std::vector<int16_t> scratch_;
+    int bytesPerSample_ = 2;
+    std::vector<uint8_t> scratch_;
     std::atomic<uint64_t> framesRendered_{0};
 #ifdef __EMSCRIPTEN__
     AudioWeb web_;  // used while web_.IsOpen()

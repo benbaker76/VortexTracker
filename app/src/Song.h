@@ -17,6 +17,10 @@ class Song {
 public:
     // Sets libvt's output format and defaults once, before any audio.
     static void InitEngine(int sampleRate, int channels);
+    // Options' Audio format (rate, 1 or 2 channels, bits) for the player.
+    // Returns the bits libvt renders: its own engines make 8 or 16, Ayumi 16
+    // or 32 (24 becomes 32: there is no packed 24-bit audio stream).
+    static int SetOutputFormat(int sampleRate, int channels, int bits);
 
     // Loads any format libvt reads. On failure the song is unchanged and
     // `error` says why.
@@ -55,7 +59,8 @@ public:
     bool Playing() const;
 
     // Called on the audio thread.
-    static void Render(int16_t* samples, int frames, int channels);
+    // `frames` frames of the format set (WaveOutAPI::FrameBytes() each).
+    static void Render(uint8_t* samples, int frames);
 
     // Where the sound being heard now comes from, given how many bytes the
     // device still holds. false while nothing plays.

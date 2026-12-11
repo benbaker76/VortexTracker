@@ -123,6 +123,7 @@ struct App {
     bool exporting = false;  // a WAV export answers libvt through vt::Headless
     // what ApplySettings last opened, so a live Options change reopens only what changed
     std::string appliedFace, appliedAudioDevice, appliedMidiIn, appliedMidiOut;
+    std::array<int, 4> appliedAudioFormat{};  // rate, channels, bits, engine
     std::function<void()> afterFirstFrame;  // e.g. the file named on the command line
     std::vector<std::string> loadMessages;
 
@@ -204,6 +205,31 @@ void ApplyWindowTheme(App& app, int theme)
         (void)WindowText;
     }
     app.dirty = true;
+}
+
+void Play(App& app, const std::string& how);
+
+// The audio device in Options' format (device, rate, channels, bits; the
+// engine decides which bits it can make), opened again when one changes.
+// Playing stops first, as the C# allowed the change only when stopped.
+bool OpenAudio(App& app)
+{
+    const Settings& s = app.settings;
+#ifdef __EMSCRIPTEN__
+    const int bits = 16;
+#else
+    const int bits = s.sampleBits;
+#endif
+    const std::array<int, 4> format{s.sampleRate, std::clamp(s.audioChannels, 1, 2), bits, s.engine};
+    if (app.audio.IsOpen() && format == app.appliedAudioFormat && s.audioDevice == app.appliedAudioDevice)
+        return true;
+    if (app.song.Playing())
+        Play(app, "stop");
+    const int rendered = Song::SetOutputFormat(format[0], format[1], format[2]);
+    app.appliedAudioFormat = format;
+    app.appliedAudioDevice = s.audioDevice;
+    return app.audio.Open(s.audioDevice, format[0], format[1], rendered,
+                          [](uint8_t* samples, int frames) { Song::Render(samples, frames); });
 }
 
 // The editors' face: Options' font, its bold cut when Font Bold is on and
@@ -1177,11 +1203,7 @@ void ApplySettings(App& app)
     const std::string face = EditorFace(s);
     if (face != app.appliedFace && app.text.Init(face.c_str()))
         app.appliedFace = face;
-    if (s.audioDevice != app.appliedAudioDevice) {
-        app.appliedAudioDevice = s.audioDevice;
-        app.audio.Open(s.audioDevice, SampleRate, Channels,
-                       [](int16_t* samples, int frames) { Song::Render(samples, frames, Channels); });
-    }
+    OpenAudio(app);
     if (app.midi && s.midiInput != app.appliedMidiIn) {
         app.appliedMidiIn = s.midiInput;
         if (s.midiInput.empty())
@@ -3118,9 +3140,7 @@ int main(int argc, char** argv)
         if (!app.settings.midiOutput.empty())
             app.midi->OpenOutput(app.settings.midiOutput);
     }
-    const bool audioOk = app.audio.Open(app.settings.audioDevice, SampleRate, Channels,
-                                        [](int16_t* samples, int frames) { Song::Render(samples, frames, Channels); });
-    app.appliedAudioDevice = app.settings.audioDevice;
+    const bool audioOk = OpenAudio(app);
     app.appliedMidiIn = app.settings.midiInput;
     app.appliedMidiOut = app.settings.midiOutput;
 

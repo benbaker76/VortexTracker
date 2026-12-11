@@ -136,10 +136,19 @@ void Song::Stop()
 
 bool Song::Playing() const { return vt::WaveOutAPI::IsPlaying; }
 
-void Song::Render(int16_t* samples, int frames, int channels)
+void Song::Render(uint8_t* samples, int frames)
 {
-    vt::WaveOutAPI::Render(reinterpret_cast<uint8_t*>(samples),
-                           frames * channels * static_cast<int>(sizeof(int16_t)));
+    vt::WaveOutAPI::Render(samples, frames * vt::WaveOutAPI::FrameBytes());
+}
+
+int Song::SetOutputFormat(int sampleRate, int channels, int bits)
+{
+    auto lock = vt::WaveOutAPI::LockAudio();
+    vt::WaveOutAPI::SampleRate = sampleRate;
+    vt::AY::SetSampleRate(sampleRate);
+    vt::AY::SetNChans(std::clamp(channels, 1, 2));
+    vt::AY::SetBitRate(bits == 24 ? 32 : bits);
+    return vt::WaveOutAPI::SampleBit;
 }
 
 bool Song::AudiblePosition(uint64_t queuedBytes, PlayPosition& where) const

@@ -91,11 +91,15 @@ bool WaveOutAPI::ExecuteCommand(const AudioCommand& command)
 
 void WaveOutAPI::ApplyPlayContext(const AudioCommand& command)
 {
+    // the output format and buffers the host set survive the reset
+    // (SetDefault overwrites them before they could be read back)
+    const int sampleRate = SampleRate, sampleBit = SampleBit, channels = NumberOfChannels;
+    const int bufferLengthMs = BufferLengthMs, bufferCount = BufferCount;
     AY::SetDefault(AY::SampleRateDefault, AY::NumberOfChannelsDefault, AY::SampleBitDefault);
-    AY::SetSampleRate(SampleRate);
-    AY::SetBitRate(SampleBit);
-    AY::SetNChans(NumberOfChannels);
-    AY::SetBuffers(BufferLengthMs, BufferCount);
+    AY::SetSampleRate(sampleRate);
+    AY::SetBitRate(sampleBit);
+    AY::SetNChans(channels);
+    AY::SetBuffers(bufferLengthMs, bufferCount);
 
     AY::ChipCount = command.ChipCount;
     AY::LoopAllowed = command.LoopEnabled;
