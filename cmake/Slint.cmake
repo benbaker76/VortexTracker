@@ -45,7 +45,8 @@ set(DEFAULT_SLINT_EMBED_RESOURCES "embed-files" CACHE STRING "" FORCE)
 # A static Slint finds the system's fonts through fontconfig on Linux, and
 # says nothing of it: hang it on Slint's own target so it links after it.
 if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
-    find_package(Fontconfig REQUIRED)
+    # GLOBAL: a fetched Slint's target lives in another directory scope
+    find_package(Fontconfig REQUIRED GLOBAL)
     foreach(_t Slint::slint_cpp Slint::Slint)
         if(TARGET ${_t})
             get_target_property(_real ${_t} ALIASED_TARGET)
