@@ -7,6 +7,7 @@
 
 import { Button, ComboBox, StandardListView, VerticalBox, HorizontalBox, Slider } from "std-widgets.slint";
 import { OptionsDialog, OptionsData } from "options.slint";
+import { AboutDialog } from "about.slint";
 export { OptionsData }
 
 export global Theme {
@@ -84,6 +85,7 @@ export component MainWindow inherits Window {
     callback about();
     callback options();
     in-out property <bool> options-visible;
+    in-out property <bool> about-visible;
     in property <[string]> recent-files;
     callback open-recent(int);
 
@@ -116,7 +118,7 @@ export component MainWindow inherits Window {
         }
         Menu {
             title: "Help";
-            MenuItem { title: "About"; activated => { root.about(); } }
+            MenuItem { title: "About"; activated => { root.about-visible = true; } }
         }
     }
 
@@ -189,6 +191,14 @@ export component MainWindow inherits Window {
         x: 0; y: 0;
         width: root.width;
         height: root.height;
+    }
+
+    if root.about-visible: AboutDialog {
+        x: 0; y: 0;
+        width: root.width;
+        height: root.height;
+        version: root.version;
+        closed => { root.about-visible = false; root.focus-pattern(); }
     }
 
     public function focus-pattern() { pattern.grab-focus(); }

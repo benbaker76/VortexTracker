@@ -9,7 +9,10 @@
 #include "editor/PatternView.h"
 #include "gfx/Gl.h"
 #include "gfx/MsdfText.h"
+#include "midi/HardwareOut.h"
+#include "midi/HardwareTransport.h"
 #include "midi/MidiService.h"
+#include "serial/SerialPort.h"
 #include "platform/SdlSlintPlatform.h"
 
 #include "main.h"  // generated from ui/main.slint
@@ -29,6 +32,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -49,6 +53,9 @@ struct App {
     editor::PatternView patternView;
     audio::AudioDevice audio;
     std::unique_ptr<midi::MidiService> midi;
+    // YM2149Fx3 output: register stream over serial, or notes over MIDI
+    std::unique_ptr<hw::DeviceTransport> hwTransport;
+    std::unique_ptr<hw::HardwareOut> hwOut;
     Song song;
     Settings settings;
     int position = 0;           // the position the editor shows
@@ -58,6 +65,12 @@ struct App {
     bool dirty = true;          // the GL scene needs drawing again
     Uint64 start = 0;
     std::thread::id uiThread;
+    // While a file loads, libvt's warnings are collected for the status bar
+    // rather than shown as boxes that would stop the window from drawing.
+    bool loading = false;
+    std::vector<std::string> serialNames;  // the ports listed in Options
+    std::function<void()> afterFirstFrame;  // e.g. the file named on the command line
+    std::vector<std::string> loadMessages;
 
     // --screenshot
     std::string screenshot;
@@ -113,8 +126,15 @@ void SongChanged(App& app)
 void OpenFile(App& app, const std::string& path)
 {
     std::string error;
-    if (!app.song.Load(path, error)) {
-        SetStatus(app, "Could not open " + path + ": " + error);
+    app.loading = true;
+    app.loadMessages.clear();
+    const bool ok = app.song.Load(path, error);
+    app.loading = false;
+    if (!ok) {
+        std::string why = error;
+        for (const std::string& m : app.loadMessages)
+            why += (why.empty() ? "" : " ") + m;
+        SetStatus(app, "Could not open " + path + (why.empty() ? "" : ": " + why));
         return;
     }
     SongChanged(app);
@@ -143,10 +163,19 @@ void HandleAppEvent(App& app, vt::AppEventArgs& e)
     using vt::EventType;
     switch (e.EventType) {
     case EventType::MessageBox: {
-        const std::string text = std::any_cast<std::string>(e.Params.at(0));
+        // libvt's (text, caption): some callers put the detail in the caption
+        std::string text = std::any_cast<std::string>(e.Params.at(0));
+        const std::string caption = std::any_cast<std::string>(e.Params.at(1));
+        if (!caption.empty() && caption != vt::Main::ProductName)
+            text += text.empty() ? caption : " (" + caption + ")";
         const auto buttons = std::any_cast<vt::MyMessageBoxButtons>(e.Params.at(2));
         const bool yesNo =
             buttons == vt::MyMessageBoxButtons::YesNo || buttons == vt::MyMessageBoxButtons::YesNoCancel;
+        if (!yesNo && app.loading) {
+            app.loadMessages.push_back(text);
+            e.Result = 1;
+            break;
+        }
         if (yesNo) {
             const SDL_MessageBoxButtonData b[] = {
                 {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 6, "Yes"},
@@ -208,7 +237,13 @@ void ShowOptions(App& app)
         faces.emplace_back(f);
     const auto ins = WithNone("None", app.midi ? app.midi->InputNames() : std::vector<std::string>{});
     const auto outs = WithNone("None", app.midi ? app.midi->OutputNames() : std::vector<std::string>{});
-    const auto serial = WithNone("None", {});
+    std::vector<std::string> serialLabels, serialNames;
+    for (const serial::PortInfo& p : serial::SerialPort::List()) {
+        serialLabels.push_back(p.Label());
+        serialNames.push_back(p.name);
+    }
+    app.serialNames = serialNames;
+    const auto serial = WithNone("None", serialLabels);
     o.set_audio_devices(Strings(audio));
     o.set_faces(Strings(faces));
     o.set_midi_inputs(Strings(ins));
@@ -224,9 +259,27 @@ void ShowOptions(App& app)
     o.set_midi_input(s.midiInput.empty() ? 0 : IndexOf(ins, s.midiInput));
     o.set_midi_output(s.midiOutput.empty() ? 0 : IndexOf(outs, s.midiOutput));
     o.set_hardware_mode(s.hardwareMode);
-    o.set_serial_port(s.serialPort.empty() ? 0 : IndexOf(serial, s.serialPort));
+    o.set_serial_port(s.serialPort.empty() ? 0 : IndexOf(serialNames, s.serialPort, -1) + 1);
     o.set_device_clock(slint::SharedString(std::to_string(s.deviceClock)));
     ui.set_options_visible(true);
+}
+
+void ConfigureHardware(App& app)
+{
+    if (!app.hwOut)
+        return;
+    const Settings& s = app.settings;
+    hw::HardwareConfig cfg;
+    cfg.mode = s.hardwareMode == 1   ? hw::OutputMode::RegisterStream
+               : s.hardwareMode == 2 ? hw::OutputMode::Notes
+                                     : hw::OutputMode::Off;
+    cfg.serialPort = s.serialPort;
+    cfg.deviceClockHz = s.deviceClock;
+    cfg.midiPort = s.midiOutput;
+    std::string err;
+    if (!app.hwOut->Configure(cfg, err))
+        SetStatus(app, "YM2149Fx3 output: " + err);
+    app.hwOut->SetEnabled(cfg.mode != hw::OutputMode::Off);
 }
 
 void AcceptOptions(App& app)
@@ -256,7 +309,10 @@ void AcceptOptions(App& app)
     s.midiInput = pick(o.get_midi_inputs(), o.get_midi_input());
     s.midiOutput = pick(o.get_midi_outputs(), o.get_midi_output());
     s.hardwareMode = o.get_hardware_mode();
-    s.serialPort = pick(o.get_serial_ports(), o.get_serial_port());
+    const int serialIndex = o.get_serial_port() - 1;
+    s.serialPort = serialIndex >= 0 && serialIndex < static_cast<int>(app.serialNames.size())
+                       ? app.serialNames[static_cast<size_t>(serialIndex)]
+                       : std::string();
     try {
         s.deviceClock = std::stoi(std::string(o.get_device_clock()));
     } catch (...) {
@@ -281,6 +337,7 @@ void AcceptOptions(App& app)
         else if (!app.midi->OpenOutput(s.midiOutput))
             SetStatus(app, app.midi->LastError());
     }
+    ConfigureHardware(app);
     ui.set_options_visible(false);
     ui.invoke_focus_pattern();
     app.dirty = true;
@@ -484,6 +541,14 @@ void Frame(App& app)
     if (app.midi)
         app.midi->Poll([](const midi::Message&) {});
     FollowPlayback(app);
+#ifdef __EMSCRIPTEN__
+    // no release thread on the web: hardware output is sent from the frame loop
+    if (app.hwOut) {
+        const uint64_t rendered = vt::WaveOutAPI::TotalSamplesRendered();
+        const uint64_t queued = app.audio.QueuedBytes() / static_cast<uint64_t>(vt::WaveOutAPI::FrameBytes());
+        app.hwOut->Pump(rendered > queued ? rendered - queued : 0);
+    }
+#endif
 
     adapter = app.platform->Adapter();
     if (!adapter)
@@ -519,6 +584,11 @@ void Frame(App& app)
         app.running = false;
     }
     SDL_GL_SwapWindow(app.window);
+    if (app.afterFirstFrame) {
+        auto action = std::move(app.afterFirstFrame);
+        app.afterFirstFrame = nullptr;
+        action();
+    }
 }
 
 #ifdef __EMSCRIPTEN__
@@ -533,6 +603,7 @@ int main(int argc, char** argv)
     std::string openPath;
     bool playAtStart = false;
     bool optionsAtStart = false;
+    bool aboutAtStart = false;
     for (int i = 1; i < argc; i++) {
         const std::string arg = argv[i];
         if (arg == "--screenshot" && i + 1 < argc)
@@ -543,6 +614,8 @@ int main(int argc, char** argv)
             playAtStart = true;
         else if (arg == "--options")
             optionsAtStart = true;
+        else if (arg == "--about")
+            aboutAtStart = true;
         else
             openPath = arg;
     }
@@ -626,15 +699,40 @@ int main(int argc, char** argv)
         if (!app.settings.midiOutput.empty())
             app.midi->OpenOutput(app.settings.midiOutput);
     }
-    app.audio.Open(app.settings.audioDevice, SampleRate, Channels,
-                   [](int16_t* samples, int frames) { Song::Render(samples, frames, Channels); });
+    const bool audioOk = app.audio.Open(app.settings.audioDevice, SampleRate, Channels,
+                                        [](int16_t* samples, int frames) { Song::Render(samples, frames, Channels); });
 
-    if (!openPath.empty())
-        OpenFile(app, openPath);
-    if (playAtStart)
-        (*app.ui)->invoke_play_module();
+    app.hwTransport = std::make_unique<hw::DeviceTransport>(app.midi.get());
+    app.hwOut = std::make_unique<hw::HardwareOut>(*app.hwTransport);
+    app.hwOut->AttachToPlayer();
+    vt::WaveOutAPI::PlaybackEnded = [] {
+        if (app.hwOut)
+            app.hwOut->PlaybackEnded();
+    };
+    if (audioOk) {
+        // the frame being heard: rendered, less what the device still holds
+        app.hwOut->SetAudioClock([] {
+            const uint64_t rendered = vt::WaveOutAPI::TotalSamplesRendered();
+            const uint64_t queued = app.audio.QueuedBytes() / static_cast<uint64_t>(vt::WaveOutAPI::FrameBytes());
+            return rendered > queued ? rendered - queued : 0;
+        });
+    } else {
+        app.hwOut->UseWallClock();
+    }
+    ConfigureHardware(app);
+
+    // after the first frame, so the window is drawn before anything can ask
+    // a question
+    app.afterFirstFrame = [openPath, playAtStart] {
+        if (!openPath.empty())
+            OpenFile(app, openPath);
+        if (playAtStart)
+            (*app.ui)->invoke_play_module();
+    };
     if (optionsAtStart)
         ShowOptions(app);
+    if (aboutAtStart)
+        (*app.ui)->set_about_visible(true);
 
 #ifdef __EMSCRIPTEN__
     emscripten_set_main_loop_arg(FrameThunk, &app, 0, true);
@@ -642,6 +740,8 @@ int main(int argc, char** argv)
     while (app.running)
         Frame(app);
     app.song.Stop();
+    vt::WaveOutAPI::PlaybackEnded = nullptr;
+    app.hwOut.reset();  // detaches from the player and mutes the device
     app.audio.Close();
     (*app.ui)->hide();
     app.ui.reset();
