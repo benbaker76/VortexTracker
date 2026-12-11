@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Vortex Tracker
+GenericName=Music Tracker
+Comment=The music tracker for the AY-3-8910 and YM2149 sound chips
+Exec=VortexTracker %F
+Icon=vortextracker
+Terminal=false
+Categories=AudioVideo;Audio;Music;Midi;
+MimeType=audio/x-vt2;audio/x-pt3;
+StartupWMClass=vortextracker

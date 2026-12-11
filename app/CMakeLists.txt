@@ -80,6 +80,35 @@ elseif(MINGW)
     target_link_options(VortexTracker PRIVATE -static)
 endif()
 
+# ---------------------------------------------------------------------------
+# The executable's icon, as each system wants it (tools/icons/make_icons.py
+# makes them from the original's artwork). The window icon at run time is
+# app/resources/WindowIcon.h, set with SDL_SetWindowIcon.
+if(WIN32)
+    set(VT_ICO "${CMAKE_CURRENT_SOURCE_DIR}/platform/windows/VortexTracker.ico")
+    configure_file(platform/windows/VortexTracker.rc.in "${CMAKE_CURRENT_BINARY_DIR}/VortexTracker.rc" @ONLY)
+    target_sources(VortexTracker PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/VortexTracker.rc")
+    # CMake doesn't scan .rc files: the icon in the build graph, or it's never rebuilt
+    set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/VortexTracker.rc" PROPERTIES OBJECT_DEPENDS "${VT_ICO}")
+elseif(APPLE AND NOT EMSCRIPTEN)
+    set(VT_ICNS "${CMAKE_CURRENT_SOURCE_DIR}/platform/macos/VortexTracker.icns")
+    target_sources(VortexTracker PRIVATE "${VT_ICNS}")
+    set_source_files_properties("${VT_ICNS}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    set_target_properties(VortexTracker PROPERTIES MACOSX_BUNDLE_ICON_FILE VortexTracker.icns)
+elseif(UNIX AND NOT EMSCRIPTEN)
+    # the launcher and its icon, for `cmake --install`
+    include(GNUInstallDirs)
+    install(TARGETS VortexTracker RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    # the program finds its data beside itself
+    install(DIRECTORY data/ DESTINATION ${CMAKE_INSTALL_BINDIR}/data)
+    install(FILES platform/linux/vortextracker.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+    foreach(size 16 32 48 64 128 256 512)
+        install(FILES platform/linux/icons/${size}x${size}.png
+                DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/${size}x${size}/apps
+                RENAME vortextracker.png)
+    endforeach()
+endif()
+
 # The original's sample/ornament library and demo songs, beside the program
 # (in the bundle's Resources on macOS; packed into the page on the web).
 if(EMSCRIPTEN)

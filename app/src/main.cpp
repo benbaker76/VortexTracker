@@ -22,6 +22,8 @@
 
 #include "main.h"  // generated from ui/main.slint
 
+#include "WindowIcon.h"  // the app icon (tools/icons/make_icons.py)
+
 #include <vt/AY.h>
 #include <vt/AppEvents.h>
 #include <vt/FXM2VTM.h>
@@ -1734,6 +1736,10 @@ int main(int argc, char** argv)
 #ifdef __EMSCRIPTEN__
     web::Init();
 #endif
+    // the name and id the desktop shows, matching the launcher
+    // (platform/linux/vortextracker.desktop; Wayland's app id)
+    SDL_SetAppMetadata("Vortex Tracker", VT_VERSION, "vortextracker");
+    SDL_SetHint(SDL_HINT_APP_ID, "vortextracker");
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_EVENTS)) {
         SDL_Log("SDL_Init: %s", SDL_GetError());
         return 1;
@@ -1762,6 +1768,19 @@ int main(int argc, char** argv)
         SDL_Log("SDL_CreateWindow: %s", SDL_GetError());
         return 1;
     }
+#if !defined(__EMSCRIPTEN__) && !defined(__APPLE__)
+    // the title bar's and taskbar's icon (Windows takes the exe's for its
+    // shell; X11 and Wayland only know this one). macOS uses the bundle's.
+    if (SDL_IOStream* io = SDL_IOFromConstMem(kWindowIconPng, sizeof kWindowIconPng)) {
+        if (SDL_Surface* icon = SDL_LoadPNG_IO(io, true)) {
+            if (!SDL_SetWindowIcon(app.window, icon))
+                SDL_Log("window icon: %s", SDL_GetError());
+            SDL_DestroySurface(icon);
+        } else {
+            SDL_Log("window icon: %s", SDL_GetError());
+        }
+    }
+#endif
     app.context = SDL_GL_CreateContext(app.window);
     if (!app.context) {
         SDL_Log("SDL_GL_CreateContext: %s", SDL_GetError());
