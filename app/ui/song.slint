@@ -26,6 +26,7 @@ export enum GlView { pattern, sample-strip, sample-test-line, sample-editor, orn
 export global GlInput {
     // the current chip's tracks' hint (C# Tracks.DoHint), "" when hints are off
     in property <string> hint;
+    in property <GlView> hint-view;   // the editor the hint is about
     // the chip's window, then the view
     callback geometry(int, GlView, length, length, length, length);
     callback key-pressed(int, GlView, KeyEvent) -> bool;
@@ -68,7 +69,7 @@ export component GlArea inherits Rectangle {
     }
     public function grab-focus() { focus.focus(); }
     TipTimer {
-        tip: root.view == GlView.pattern && root.chip == SongWindows.current ? GlInput.hint : "";
+        tip: root.chip == SongWindows.current && root.view == GlInput.hint-view ? GlInput.hint : "";
         hover: ta.has-hover;
         ax: root.absolute-position.x + ta.mouse-x + 12px;
         ay: root.absolute-position.y + ta.mouse-y + 20px;

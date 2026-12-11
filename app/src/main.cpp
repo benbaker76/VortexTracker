@@ -1612,16 +1612,70 @@ void Play(App& app, const std::string& how)
     app.dirty = true;
 }
 
-// C# Tracks.DoHint: what the field under the caret takes, in the status bar
-// and (unless Options' Disable Hints) as the tracks' tooltip.
-void ShowTracksHint(App& app)
+// C# Samples.DoHint: the sample editor's column `x`.
+std::string SampleHint(int x)
 {
-    const std::string hint = app.editors.Patterns().Hint();
+    std::string s;
+    switch (x) {
+    case 0: s = "Tone Mask:\n[T] - On\n[.] - Off\n\nMouse Click to Toggle."; break;
+    case 1: s = "Noise Mask:\n\n[N] - On\n[.] - Off\n\nMouse Click to Toggle."; break;
+    case 2: s = "Envelope Mask:\n\n[E] - On\n[.] - Off\n\nMouse Click to Toggle."; break;
+    case 4: s = "+/- Tone Shift Sign.\n\n[-] - Frequency Up\n[+] - Frequency Down"; break;
+    case 5:
+    case 6:
+    case 7: s = "Tone Shift Value 000-FFF."; break;
+    case 8: s = "Tone Shift Accumulation:\n\n[^] - On\n[.] - Off\n\nMouse Click to Toggle."; break;
+    case 10: s = "Noise Frequency Shift Sign (Envelope On/Off). \n\n[+] - Frequency Up\n[-] - Frequency Down"; break;
+    case 11:
+    case 12: s = "Noise Frequency Shift Value (Envelope Frequency)."; break;
+    case 14:
+    case 15: s = "Absolute Noise Frequency Value (Envelope Frequency)."; break;
+    case 17: s = "Noise Shift Accumulation:\n\n[^] - On\n[.] - Off"; break;
+    case 19: s = "Volume: 0-F"; break;
+    case 20: s = "Volume Shift:\n\n[^] - Volume Up\n[v] - Volume Down\n[.] - No Volume Shift"; break;
+    default: return "";
+    }
+    return s + "\n\nSelect Lines: Shift + Up/Down\nSelect Lines: Shift + Drag Mouse\n"
+               "Select Columns: Ctrl + Drag Mouse\n\nChange Loop and Length: Drag Right Mouse Button\n"
+               "CTRL+C, CTRL+V - to Copy/Paste";
+}
+
+// C# Ornaments.DoHint: on a column's first character.
+std::string OrnamentHint(int x)
+{
+    if (x != 0 && x != 9 && x != 18 && x != 27)
+        return "";
+    return "Half Shift Tone.\n\nRight Mouse Button for -/+\nShift + Cursor Up/Down - Select Lines\n"
+           "Shift + Drag Mouse - Select Lines\n\nCTRL+C, CTRL+V - To Copy/Paste\n"
+           "Drag Right Mouse Button for Length & Loop";
+}
+
+// C# Tracks / Samples / Ornaments DoHint: what the field under the caret
+// takes, in the status bar and (unless Options' Disable Hints) as the
+// editor's tooltip.
+void ShowEditorHint(App& app, EditorHost::View view)
+{
+    std::string hint;
+    GlView glView = GlView::Pattern;
+    switch (view) {
+    case EditorHost::View::Pattern: hint = app.editors.Patterns().Hint(); break;
+    case EditorHost::View::SampleEditor:
+        hint = SampleHint(app.editors.Samples().cursorX);
+        glView = GlView::SampleEditor;
+        break;
+    case EditorHost::View::OrnamentEditor:
+        hint = OrnamentHint(app.editors.Ornaments().cursorX);
+        glView = GlView::OrnamentEditor;
+        break;
+    default: return;
+    }
     std::string line = hint;
     std::replace(line.begin(), line.end(), '\n', ' ');
     if (!hint.empty())
         SetStatus(app, line);
-    (*app.ui)->global<GlInput>().set_hint(slint::SharedString(app.settings.disableHints ? "" : hint));
+    const GlInput& g = (*app.ui)->global<GlInput>();
+    g.set_hint_view(glView);
+    g.set_hint(slint::SharedString(app.settings.disableHints ? "" : hint));
 }
 
 // ---- context menus (the original's ContextMenuStrips) ----------------------------
@@ -2880,8 +2934,7 @@ void WireUi(App& app)
             return true;
         app.editors.KeyDown(chip, ToView(v), k);
         PatternFieldsChanged(app);
-        if (ToView(v) == EditorHost::View::Pattern)
-            ShowTracksHint(app);
+        ShowEditorHint(app, ToView(v));
         return true;
     });
     gl.on_key_released([&app](int chip, GlView v, const slint::private_api::KeyEvent& e) {
@@ -2913,8 +2966,8 @@ void WireUi(App& app)
         m.y = y * scale;
         app.editors.Mouse(chip, ToView(v), m);
         PatternFieldsChanged(app);
-        if (m.type == editor::MouseEvent::Type::Press && ToView(v) == EditorHost::View::Pattern)
-            ShowTracksHint(app);
+        if (m.type == editor::MouseEvent::Type::Press)
+            ShowEditorHint(app, ToView(v));
         // the original's ContextMenuStrips open on the right button's release
         if (m.type == editor::MouseEvent::Type::Release && m.button == editor::MouseButton::Right && chip >= 0 &&
             chip < 3) {
