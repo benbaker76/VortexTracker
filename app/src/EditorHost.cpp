@@ -462,6 +462,26 @@ void EditorHost::MidiNoteOff(int note)
     }
 }
 
+bool EditorHost::PreviewFile(bool ornament, const std::string& path, std::string& error)
+{
+    error.clear();
+    const editor::SamOrnRequests r = ornament ? ornaments_.PreviewFile(path, error) : samples_.PreviewFile(path, error);
+    if (!error.empty())
+        return false;
+    handle(r);
+    return true;
+}
+
+bool EditorHost::LoadFile(bool ornament, const std::string& path, std::string& error)
+{
+    editor::SamOrnRequests r;
+    auto lock = vt::WaveOutAPI::LockAudio();
+    const bool ok = ornament ? ornaments_.LoadFile(path, error, &r) : samples_.LoadFile(path, error, &r);
+    if (ok)
+        handle(r);
+    return ok;
+}
+
 void EditorHost::FollowPlay(int position, int pattern, int line, bool follow)
 {
     playLine_ = line;

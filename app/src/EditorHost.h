@@ -60,6 +60,11 @@ public:
     void EditPosition(PositionOp op, int position);
     void SetPositionPattern(int position, int pattern);
 
+    // The file browsers: a click previews a .vts/.vto, a double click loads
+    // it into the shown sample/ornament. false and `error` on failure.
+    bool PreviewFile(bool ornament, const std::string& path, std::string& error);
+    bool LoadFile(bool ornament, const std::string& path, std::string& error);
+
     // Plugins' writes through the editors, so they can be undone.
     bool ReplaceOrnament(int index, const vt::Ornament& o, bool undoable);
     bool ReplaceSample(int index, const vt::Sample& s, bool undoable);

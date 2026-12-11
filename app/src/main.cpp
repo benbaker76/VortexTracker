@@ -7,6 +7,7 @@
 #include "Settings.h"
 #include "Song.h"
 #include "audio/AudioDevice.h"
+#include "editor/FileBrowser.h"
 #include "editor/PatternView.h"
 #include "export/Exporters.h"
 #include "gfx/Gl.h"
@@ -88,6 +89,10 @@ struct App {
     // While a file loads, libvt's warnings are collected for the status bar
     // rather than shown as boxes that would stop the window from drawing.
     bool loading = false;
+    // the Samples / Ornaments tabs' browsers, and the demo songs
+    std::array<editor::FileBrowser, 2> browsers{editor::FileBrowser("vts"), editor::FileBrowser("vto")};
+    std::vector<std::string> browserRoots[2];
+    std::vector<std::string> demoSongs;
     bool exporting = false;  // a WAV export answers libvt through vt::Headless
     std::vector<std::string> serialNames;  // the ports listed in Options
     std::function<void()> afterFirstFrame;  // e.g. the file named on the command line
@@ -140,6 +145,84 @@ void UpdateRecent(App& app)
 }
 
 void SetStatus(App& app, const std::string& text) { (*app.ui)->set_status(slint::SharedString(text)); }
+
+std::shared_ptr<slint::VectorModel<slint::SharedString>> Strings(const std::vector<std::string>& v);
+
+// Where the original's data sits: beside the program (Resources on macOS),
+// packed at /data on the web.
+std::string DataDir()
+{
+#ifdef __EMSCRIPTEN__
+    return "/data";
+#else
+    const char* base = SDL_GetBasePath();
+    return std::string(base ? base : "") + "data";
+#endif
+}
+
+// One browser's list and its drive box (C# DriveSelect: the library folder
+// first, then the user's home and the roots).
+void RefreshBrowser(App& app, int kind)
+{
+    editor::FileBrowser& b = app.browsers[static_cast<size_t>(kind)];
+    std::vector<BrowserItem> items;
+    for (const auto& it : b.items)
+        items.push_back({slint::SharedString(it.text), it.isDir || it.isUp});
+    const SamOrnTab& t = (*app.ui)->global<SamOrnTab>();
+    auto model = std::make_shared<slint::VectorModel<BrowserItem>>(items);
+    if (kind == 0)
+        t.set_sample_files(model);
+    else
+        t.set_ornament_files(model);
+    std::vector<std::string> drives;
+    auto& roots = app.browserRoots[kind];
+    roots.clear();
+    roots.push_back(DataDir() + (kind == 0 ? "/Samples" : "/Ornaments"));
+    drives.push_back(kind == 0 ? "Samples" : "Ornaments");
+#ifdef _WIN32
+    for (char d = 'C'; d <= 'Z'; d++) {
+        const std::string root = std::string(1, d) + ":\\";
+        if (std::filesystem::exists(root)) {
+            roots.push_back(root);
+            drives.push_back(std::string(1, d) + ":");
+        }
+    }
+#elif !defined(__EMSCRIPTEN__)
+    if (const char* home = SDL_getenv("HOME")) {
+        roots.push_back(home);
+        drives.push_back("Home");
+    }
+    roots.push_back("/");
+    drives.push_back("/");
+#endif
+    std::vector<slint::SharedString> names;
+    for (auto& d : drives)
+        names.emplace_back(d);
+    if (kind == 0)
+        t.set_sample_drives(Strings(drives));
+    else
+        t.set_ornament_drives(Strings(drives));
+}
+
+void InitBrowsers(App& app)
+{
+    for (int k = 0; k < 2; k++) {
+        app.browsers[static_cast<size_t>(k)].currentDir = DataDir() + (k == 0 ? "/Samples" : "/Ornaments");
+        app.browsers[static_cast<size_t>(k)].InitDir();
+        RefreshBrowser(app, k);
+    }
+    // File > Open Demo Song: the .vt2 files, by name
+    app.demoSongs.clear();
+    std::error_code ec;
+    for (const auto& e : std::filesystem::directory_iterator(DataDir() + "/DemoSongs", ec))
+        if (e.path().extension() == ".vt2")
+            app.demoSongs.push_back(e.path().string());
+    std::sort(app.demoSongs.begin(), app.demoSongs.end());
+    std::vector<std::string> names;
+    for (auto& d : app.demoSongs)
+        names.push_back(std::filesystem::path(d).stem().string());
+    (*app.ui)->set_demo_songs(Strings(names));
+}
 
 // Speed/BPM as the original shows it: "2 / 366", no spaces past 4 digits.
 std::string SpeedText(const vt::VTM* m, int speed)
@@ -1035,6 +1118,7 @@ void WireUi(App& app)
     }
     ui.set_volume(app.settings.globalVolume);
     ApplyTheme(app);
+    InitBrowsers(app);
 
     ui.on_action([&app](const slint::SharedString& a) { Action(app, std::string(a)); });
     ui.global<OptionsData>().on_accepted([&app] { AcceptOptions(app); });
@@ -1230,6 +1314,54 @@ void WireUi(App& app)
         else
             app.editors.Samples().PasteWhole();
         FieldsChanged(app);
+    });
+    st.on_drive_selected([&app](int kind, int i) {
+        auto& roots = app.browserRoots[kind];
+        if (i < 0 || i >= static_cast<int>(roots.size()))
+            return;
+        editor::FileBrowser& b = app.browsers[static_cast<size_t>(kind)];
+        b.currentDir = roots[static_cast<size_t>(i)];
+        b.InitDir();
+        RefreshBrowser(app, kind);
+    });
+    st.on_file_clicked([&app](int kind, int i) {
+        const SamOrnTab& t = (*app.ui)->global<SamOrnTab>();
+        auto sel = std::make_shared<slint::VectorModel<int>>(std::vector<int>{
+            t.get_file_selected()->row_data(0).value_or(-1), t.get_file_selected()->row_data(1).value_or(-1)});
+        sel->set_row_data(static_cast<size_t>(kind), i);
+        t.set_file_selected(sel);
+        editor::FileBrowser& b = app.browsers[static_cast<size_t>(kind)];
+        if (i >= 0 && i < static_cast<int>(b.items.size()) && !b.items[static_cast<size_t>(i)].isDir &&
+            !b.items[static_cast<size_t>(i)].isUp) {
+            std::string error;
+            if (!app.editors.PreviewFile(kind == 1, b.items[static_cast<size_t>(i)].path, error))
+                SetStatus(app, error);
+        }
+    });
+    st.on_file_activated([&app](int kind, int i) {
+        editor::FileBrowser& b = app.browsers[static_cast<size_t>(kind)];
+        const auto r = b.Open(i);
+        if (r.navigated) {
+            RefreshBrowser(app, kind);
+            return;
+        }
+        if (!r.file.empty()) {
+            std::string error;
+            if (!app.editors.LoadFile(kind == 1, r.file, error))
+                SetStatus(app, error);
+            FieldsChanged(app);
+        }
+    });
+    st.on_browser_toggle([&app](int kind) {
+        const SamOrnTab& t = (*app.ui)->global<SamOrnTab>();
+        auto vis = std::make_shared<slint::VectorModel<bool>>(std::vector<bool>{
+            t.get_browser_visible()->row_data(0).value_or(true), t.get_browser_visible()->row_data(1).value_or(true)});
+        vis->set_row_data(static_cast<size_t>(kind), !vis->row_data(static_cast<size_t>(kind)).value_or(true));
+        t.set_browser_visible(vis);
+    });
+    ui.on_open_demo([&app](int i) {
+        if (i >= 0 && i < static_cast<int>(app.demoSongs.size()))
+            OpenFile(app, app.demoSongs[static_cast<size_t>(i)]);
     });
     st.on_unloop([&app](int) {
         app.editors.Samples().Unloop(1, false);

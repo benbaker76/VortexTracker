@@ -80,6 +80,20 @@ elseif(MINGW)
     target_link_options(VortexTracker PRIVATE -static)
 endif()
 
+# The original's sample/ornament library and demo songs, beside the program
+# (in the bundle's Resources on macOS; packed into the page on the web).
+if(EMSCRIPTEN)
+    target_link_options(VortexTracker PRIVATE "SHELL:--preload-file \"${CMAKE_CURRENT_SOURCE_DIR}/data@/data\"")
+elseif(APPLE)
+    add_custom_command(TARGET VortexTracker POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different "${CMAKE_CURRENT_SOURCE_DIR}/data"
+                "$<TARGET_BUNDLE_CONTENT_DIR:VortexTracker>/Resources/data" VERBATIM)
+else()
+    add_custom_command(TARGET VortexTracker POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different "${CMAKE_CURRENT_SOURCE_DIR}/data"
+                "$<TARGET_FILE_DIR:VortexTracker>/data" VERBATIM)
+endif()
+
 # ---------------------------------------------------------------------------
 # The editors' tests: their models build without SDL, Slint or GL.
 if(VT_BUILD_TESTS AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/CMakeLists.txt AND NOT EMSCRIPTEN)
