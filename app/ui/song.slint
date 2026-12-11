@@ -23,41 +23,43 @@ export global Theme {
 export enum GlView { pattern, sample-strip, sample-test-line, sample-editor, ornament-strip, ornament-test-line, ornament-editor }
 
 export global GlInput {
-    callback geometry(GlView, length, length, length, length);
-    callback key-pressed(GlView, KeyEvent) -> bool;
-    callback key-released(GlView, KeyEvent) -> bool;
-    callback pointer(GlView, PointerEvent, length, length);
-    callback scrolled(GlView, length, length, length, length) -> bool;
-    callback focused(GlView);
+    // the chip's window, then the view
+    callback geometry(int, GlView, length, length, length, length);
+    callback key-pressed(int, GlView, KeyEvent) -> bool;
+    callback key-released(int, GlView, KeyEvent) -> bool;
+    callback pointer(int, GlView, PointerEvent, length, length);
+    callback scrolled(int, GlView, length, length, length, length) -> bool;
+    callback focused(int, GlView);
 }
 
 // A hole for a GL view: painted in the key colour, its geometry and input
 // handed to C++.
 export component GlArea inherits Rectangle {
+    in property <int> chip;
     in property <GlView> view;
     background: Theme.key;
-    changed absolute-position => { GlInput.geometry(root.view, self.absolute-position.x, self.absolute-position.y, self.width, self.height); }
-    changed width => { GlInput.geometry(root.view, self.absolute-position.x, self.absolute-position.y, self.width, self.height); }
-    changed height => { GlInput.geometry(root.view, self.absolute-position.x, self.absolute-position.y, self.width, self.height); }
+    changed absolute-position => { GlInput.geometry(root.chip, root.view, self.absolute-position.x, self.absolute-position.y, self.width, self.height); }
+    changed width => { GlInput.geometry(root.chip, root.view, self.absolute-position.x, self.absolute-position.y, self.width, self.height); }
+    changed height => { GlInput.geometry(root.chip, root.view, self.absolute-position.x, self.absolute-position.y, self.width, self.height); }
     init => {
-        GlInput.geometry(root.view, self.absolute-position.x, self.absolute-position.y, self.width, self.height);
+        GlInput.geometry(root.chip, root.view, self.absolute-position.x, self.absolute-position.y, self.width, self.height);
         // the editor of a page takes the keys when the page is shown
-        if root.view == GlView.pattern || root.view == GlView.sample-editor || root.view == GlView.ornament-editor {
+        if root.chip == SongWindows.current && (root.view == GlView.pattern || root.view == GlView.sample-editor || root.view == GlView.ornament-editor) {
             focus.focus();
         }
     }
 
     focus := FocusScope {
-        key-pressed(event) => { GlInput.key-pressed(root.view, event) ? EventResult.accept : EventResult.reject }
-        key-released(event) => { GlInput.key-released(root.view, event) ? EventResult.accept : EventResult.reject }
-        focus-changed-event => { if self.has-focus { GlInput.focused(root.view); } }
+        key-pressed(event) => { GlInput.key-pressed(root.chip, root.view, event) ? EventResult.accept : EventResult.reject }
+        key-released(event) => { GlInput.key-released(root.chip, root.view, event) ? EventResult.accept : EventResult.reject }
+        focus-changed-event => { if self.has-focus { GlInput.focused(root.chip, root.view); } }
         TouchArea {
             pointer-event(event) => {
                 if event.kind == PointerEventKind.down { focus.focus(); }
-                GlInput.pointer(root.view, event, self.mouse-x, self.mouse-y);
+                GlInput.pointer(root.chip, root.view, event, self.mouse-x, self.mouse-y);
             }
             scroll-event(event) => {
-                GlInput.scrolled(root.view, self.mouse-x, self.mouse-y, event.delta-x, event.delta-y) ? EventResult.accept : EventResult.reject
+                GlInput.scrolled(root.chip, root.view, self.mouse-x, self.mouse-y, event.delta-x, event.delta-y) ? EventResult.accept : EventResult.reject
             }
         }
     }
@@ -94,7 +96,7 @@ global Grid {
 
 export component PositionStrip inherits Rectangle {
     in property <[PositionCell]> positions;
-    in-out property <int> selected;
+    in property <int> selected;   // the model's; a click reports, C++ selects
     in property <int> playing: -1;    // the position being played/edited (▲ under it)
     callback clicked(int);
     callback context-menu(int, length, length);
@@ -166,10 +168,8 @@ export component PositionStrip inherits Rectangle {
                 pointer-event(e) => {
                     if e.kind == PointerEventKind.down && real {
                         if e.button == PointerEventButton.left {
-                            root.selected = i;
                             root.clicked(i);
                         } else if e.button == PointerEventButton.right {
-                            root.selected = i;
                             root.context-menu(i, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
                         }
                     }
@@ -197,71 +197,106 @@ export component PositionStrip inherits Rectangle {
     }
 }
 
+// One chip's song window (C# ChildForm): a TurboSound song shows two or
+// three of them side by side, as the original did. C++ keeps one of these a
+// chip in Song.chips; the controls show it and report edits by chip.
+export struct ChipView {
+    tab: int,
+    mute: bool,
+    solo: bool,
+    // Patterns tab
+    pattern: int,
+    length: int,
+    speed: int,
+    speed-text: string,
+    octave: int,
+    auto-step: bool,
+    auto-step-value: int,
+    auto-env: bool,
+    auto-env-a: int,
+    auto-env-b: int,
+    tone-table: int,
+    join-enabled: bool,
+    join-label: string,
+    title: string,
+    author: string,
+    positions: [PositionCell],
+    position: int,
+    play-position: int,
+    channel-x: [length],
+    channel-w: [length],
+    autohl-w: length,
+    channel-names: [string],
+    ch-mute: [bool],
+    ch-solo: [bool],
+    tone-off: [bool],
+    noise-off: [bool],
+    env-off: [bool],
+    lowlight: int,
+    auto-hl: bool,
+    hl-step: int,
+    envelope-as-note: bool,
+    use-last-note-params: bool,
+    move-between-patterns: bool,
+    // Samples (0) and Ornaments (1) tabs
+    so-number: [int],
+    so-length: [int],
+    so-loop: [int],
+    so-octave: [int],
+    so-tone-shift: [bool],
+    so-browser-visible: [bool],
+    // Options tab
+    chip-freq: int,
+    chip-freq-manual: string,
+    int-freq: int,
+    int-freq-manual: string,
+    features-level: int,
+    save-header: int,
+    // Info tab
+    info: string,
+    show-info: bool,
+}
+
+export global SongWindows {
+    in property <[ChipView]> chips;
+    // the window that takes the keys (the last one used)
+    in property <int> current;
+    callback tab-selected(int, int);
+    callback mute-toggled(int, bool);
+    callback solo-toggled(int, bool);
+}
+
 // ---- Patterns tab (§2.2) ----------------------------------------------------
 
 export global PatternsTab {
-    in-out property <int> pattern;
-    in-out property <int> length: 64;
-    in-out property <int> speed: 3;
-    in property <string> speed-text: "3 / 125";
-    in-out property <int> octave: 1;
-    in-out property <bool> auto-step;
-    in-out property <int> auto-step-value;
-    in-out property <bool> auto-env;
-    in property <int> auto-env-a: 1;
-    in property <int> auto-env-b: 1;
-    in-out property <int> tone-table: 2;
-    in property <string> tone-table-tip;
-    in property <bool> join-enabled;
-    in property <string> join-label: "-- - --";
-    in-out property <string> title;
-    in-out property <string> author;
-    in property <[PositionCell]> positions;
-    in-out property <int> position;
-    in property <int> play-position: -1;
-    // the channel header: the boxes' x and width (logical px, relative to
-    // the tab), from the pattern view's column separators
-    in property <[length]> channel-x: [96px, 240px, 384px];
-    in property <[length]> channel-w: [145px, 145px, 145px];
-    in property <length> autohl-w: 97px;
-    in property <[string]> channel-names: ["A", "B", "C"];
-    in-out property <[bool]> mute: [false, false, false];
-    in-out property <[bool]> solo: [false, false, false];
-    in-out property <[bool]> tone-off: [false, false, false];
-    in-out property <[bool]> noise-off: [false, false, false];
-    in-out property <[bool]> env-off: [false, false, false];
-    in property <int> lowlight: 0;
-    in-out property <bool> auto-hl: true;
-    in-out property <int> hl-step: 4;
-    in-out property <bool> envelope-as-note;
-    in-out property <bool> use-last-note-params;
-    in-out property <bool> move-between-patterns: true;
-
-    callback load();
-    callback save();
-    callback pattern-edited(int);
-    callback length-edited(int);
-    callback speed-edited(int);
-    callback octave-edited(int);
-    callback auto-step-toggled(bool);
-    callback auto-step-edited(int);
-    callback auto-env-toggled(bool);
-    callback auto-env-clicked(int);   // 0 first number, 1 ':', 2 second number
-    callback tone-table-edited(int);
-    callback join();
-    callback disconnect();
-    callback title-edited(string);
-    callback author-edited(string);
-    callback position-clicked(int);
-    callback position-menu(int, length, length);
-    callback lowlight-menu(length, length);
-    callback auto-hl-toggled(bool);
-    callback hl-step-edited(int);
-    callback channel-toggle(int, int);   // channel, what: 0 mute 1 solo 2 tone 3 noise 4 envelope
-    callback option-toggled(int, bool);  // 0 envelope as note, 1 last note params, 2 move between patterns
+    // every callback: the chip first
+    callback load(int);
+    callback save(int);
+    callback pattern-edited(int, int);
+    callback length-edited(int, int);
+    callback speed-edited(int, int);
+    callback octave-edited(int, int);
+    callback auto-step-toggled(int, bool);
+    callback auto-step-edited(int, int);
+    callback auto-env-toggled(int, bool);
+    callback auto-env-clicked(int, int);   // 0 first number, 1 ':', 2 second number
+    callback tone-table-edited(int, int);
+    callback join(int);
+    callback disconnect(int);
+    callback title-edited(int, string);
+    callback author-edited(int, string);
+    callback position-clicked(int, int);
+    callback position-menu(int, int, length, length);
+    callback lowlight-menu(int, length, length);
+    callback auto-hl-toggled(int, bool);
+    callback hl-step-edited(int, int);
+    callback channel-toggle(int, int, int);   // channel, what: 0 mute 1 solo 2 tone 3 noise 4 envelope
+    callback option-toggled(int, int, bool);  // 0 envelope as note, 1 last note params, 2 move between patterns
 }
 
 component ChannelBox inherits Rectangle {
+    in property <int> chip;
+    in property <ChipView> data;
     in property <int> ch;
     height: 33px;
     property <length> w: root.width;
@@ -272,10 +307,10 @@ component ChannelBox inherits Rectangle {
         y: 9px;
         width: root.mute-w;
         toggle: true;
-        checked: PatternsTab.mute[root.ch];
-        text: root.mute-w < 43px ? PatternsTab.channel-names[root.ch] : "Mute " + PatternsTab.channel-names[root.ch];
+        checked: root.data.ch-mute[root.ch];
+        text: root.mute-w < 43px ? root.data.channel-names[root.ch] : "Mute " + root.data.channel-names[root.ch];
         tooltip: self.checked ? "Unmute Channel" : "Mute Channel";
-        clicked => { PatternsTab.channel-toggle(root.ch, 0); }
+        clicked => { PatternsTab.channel-toggle(root.chip, root.ch, 0); }
     }
     for k[j] in ["T", "N", "E", "S"]: WinButton {
         x: root.mute-w - 1px + j * 19px;
@@ -283,13 +318,15 @@ component ChannelBox inherits Rectangle {
         width: 20px;
         toggle: true;
         text: k;
-        checked: j == 0 ? PatternsTab.tone-off[root.ch] : j == 1 ? PatternsTab.noise-off[root.ch] : j == 2 ? PatternsTab.env-off[root.ch] : PatternsTab.solo[root.ch];
+        checked: j == 0 ? root.data.tone-off[root.ch] : j == 1 ? root.data.noise-off[root.ch] : j == 2 ? root.data.env-off[root.ch] : root.data.ch-solo[root.ch];
         tooltip: j == 0 ? "Mute/Unmute Tone" : j == 1 ? "Mute/Unmute Noise" : j == 2 ? "Mute/Unmute Envelope" : "Solo/Unsolo Channel";
-        clicked => { PatternsTab.channel-toggle(root.ch, j == 0 ? 2 : j == 1 ? 3 : j == 2 ? 4 : 1); }
+        clicked => { PatternsTab.channel-toggle(root.chip, root.ch, j == 0 ? 2 : j == 1 ? 3 : j == 2 ? 4 : 1); }
     }
 }
 
 export component PatternsPage inherits Rectangle {
+    in property <int> chip;
+    in property <ChipView> data;
     background: Win.face;
     public function focus-pattern() { tracks.grab-focus(); }
 
@@ -301,46 +338,46 @@ export component PatternsPage inherits Rectangle {
         height: 56px;
         // PatternBox
         WinGroupFrame { x: -2px; y: -2px; width: 168px; height: 58px; }
-        WinButton { x: 0px; y: 8px; width: 45px; height: 21px; text: "Load"; clicked => { PatternsTab.load(); } }
-        WinButton { x: 0px; y: 30px; width: 45px; height: 21px; text: "Save"; clicked => { PatternsTab.save(); } }
+        WinButton { x: 0px; y: 8px; width: 45px; height: 21px; text: "Load"; clicked => { PatternsTab.load(root.chip); } }
+        WinButton { x: 0px; y: 30px; width: 45px; height: 21px; text: "Save"; clicked => { PatternsTab.save(root.chip); } }
         WinLabel { x: 58px; y: 13px; text: "Pattern"; }
-        WinNumUpDown { x: 58px; y: 30px; width: 40px; minimum: 0; maximum: 84; value <=> PatternsTab.pattern; edited(v) => { PatternsTab.pattern-edited(v); } }
+        WinNumUpDown { x: 58px; y: 30px; width: 40px; minimum: 0; maximum: 84; controlled: true; value: root.data.pattern; edited(v) => { PatternsTab.pattern-edited(root.chip, v); } }
         WinLabel { x: 111px; y: 13px; text: "Length"; }
-        WinNumUpDown { x: 111px; y: 30px; width: 40px; minimum: 1; maximum: 256; value <=> PatternsTab.length; edited(v) => { PatternsTab.length-edited(v); } }
+        WinNumUpDown { x: 111px; y: 30px; width: 40px; minimum: 1; maximum: 256; controlled: true; value: root.data.length; edited(v) => { PatternsTab.length-edited(root.chip, v); } }
         // SpeedBox
         WinGroupFrame { x: 164px; y: -2px; width: 86px; height: 58px; }
         WinLabel { x: 178px; y: 13px; text: "Speed/BPM"; }
-        WinNumUpDown { x: 178px; y: 30px; width: 58px; minimum: 1; maximum: 255; value <=> PatternsTab.speed; display: PatternsTab.speed-text; edited(v) => { PatternsTab.speed-edited(v); } }
+        WinNumUpDown { x: 178px; y: 30px; width: 58px; minimum: 1; maximum: 255; controlled: true; value: root.data.speed; display: root.data.speed-text; edited(v) => { PatternsTab.speed-edited(root.chip, v); } }
         // OctaveBox
         WinGroupFrame { x: 248px; y: -2px; width: 68px; height: 58px; }
         WinLabel { x: 262px; y: 13px; text: "Octave"; }
-        WinNumUpDown { x: 262px; y: 30px; width: 41px; minimum: 1; maximum: 8; value <=> PatternsTab.octave; edited(v) => { PatternsTab.octave-edited(v); } }
+        WinNumUpDown { x: 262px; y: 30px; width: 41px; minimum: 1; maximum: 8; controlled: true; value: root.data.octave; edited(v) => { PatternsTab.octave-edited(root.chip, v); } }
         // AutoStepBox
         WinGroupFrame { x: 314px; y: -2px; width: 90px; height: 58px; }
-        WinButton { x: 328px; y: 9px; width: 68px; toggle: true; text: "Auto Step"; checked <=> PatternsTab.auto-step; clicked => { PatternsTab.auto-step-toggled(self.checked); } }
-        WinNumUpDown { x: 328px; y: 30px; width: 67px; minimum: -256; maximum: 256; value <=> PatternsTab.auto-step-value; edited(v) => { PatternsTab.auto-step-edited(v); } }
+        WinButton { x: 328px; y: 9px; width: 68px; toggle: true; text: "Auto Step"; controlled: true; checked: root.data.auto-step; clicked => { PatternsTab.auto-step-toggled(root.chip, !self.checked); } }
+        WinNumUpDown { x: 328px; y: 30px; width: 67px; minimum: -256; maximum: 256; controlled: true; value: root.data.auto-step-value; edited(v) => { PatternsTab.auto-step-edited(root.chip, v); } }
         // AutoEnvBox
         WinGroupFrame { x: 402px; y: -2px; width: 94px; height: 58px; }
-        WinButton { x: 416px; y: 9px; width: 66px; toggle: true; text: "Auto Env"; checked <=> PatternsTab.auto-env; clicked => { PatternsTab.auto-env-toggled(self.checked); } }
-        WinButton { x: 416px; y: 30px; width: 22px; text: PatternsTab.auto-env-a; clicked => { PatternsTab.auto-env-clicked(0); } }
-        WinButton { x: 438px; y: 30px; width: 22px; text: ":"; clicked => { PatternsTab.auto-env-clicked(1); } }
-        WinButton { x: 460px; y: 30px; width: 22px; text: PatternsTab.auto-env-b; clicked => { PatternsTab.auto-env-clicked(2); } }
+        WinButton { x: 416px; y: 9px; width: 66px; toggle: true; text: "Auto Env"; controlled: true; checked: root.data.auto-env; clicked => { PatternsTab.auto-env-toggled(root.chip, !self.checked); } }
+        WinButton { x: 416px; y: 30px; width: 22px; text: root.data.auto-env-a; clicked => { PatternsTab.auto-env-clicked(root.chip, 0); } }
+        WinButton { x: 438px; y: 30px; width: 22px; text: ":"; clicked => { PatternsTab.auto-env-clicked(root.chip, 1); } }
+        WinButton { x: 460px; y: 30px; width: 22px; text: root.data.auto-env-b; clicked => { PatternsTab.auto-env-clicked(root.chip, 2); } }
         // ToneTableBox
         WinGroupFrame { x: 494px; y: -2px; width: 81px; height: 58px; }
         WinLabel { x: 506px; y: 13px; text: "Tone Table"; }
-        WinNumUpDown { x: 507px; y: 30px; width: 55px; minimum: 0; maximum: 4; value <=> PatternsTab.tone-table; edited(v) => { PatternsTab.tone-table-edited(v); } }
+        WinNumUpDown { x: 507px; y: 30px; width: 55px; minimum: 0; maximum: 4; controlled: true; value: root.data.tone-table; edited(v) => { PatternsTab.tone-table-edited(root.chip, v); } }
         // JoinTracksBox
         WinGroupFrame { x: 573px; y: -2px; width: 55px; height: 58px; }
-        WinButton { x: 579px; y: 15px; width: 43px; text: "Join"; enabled: PatternsTab.join-enabled; clicked => { PatternsTab.join(); } }
+        WinButton { x: 579px; y: 15px; width: 43px; text: "Join"; enabled: root.data.join-enabled; clicked => { PatternsTab.join(root.chip); } }
         Image {
             x: 610px;
             y: 7px;
             width: 8px;
             height: 8px;
-            source: PatternsTab.join-label == "-- - --" ? @image-url("images/join-disconnect-disabled.png") : @image-url("images/join-disconnect.png");
-            TouchArea { clicked => { PatternsTab.disconnect(); } }
+            source: root.data.join-label == "-- - --" ? @image-url("images/join-disconnect-disabled.png") : @image-url("images/join-disconnect.png");
+            TouchArea { clicked => { PatternsTab.disconnect(root.chip); } }
         }
-        Text { x: 579px; y: 35px; width: 43px; height: 14px; text: PatternsTab.join-label; font-size: Win.font-size; horizontal-alignment: center; color: Win.text; }
+        Text { x: 579px; y: 35px; width: 43px; height: 14px; text: root.data.join-label; font-size: Win.font-size; horizontal-alignment: center; color: Win.text; }
     }
 
     // Row 2: title by author (TrackInfoBox (-2,49) 628x34)
@@ -355,9 +392,9 @@ export component PatternsPage inherits Rectangle {
             x: 4px;
             y: 9px;
             width: parent.main-w / 2 - 22px - 2px;
-            text <=> PatternsTab.title;
+            text: root.data.title;
             max-length: 32;
-            edited(t) => { PatternsTab.title-edited(t); }
+            edited(t) => { PatternsTab.title-edited(root.chip, t); }
             accepted => { tracks.grab-focus(); }
         }
         WinLabel { x: parent.main-w / 2 - 8px; y: 13px; text: "by"; }
@@ -365,9 +402,9 @@ export component PatternsPage inherits Rectangle {
             x: parent.main-w - self.width + 4px;
             y: 9px;
             width: parent.main-w / 2 - 22px - 3px;
-            text <=> PatternsTab.author;
+            text: root.data.author;
             max-length: 32;
-            edited(t) => { PatternsTab.author-edited(t); }
+            edited(t) => { PatternsTab.author-edited(root.chip, t); }
             accepted => { tracks.grab-focus(); }
         }
     }
@@ -377,11 +414,11 @@ export component PatternsPage inherits Rectangle {
         y: 85px;
         x: 0;
         width: root.width;
-        positions: PatternsTab.positions;
-        selected <=> PatternsTab.position;
-        playing: PatternsTab.play-position;
-        clicked(i) => { PatternsTab.position-clicked(i); tracks.grab-focus(); }
-        context-menu(i, x, y) => { PatternsTab.position-menu(i, x, y); }
+        positions: root.data.positions;
+        selected: root.data.position;
+        playing: root.data.play-position;
+        clicked(i) => { PatternsTab.position-clicked(root.chip, i); tracks.grab-focus(); }
+        context-menu(i, x, y) => { PatternsTab.position-menu(root.chip, i, x, y); }
     }
 
     // Row 4: the channel header
@@ -392,37 +429,40 @@ export component PatternsPage inherits Rectangle {
         height: 33px;
         Rectangle {
             x: 0;
-            width: PatternsTab.autohl-w;
+            width: root.data.autohl-w;
             WinButton {
                 x: 1px; y: 9px; width: 20px;
-                text: PatternsTab.lowlight;
+                text: root.data.lowlight;
                 tooltip: "Low-light template";
-                clicked => { PatternsTab.lowlight-menu(self.absolute-position.x, self.absolute-position.y + self.height); }
+                clicked => { PatternsTab.lowlight-menu(root.chip, self.absolute-position.x, self.absolute-position.y + self.height); }
             }
             WinButton {
                 x: 20px; y: 9px; width: parent.width - 20px - 37px;
                 toggle: true;
                 text: "Auto";
-                checked <=> PatternsTab.auto-hl;
+                controlled: true; checked: root.data.auto-hl;
                 tooltip: "Auto highlight step";
-                clicked => { PatternsTab.auto-hl-toggled(self.checked); }
+                clicked => { PatternsTab.auto-hl-toggled(root.chip, !self.checked); }
             }
             WinNumUpDown {
                 x: parent.width - 36px; y: 9px; width: 34px;
                 minimum: 0; maximum: 256;
-                value <=> PatternsTab.hl-step;
-                edited(v) => { PatternsTab.hl-step-edited(v); }
+                controlled: true; value: root.data.hl-step;
+                edited(v) => { PatternsTab.hl-step-edited(root.chip, v); }
             }
         }
         for i in 3: ChannelBox {
             ch: i;
-            x: PatternsTab.channel-x[i];
-            width: PatternsTab.channel-w[i];
+            chip: root.chip;
+            data: root.data;
+            x: root.data.channel-x[i];
+            width: root.data.channel-w[i];
         }
     }
 
     // Row 5: the pattern editor
     tracks := GlArea {
+        chip: root.chip;
         view: GlView.pattern;
         x: 0;
         width: root.width;
@@ -440,20 +480,20 @@ export component PatternsPage inherits Rectangle {
         WinCheckBox {
             x: 12px; y: 11px;
             text: "Envelope as Note";
-            checked <=> PatternsTab.envelope-as-note;
-            toggled => { PatternsTab.option-toggled(0, self.checked); }
+            controlled: true; checked: root.data.envelope-as-note;
+            toggled => { PatternsTab.option-toggled(root.chip, 0, !self.checked); }
         }
         last := WinCheckBox {
             x: (root.width - 8px) / 2 - self.width / 2; y: 11px;
             text: "Use Last Note Params";
-            checked <=> PatternsTab.use-last-note-params;
-            toggled => { PatternsTab.option-toggled(1, self.checked); }
+            controlled: true; checked: root.data.use-last-note-params;
+            toggled => { PatternsTab.option-toggled(root.chip, 1, !self.checked); }
         }
         WinCheckBox {
             x: root.width - 8px - self.width; y: 11px;
             text: "Move Between Patterns";
-            checked <=> PatternsTab.move-between-patterns;
-            toggled => { PatternsTab.option-toggled(2, self.checked); }
+            controlled: true; checked: root.data.move-between-patterns;
+            toggled => { PatternsTab.option-toggled(root.chip, 2, !self.checked); }
         }
     }
 }
@@ -466,13 +506,7 @@ export struct BrowserItem {
 }
 
 export global SamOrnTab {
-    // index 0 samples, 1 ornaments
-    in-out property <[int]> number: [1, 1];
-    in-out property <[int]> length: [1, 1];
-    in-out property <[int]> loop: [0, 0];
-    in-out property <[int]> octave: [4, 4];
-    in-out property <[bool]> tone-shift-as-note: [false, false];
-    in-out property <[bool]> browser-visible: [true, true];
+    // the file browsers' lists (shared by the chips' windows)
     in property <[BrowserItem]> sample-files;
     in property <[BrowserItem]> ornament-files;
     in property <[string]> sample-drives;
@@ -480,27 +514,30 @@ export global SamOrnTab {
     in-out property <[int]> drive: [0, 0];
     in-out property <[int]> file-selected: [-1, -1];
 
-    callback number-edited(int, int);
-    callback length-edited(int, int);
-    callback loop-edited(int, int);
-    callback octave-edited(int, int);
-    callback tone-shift-toggled(int, bool);
-    callback prev(int);
-    callback next(int);
-    callback copy(int);
-    callback paste(int);
-    callback unloop(int);
-    callback clear(int);
-    callback load(int);
-    callback save(int);
-    callback recalc-tones();
-    callback browser-toggle(int);
-    callback drive-selected(int, int);
-    callback file-clicked(int, int);
-    callback file-activated(int, int);
+    // every callback: the chip, then 0 samples / 1 ornaments
+    callback number-edited(int, int, int);
+    callback length-edited(int, int, int);
+    callback loop-edited(int, int, int);
+    callback octave-edited(int, int, int);
+    callback tone-shift-toggled(int, int, bool);
+    callback prev(int, int);
+    callback next(int, int);
+    callback copy(int, int);
+    callback paste(int, int);
+    callback unloop(int, int);
+    callback clear(int, int);
+    callback load(int, int);
+    callback save(int, int);
+    callback recalc-tones(int);
+    callback browser-toggle(int, int);
+    callback drive-selected(int, int, int);
+    callback file-clicked(int, int, int);
+    callback file-activated(int, int, int);
 }
 
 export component SamOrnPage inherits Rectangle {
+    in property <int> chip;
+    in property <ChipView> data;
     in property <int> kind;   // 0 samples, 1 ornaments
     background: Win.face;
     public function focus-editor() { editor.grab-focus(); }
@@ -513,6 +550,7 @@ export component SamOrnPage inherits Rectangle {
     property <length> opts-h: 38px;
 
     strip := GlArea {
+        chip: root.chip;
         view: orn ? GlView.ornament-strip : GlView.sample-strip;
         x: 0;
         y: 0;
@@ -528,14 +566,15 @@ export component SamOrnPage inherits Rectangle {
         height: 51px;
         WinGroupFrame { x: 0; y: 0; width: parent.width; height: parent.height; }
         test := GlArea {
+            chip: root.chip;
             view: orn ? GlView.ornament-test-line : GlView.sample-test-line;
             x: 7px;
             y: 14px;
             width: parent.width - 7px - 7px - 49px - 4px - 49px - 8px;
             height: 26px;
         }
-        WinButton { x: test.x + test.width + 7px; y: test.y; width: 49px; height: test.height; text: "Load"; clicked => { SamOrnTab.load(root.kind); } }
-        WinButton { x: test.x + test.width + 7px + 49px + 4px; y: test.y; width: 49px; height: test.height; text: "Save"; clicked => { SamOrnTab.save(root.kind); } }
+        WinButton { x: test.x + test.width + 7px; y: test.y; width: 49px; height: test.height; text: "Load"; clicked => { SamOrnTab.load(root.chip, root.kind); } }
+        WinButton { x: test.x + test.width + 7px + 49px + 4px; y: test.y; width: 49px; height: test.height; text: "Save"; clicked => { SamOrnTab.save(root.chip, root.kind); } }
     }
 
     // the editor
@@ -546,6 +585,7 @@ export component SamOrnPage inherits Rectangle {
         height: root.height - self.y - root.opts-h;
         WinGroupFrame { x: 0; y: 0; width: parent.width; height: parent.height; }
         editor := GlArea {
+            chip: root.chip;
             view: orn ? GlView.ornament-editor : GlView.sample-editor;
             x: 7px;
             y: 13px;
@@ -562,8 +602,8 @@ export component SamOrnPage inherits Rectangle {
         height: root.height - self.y - root.opts-h;
         // << >>
         WinGroupFrame { x: 0; y: 0; width: parent.width; height: 47px; }
-        WinButton { x: 16px; y: 13px; width: (parent.width - 36px) / 2; height: 25px; text: "<<"; clicked => { SamOrnTab.prev(root.kind); } }
-        WinButton { x: 20px + (parent.width - 36px) / 2; y: 13px; width: (parent.width - 36px) / 2; height: 25px; text: ">>"; clicked => { SamOrnTab.next(root.kind); } }
+        WinButton { x: 16px; y: 13px; width: (parent.width - 36px) / 2; height: 25px; text: "<<"; clicked => { SamOrnTab.prev(root.chip, root.kind); } }
+        WinButton { x: 20px + (parent.width - 36px) / 2; y: 13px; width: (parent.width - 36px) / 2; height: 25px; text: ">>"; clicked => { SamOrnTab.next(root.chip, root.kind); } }
         // number, length, loop, copy, paste, unloop / clear
         box := Rectangle {
             x: 0;
@@ -575,28 +615,28 @@ export component SamOrnPage inherits Rectangle {
             WinNumUpDown {
                 x: 16px; y: 35px; width: 48px; height: 23px;
                 minimum: 1; maximum: root.orn ? 15 : 31;
-                value: SamOrnTab.number[root.kind];
-                edited(v) => { SamOrnTab.number-edited(root.kind, v); }
+                value: root.data.so-number[root.kind];
+                edited(v) => { SamOrnTab.number-edited(root.chip, root.kind, v); }
             }
             WinLabel { x: 85px; y: 16px; text: "Length"; }
             WinNumUpDown {
                 x: 85px; y: 35px; width: 48px; height: 23px;
                 minimum: 1; maximum: root.orn ? 255 : 64;
-                value: SamOrnTab.length[root.kind];
-                edited(v) => { SamOrnTab.length-edited(root.kind, v); }
+                value: root.data.so-length[root.kind];
+                edited(v) => { SamOrnTab.length-edited(root.chip, root.kind, v); }
             }
             WinLabel { x: 16px; y: 68px; text: "Loop"; }
             WinNumUpDown {
                 x: 16px; y: 87px; width: 48px; height: 23px;
                 minimum: 0; maximum: root.orn ? 254 : 63;
-                value: SamOrnTab.loop[root.kind];
-                edited(v) => { SamOrnTab.loop-edited(root.kind, v); }
+                value: root.data.so-loop[root.kind];
+                edited(v) => { SamOrnTab.loop-edited(root.chip, root.kind, v); }
             }
-            WinButton { x: 85px; y: 68px; width: 48px; height: 21px; text: "Copy"; clicked => { SamOrnTab.copy(root.kind); } }
-            WinButton { x: 85px; y: 89px; width: 48px; height: 21px; text: "Paste"; clicked => { SamOrnTab.paste(root.kind); } }
-            if !root.orn: WinButton { x: 16px; y: 126px; width: 48px; height: 21px; text: "Unloop"; clicked => { SamOrnTab.unloop(root.kind); } }
-            if !root.orn: WinButton { x: 85px; y: 126px; width: 48px; height: 21px; text: "Clear"; clicked => { SamOrnTab.clear(root.kind); } }
-            if root.orn: WinButton { x: 16px; y: 120px; width: 121px; height: 21px; text: "Clear Ornament"; clicked => { SamOrnTab.clear(root.kind); } }
+            WinButton { x: 85px; y: 68px; width: 48px; height: 21px; text: "Copy"; clicked => { SamOrnTab.copy(root.chip, root.kind); } }
+            WinButton { x: 85px; y: 89px; width: 48px; height: 21px; text: "Paste"; clicked => { SamOrnTab.paste(root.chip, root.kind); } }
+            if !root.orn: WinButton { x: 16px; y: 126px; width: 48px; height: 21px; text: "Unloop"; clicked => { SamOrnTab.unloop(root.chip, root.kind); } }
+            if !root.orn: WinButton { x: 85px; y: 126px; width: 48px; height: 21px; text: "Clear"; clicked => { SamOrnTab.clear(root.chip, root.kind); } }
+            if root.orn: WinButton { x: 16px; y: 120px; width: 121px; height: 21px; text: "Clear Ornament"; clicked => { SamOrnTab.clear(root.chip, root.kind); } }
         }
         // the file browser
         Rectangle {
@@ -605,12 +645,12 @@ export component SamOrnPage inherits Rectangle {
             y: box.y + box.height - 2px;
             height: parent.height - self.y;
             WinGroupFrame { x: 0; y: 0; width: parent.width; height: parent.height; }
-            if !SamOrnTab.browser-visible[root.kind]: WinButton {
+            if !root.data.so-browser-visible[root.kind]: WinButton {
                 x: 16px; y: 12px; width: parent.width - 32px; height: 12px;
                 flat: true; bold: true; text: "- - -";
-                clicked => { SamOrnTab.browser-toggle(root.kind); }
+                clicked => { SamOrnTab.browser-toggle(root.chip, root.kind); }
             }
-            if SamOrnTab.browser-visible[root.kind]: Rectangle {
+            if root.data.so-browser-visible[root.kind]: Rectangle {
                 x: 9px;
                 y: 10px;
                 width: parent.width - 18px;
@@ -623,7 +663,7 @@ export component SamOrnPage inherits Rectangle {
                     bold: true;
                     model: root.orn ? SamOrnTab.ornament-drives : SamOrnTab.sample-drives;
                     current-index: SamOrnTab.drive[root.kind];
-                    selected(i) => { SamOrnTab.drive-selected(root.kind, i); }
+                    selected(i) => { SamOrnTab.drive-selected(root.chip, root.kind, i); }
                 }
                 list := Rectangle {
                     x: 0;
@@ -657,8 +697,8 @@ export component SamOrnPage inherits Rectangle {
                                 height: parent.height;
                             }
                             TouchArea {
-                                clicked => { SamOrnTab.file-clicked(root.kind, i); }
-                                double-clicked => { SamOrnTab.file-activated(root.kind, i); }
+                                clicked => { SamOrnTab.file-clicked(root.chip, root.kind, i); }
+                                double-clicked => { SamOrnTab.file-activated(root.chip, root.kind, i); }
                             }
                         }
                     }
@@ -667,7 +707,7 @@ export component SamOrnPage inherits Rectangle {
                     x: 0; width: parent.width;
                     y: parent.height - 12px; height: 12px;
                     flat: true; bold: true; text: "- - -";
-                    clicked => { SamOrnTab.browser-toggle(root.kind); }
+                    clicked => { SamOrnTab.browser-toggle(root.chip, root.kind); }
                 }
             }
         }
@@ -683,23 +723,24 @@ export component SamOrnPage inherits Rectangle {
         WinCheckBox {
             x: 8px; y: 12px;
             text: "Tone Shift as Note";
-            checked: SamOrnTab.tone-shift-as-note[root.kind];
-            toggled => { SamOrnTab.tone-shift-toggled(root.kind, self.checked); }
+            controlled: true;
+            checked: root.data.so-tone-shift[root.kind];
+            toggled => { SamOrnTab.tone-shift-toggled(root.chip, root.kind, !self.checked); }
         }
-        if SamOrnTab.tone-shift-as-note[root.kind]: Rectangle {
+        if root.data.so-tone-shift[root.kind]: Rectangle {
             x: 130px; y: 9px; width: 1px; height: 20px; background: #c5c5c5;
         }
-        if SamOrnTab.tone-shift-as-note[root.kind]: WinLabel { x: 135px; y: 13px; text: "Editor Octave:"; }
-        if SamOrnTab.tone-shift-as-note[root.kind]: WinNumUpDown {
+        if root.data.so-tone-shift[root.kind]: WinLabel { x: 135px; y: 13px; text: "Editor Octave:"; }
+        if root.data.so-tone-shift[root.kind]: WinNumUpDown {
             x: 220px; y: 9px; width: 41px; height: 23px;
             minimum: 1; maximum: 8;
-            value: SamOrnTab.octave[root.kind];
-            edited(v) => { SamOrnTab.octave-edited(root.kind, v); }
+            value: root.data.so-octave[root.kind];
+            edited(v) => { SamOrnTab.octave-edited(root.chip, root.kind, v); }
         }
         if !root.orn: WinButton {
             x: parent.width - 91px - 8px; y: 8px; width: 91px; height: 23px;
             text: "Recalc Tones";
-            clicked => { SamOrnTab.recalc-tones(); }
+            clicked => { SamOrnTab.recalc-tones(root.chip); }
         }
     }
 }
@@ -707,16 +748,15 @@ export component SamOrnPage inherits Rectangle {
 // ---- Options tab (§2.5) -------------------------------------------------------
 
 export global SongOptions {
-    in-out property <int> chip-freq;     // index into the list; the last is Manual
-    in-out property <string> chip-freq-manual;
-    in-out property <int> int-freq;
-    in-out property <string> int-freq-manual;
-    in-out property <int> features-level: 1;
-    in-out property <int> save-header;
-    callback changed();
+    // chip; group 0 chip frequency, 1 interrupt frequency, 2 features, 3 header
+    callback selected(int, int, int);
+    // chip; 0 chip frequency, 1 interrupt frequency: the Manual (Hz) text
+    callback manual(int, int, string);
 }
 
 export component OptionsPage inherits Rectangle {
+    in property <int> chip;
+    in property <ChipView> data;
     background: Win.face;
     Flickable {
         content-height: 560px;
@@ -733,33 +773,33 @@ export component OptionsPage inherits Rectangle {
                 "2389760 Hz (Natural G#/Fm for 4th table)", "2531840 Hz (Natural A/F#m for 4th table)",
                 "2681600 Hz (Natural A#/Gm for 4th table)", "2841600 Hz (Natural B/G#m for 4th table)",
                 "3041280 Hz (Natural C/Am for 4th table)", "Manual (Hz)"];
-            selected <=> SongOptions.chip-freq;
-            changed-selection => { SongOptions.changed(); }
+            selected: root.data.chip-freq;
+            changed-selection(i) => { SongOptions.selected(root.chip, 0, i); }
         }
-        WinTextBox { x: 338px; y: 240px; width: 52px; text <=> SongOptions.chip-freq-manual; accepted => { SongOptions.changed(); } }
+        WinTextBox { x: 338px; y: 240px; width: 52px; text: root.data.chip-freq-manual; accepted(t) => { SongOptions.manual(root.chip, 0, t); } }
         WinRadioGroup {
             x: 8px; y: 316px; width: min(489px, root.width - 16px); height: 118px;
             caption: " Interrupt Frequency For Track";
             columns: 2;
             items: ["48.828 Hz (Pentagon 128K)", "50 Hz (ZX Spectrum / PAL)", "60 Hz (Atari ST / NTSC)", "100 Hz (Twice per INT)",
                 "200 Hz (Atari ST)", "48 Hz (Non-fractional BPM)", "Manual (Hz)"];
-            selected <=> SongOptions.int-freq;
-            changed-selection => { SongOptions.changed(); }
+            selected: root.data.int-freq;
+            changed-selection(i) => { SongOptions.selected(root.chip, 1, i); }
         }
-        WinTextBox { x: 347px; y: 380px; width: 52px; text <=> SongOptions.int-freq-manual; accepted => { SongOptions.changed(); } }
+        WinTextBox { x: 347px; y: 380px; width: 52px; text: root.data.int-freq-manual; accepted(t) => { SongOptions.manual(root.chip, 1, t); } }
         WinRadioGroup {
             x: 8px; y: 453px; width: 212px; height: 91px;
             caption: " Features level ";
             items: ["Pro Tracker 3.5", "Vortex Tracker II (PT 3.6)", "Pro Tracker 3.7"];
-            selected <=> SongOptions.features-level;
-            changed-selection => { SongOptions.changed(); }
+            selected: root.data.features-level;
+            changed-selection(i) => { SongOptions.selected(root.chip, 2, i); }
         }
         WinRadioGroup {
             x: 232px; y: 453px; width: 265px; height: 91px;
             caption: " Save With Header ";
             items: ["\"Vortex Tracker II 2.0 module:\" Where Possible", "\"ProTracker 3.x Compilation Of\" Always"];
-            selected <=> SongOptions.save-header;
-            changed-selection => { SongOptions.changed(); }
+            selected: root.data.save-header;
+            changed-selection(i) => { SongOptions.selected(root.chip, 3, i); }
         }
     }
 }
@@ -767,23 +807,24 @@ export component OptionsPage inherits Rectangle {
 // ---- Info tab (§2.6) -----------------------------------------------------------
 
 export global SongInfo {
-    in-out property <string> text;
-    in-out property <bool> show-when-loaded;
-    in-out property <bool> editing;
-    callback changed(string);
+    callback changed(int, string);
+    callback show-toggled(int, bool);
 }
 
 export component InfoPage inherits Rectangle {
+    in property <int> chip;
+    in property <ChipView> data;
+    property <bool> editing;
     background: Win.face;
     WinGroupFrame { x: 0; y: -2px; width: root.width; height: root.height + 2px; }
     WinButton { x: 8px; y: 16px; width: 25px; height: 23px; text: "B"; bold: true; }
     WinButton { x: 40px; y: 16px; width: 25px; height: 23px; text: "I"; bold: true; }
     WinButton { x: 72px; y: 16px; width: 25px; height: 23px; text: "U"; bold: true; }
-    WinCheckBox { x: 112px; y: 20px; text: "Show Info When Track Is Loaded"; checked <=> SongInfo.show-when-loaded; }
+    WinCheckBox { x: 112px; y: 20px; text: "Show Info When Track Is Loaded"; controlled: true; checked: root.data.show-info; toggled => { SongInfo.show-toggled(root.chip, !self.checked); } }
     WinButton {
         x: root.width - 57px - 8px; y: 16px; width: 57px; height: 23px;
-        text: SongInfo.editing ? "View" : "Edit";
-        clicked => { SongInfo.editing = !SongInfo.editing; }
+        text: root.editing ? "View" : "Edit";
+        clicked => { root.editing = !root.editing; }
     }
     Rectangle {
         x: 8px;
@@ -801,14 +842,14 @@ export component InfoPage inherits Rectangle {
             content-height: max(self.height, info.preferred-height);
             info := TextInput {
                 width: parent.width;
-                text <=> SongInfo.text;
+                text: root.data.info;
                 font-family: "Courier New";
                 font-size: 16px;
                 color: Win.text;
-                read-only: !SongInfo.editing;
+                read-only: !root.editing;
                 wrap: word-wrap;
                 single-line: false;
-                edited => { SongInfo.changed(self.text); }
+                edited => { SongInfo.changed(root.chip, self.text); }
             }
         }
     }

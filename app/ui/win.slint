@@ -67,6 +67,9 @@ component TipTimer {
 
 // A push button; `toggle` makes it a CheckBox with Appearance=Button.
 export component WinButton inherits Rectangle {
+    // controlled: a click doesn't flip `checked` (which would drop the
+    // binding to a model); the handler gets !checked and the model answers
+    in property <bool> controlled;
     in property <string> text;
     in property <image> icon;
     in property <bool> enabled: true;
@@ -109,7 +112,7 @@ export component WinButton inherits Rectangle {
         enabled: root.enabled;
         clicked => {
             if root.toggle {
-                root.checked = !root.checked;
+                if !root.controlled { root.checked = !root.checked; }
             }
             ToolTip.visible = false;
             root.clicked();
@@ -194,6 +197,7 @@ export component WinLabel inherits Text {
 }
 
 export component WinCheckBox inherits Rectangle {
+    in property <bool> controlled;  // as WinButton
     in property <string> text;
     in property <bool> enabled: true;
     in-out property <bool> checked;
@@ -228,7 +232,7 @@ export component WinCheckBox inherits Rectangle {
     ta := TouchArea {
         enabled: root.enabled;
         clicked => {
-            root.checked = !root.checked;
+            if !root.controlled { root.checked = !root.checked; }
             root.toggled();
         }
     }
@@ -371,7 +375,13 @@ export component WinNumUpDown inherits Rectangle {
     border-width: 1px;
     border-color: Win.field-border;
 
+    // controlled: `value` follows a model; a step only reports the new value
+    in property <bool> controlled;
     function step(d: int) {
+        if root.controlled {
+            root.edited(max(root.minimum, min(root.maximum, root.value + d)));
+            return;
+        }
         root.value = max(root.minimum, min(root.maximum, root.value + d));
         root.edited(root.value);
     }

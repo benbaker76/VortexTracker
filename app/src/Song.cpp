@@ -118,7 +118,11 @@ bool Song::AudiblePosition(uint64_t queuedBytes, PlayPosition& where) const
     std::array<vt::PlayInfo, 3> info;
     if (!vt::WaveOutAPI::GetAudiblePlayPosition(queuedBytes, info))
         return false;
-    where = {info[0].Position, info[0].Pattern, info[0].Line};
+    where.position = info[0].Position;
+    where.pattern = info[0].Pattern;
+    where.line = info[0].Line;
+    for (size_t c = 0; c < 3; c++)
+        where.chips[c] = {info[c].Position, info[c].Pattern, info[c].Line};
     return true;
 }
 

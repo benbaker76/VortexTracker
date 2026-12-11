@@ -46,39 +46,61 @@ void EditorHost::SetSong(Song& song)
     song_ = &song;
     previewStop();
     patterns_.SetModules(song.Module(0), song.Module(1), song.Module(2));
-    samples_.SetModule(song.Module(0));
-    ornaments_.SetModule(song.Module(0));
-    samples_.SetSampleIndex(1);
-    ornaments_.SetOrnamentIndex(1);
-    samples_.ClearUndo();
-    ornaments_.ClearUndo();
-    playLine_ = -1;
+    for (int c = 0; c < Chips; c++) {
+        samples_[static_cast<size_t>(c)].SetModule(song.Module(c));
+        ornaments_[static_cast<size_t>(c)].SetModule(song.Module(c));
+        if (song.Module(c)) {
+            samples_[static_cast<size_t>(c)].SetSampleIndex(1);
+            ornaments_[static_cast<size_t>(c)].SetOrnamentIndex(1);
+        }
+        samples_[static_cast<size_t>(c)].ClearUndo();
+        ornaments_[static_cast<size_t>(c)].ClearUndo();
+        tabs_[static_cast<size_t>(c)] = Tab::Patterns;
+    }
+    chip_ = 0;
+    focus_ = View::Pattern;
+    playLines_.fill(-1);
     if (onFieldsChanged)
         onFieldsChanged();
 }
 
-void EditorHost::SetTab(Tab tab)
+int EditorHost::ChipCount() const { return song_ ? std::max(1, song_->ChipCount()) : 1; }
+
+void EditorHost::SetCurrentChip(int chip)
 {
-    if (tab == tab_)
+    chip = std::clamp(chip, 0, ChipCount() - 1);
+    if (chip == chip_)
+        return;
+    chip_ = chip;
+    if (patterns_.Chip() != chip && chip < patterns_.ChipCount())
+        handle(patterns_.SetChip(chip));
+}
+
+void EditorHost::SetFocus(int chip, View v)
+{
+    SetCurrentChip(chip);
+    focus_ = v;
+}
+
+void EditorHost::SetTab(Tab tab) { SetTab(chip_, tab); }
+
+void EditorHost::SetTab(int chip, Tab tab)
+{
+    SetCurrentChip(chip);
+    if (tab == tabs_[static_cast<size_t>(chip_)])
         return;
     previewStop();
-    tab_ = tab;
-    focus_ = tab_ == Tab::Ornaments ? View::OrnamentEditor : tab_ == Tab::Samples ? View::SampleEditor : View::Pattern;
-    // the sample/ornament editors work on the chip shown in the pattern editor
-    if (song_) {
-        samples_.SetModule(song_->Module(patterns_.Chip()));
-        ornaments_.SetModule(song_->Module(patterns_.Chip()));
-    }
+    tabs_[static_cast<size_t>(chip_)] = tab;
+    focus_ = tab == Tab::Ornaments ? View::OrnamentEditor : tab == Tab::Samples ? View::SampleEditor : View::Pattern;
     if (onTabChanged)
-        onTabChanged(tab_);
+        onTabChanged(chip_, tab);
     if (onRedraw)
         onRedraw();
 }
 
 void EditorHost::SetTheme(const editor::PatternTheme& t)
 {
-    patternView_.SetTheme(t);
-    editor::SamOrnTheme so = sampleView_.Theme();
+    editor::SamOrnTheme so = sampleViews_[0].Theme();
     so.background = t.ground;
     so.selBackground = t.selLineBackground;
     so.text = t.text;
@@ -91,15 +113,18 @@ void EditorHost::SetTheme(const editor::PatternTheme& t)
     so.tone = t.noteParams;
     so.selTone = t.selNoteParams;
     so.highlBackground = t.highlBackground;
-    sampleView_.SetTheme(so);
-    ornamentView_.SetTheme(so);
+    for (int c = 0; c < Chips; c++) {
+        patternViews_[static_cast<size_t>(c)].SetTheme(t);
+        sampleViews_[static_cast<size_t>(c)].SetTheme(so);
+        ornamentViews_[static_cast<size_t>(c)].SetTheme(so);
+    }
     if (onRedraw)
         onRedraw();
 }
 
-void EditorHost::SetArea(View view, const gfx::Rect& rect)
+void EditorHost::SetArea(int chip, View view, const gfx::Rect& rect)
 {
-    areas_[static_cast<size_t>(view)] = rect;
+    areas_[static_cast<size_t>(chip)][static_cast<size_t>(view)] = rect;
     relayout();
 }
 
@@ -114,49 +139,59 @@ void EditorHost::SetMetrics(float cellW, float cellH, float scale)
 
 void EditorHost::relayout()
 {
-    patternView_.SetRect(area(View::Pattern));
-    patternView_.SetCellHeight(cellH_);
-    patternView_.SetCellWidth(cellW_);
-    patterns_.SetVisibleLines(patternView_.VisibleLines());
-    sampleView_.SetRect(area(View::SampleEditor));
-    sampleView_.SetCellHeight(cellH_);
-    sampleView_.SetCellWidth(cellW_);
-    samples_.lineCount = std::max(1, sampleView_.VisibleLines());
-    ornamentView_.SetRect(area(View::OrnamentEditor));
-    ornamentView_.SetCellHeight(cellH_);
-    ornamentView_.SetCellWidth(cellW_);
-    ornaments_.rows = std::max(1, ornamentView_.VisibleRows());
-    sampleStrip_.SetRect(area(View::SampleStrip));
-    sampleStrip_.SetScale(scale_);
-    ornamentStrip_.SetRect(area(View::OrnamentStrip));
-    ornamentStrip_.SetScale(scale_);
+    for (int c = 0; c < Chips; c++) {
+        const size_t i = static_cast<size_t>(c);
+        patternViews_[i].SetRect(area(c, View::Pattern));
+        patternViews_[i].SetCellHeight(cellH_);
+        patternViews_[i].SetCellWidth(cellW_);
+        sampleViews_[i].SetRect(area(c, View::SampleEditor));
+        sampleViews_[i].SetCellHeight(cellH_);
+        sampleViews_[i].SetCellWidth(cellW_);
+        samples_[i].lineCount = std::max(1, sampleViews_[i].VisibleLines());
+        ornamentViews_[i].SetRect(area(c, View::OrnamentEditor));
+        ornamentViews_[i].SetCellHeight(cellH_);
+        ornamentViews_[i].SetCellWidth(cellW_);
+        ornaments_[i].rows = std::max(1, ornamentViews_[i].VisibleRows());
+        sampleStrips_[i].SetRect(area(c, View::SampleStrip));
+        sampleStrips_[i].SetScale(scale_);
+        ornamentStrips_[i].SetRect(area(c, View::OrnamentStrip));
+        ornamentStrips_[i].SetScale(scale_);
+    }
+    // one visible-line count for the pattern editor (the windows are the same height)
+    int lines = 0;
+    for (int c = 0; c < Chips; c++)
+        if (area(c, View::Pattern).h > 0)
+            lines = std::max(lines, patternViews_[static_cast<size_t>(c)].VisibleLines());
+    if (lines > 0)
+        patterns_.SetVisibleLines(lines);
 }
 
-float EditorHost::SeparatorX(int i) const
+float EditorHost::SeparatorX(int chip, int i) const
 {
     // C# Tracks.SeperatorX: between the line numbers, envelope, noise and the
     // three channels, at character columns 2.5, 7.5, 10.5, 24.5, 38.5 and
     // the right end (52, 53 with decimal line numbers)
     static const float cols[6] = {2.5f, 7.5f, 10.5f, 24.5f, 38.5f, 0.0f};
+    const editor::PatternView& v = patternViews_[static_cast<size_t>(chip)];
     const int shift = editor::PatternView::PatternCharCount() - 52;
-    const float cw = patternView_.CellWidth();
+    const float cw = v.CellWidth();
     if (i >= 5)
-        return patternView_.PatternLeft() + editor::PatternView::PatternCharCount() * cw;
-    return patternView_.PatternLeft() + (cols[i] + (i >= 1 ? shift : 0)) * cw;
+        return v.PatternLeft() + editor::PatternView::PatternCharCount() * cw;
+    return v.PatternLeft() + (cols[i] + (i >= 1 ? shift : 0)) * cw;
 }
 
 float EditorHost::PatternWidth() const
 {
     // C# Tracks.PatternWidth: the characters and 2 pixels
-    return editor::PatternView::PatternCharCount() * patternView_.CellWidth() + 2;
+    return editor::PatternView::PatternCharCount() * patternViews_[0].CellWidth() + 2;
 }
 
-void EditorHost::usage(std::array<bool, 32>& samples, std::array<bool, 32>& ornaments) const
+void EditorHost::usage(int chip, std::array<bool, 32>& samples, std::array<bool, 32>& ornaments) const
 {
     // C# RecalcSampOrnUsage: the samples and ornaments the song's lines name
     samples.fill(false);
     ornaments.fill(false);
-    const vt::VTM* m = patterns_.Module();
+    const vt::VTM* m = patterns_.Module(chip);
     if (!m)
         return;
     for (int p = 0; p < vt::MaxPatternCount; p++) {
@@ -176,39 +211,49 @@ void EditorHost::usage(std::array<bool, 32>& samples, std::array<bool, 32>& orna
 void EditorHost::Draw(gfx::MsdfText& text, float seconds)
 {
     const bool caretOn = std::fmod(seconds, 1.0f) < 0.5f;
-    auto has = [&](View v) { return area(v).w > 0 && area(v).h > 0; };
+    for (int c = 0; c < ChipCount(); c++)
+        drawChip(text, c, caretOn);
+}
+
+void EditorHost::drawChip(gfx::MsdfText& text, int c, bool caretOn)
+{
+    const size_t i = static_cast<size_t>(c);
+    auto has = [&](View v) { return area(c, v).w > 0 && area(c, v).h > 0; };
+    const bool current = c == chip_;
     std::array<bool, 32> usedS{}, usedO{};
-    switch (tab_) {
+    switch (tabs_[i]) {
     case Tab::Patterns:
-        if (has(View::Pattern))
-            patternView_.Draw(text, patterns_, -1, playLine_, caretOn);
+        if (has(View::Pattern) && c < patterns_.ChipCount())
+            patternViews_[i].Draw(text, patterns_, c, playLines_[i], caretOn && current);
         break;
     case Tab::Samples:
-        usage(usedS, usedO);
+        usage(c, usedS, usedO);
         if (has(View::SampleStrip))
-            sampleStrip_.Draw(text, samples_.Module(), samples_.SampleIndex(), usedS);
+            sampleStrips_[i].Draw(text, samples_[i].Module(), samples_[i].SampleIndex(), usedS);
         if (has(View::SampleTestLine)) {
-            text.FillRect(area(View::SampleTestLine), gfx::Color::Rgb(0xFFFFFF));
-            editor::DrawTestLine(text, area(View::SampleTestLine), area(View::SampleTestLine).h, samples_.testLine,
-                                 focus_ == View::SampleTestLine && caretOn, testLineTheme());
+            text.FillRect(area(c, View::SampleTestLine), gfx::Color::Rgb(0xFFFFFF));
+            editor::DrawTestLine(text, area(c, View::SampleTestLine), area(c, View::SampleTestLine).h,
+                                 samples_[i].testLine, current && focus_ == View::SampleTestLine && caretOn,
+                                 testLineTheme());
         }
         if (has(View::SampleEditor)) {
-            text.FillRect(area(View::SampleEditor), gfx::Color::Rgb(sampleView_.Theme().background));
-            sampleView_.Draw(text, samples_, focus_ == View::SampleEditor && caretOn);
+            text.FillRect(area(c, View::SampleEditor), gfx::Color::Rgb(sampleViews_[i].Theme().background));
+            sampleViews_[i].Draw(text, samples_[i], current && focus_ == View::SampleEditor && caretOn);
         }
         break;
     case Tab::Ornaments:
-        usage(usedS, usedO);
+        usage(c, usedS, usedO);
         if (has(View::OrnamentStrip))
-            ornamentStrip_.Draw(text, ornaments_.Module(), ornaments_.OrnamentIndex(), usedO);
+            ornamentStrips_[i].Draw(text, ornaments_[i].Module(), ornaments_[i].OrnamentIndex(), usedO);
         if (has(View::OrnamentTestLine)) {
-            text.FillRect(area(View::OrnamentTestLine), gfx::Color::Rgb(0xFFFFFF));
-            editor::DrawTestLine(text, area(View::OrnamentTestLine), area(View::OrnamentTestLine).h,
-                                 ornaments_.testLine, focus_ == View::OrnamentTestLine && caretOn, testLineTheme());
+            text.FillRect(area(c, View::OrnamentTestLine), gfx::Color::Rgb(0xFFFFFF));
+            editor::DrawTestLine(text, area(c, View::OrnamentTestLine), area(c, View::OrnamentTestLine).h,
+                                 ornaments_[i].testLine, current && focus_ == View::OrnamentTestLine && caretOn,
+                                 testLineTheme());
         }
         if (has(View::OrnamentEditor)) {
-            text.FillRect(area(View::OrnamentEditor), gfx::Color::Rgb(ornamentView_.Theme().background));
-            ornamentView_.Draw(text, ornaments_, focus_ == View::OrnamentEditor && caretOn);
+            text.FillRect(area(c, View::OrnamentEditor), gfx::Color::Rgb(ornamentViews_[i].Theme().background));
+            ornamentViews_[i].Draw(text, ornaments_[i], current && focus_ == View::OrnamentEditor && caretOn);
         }
         break;
     default:
@@ -219,7 +264,7 @@ void EditorHost::Draw(gfx::MsdfText& text, float seconds)
 editor::SamOrnTheme EditorHost::testLineTheme() const
 {
     // the test line is black on white in the original, whatever the theme
-    editor::SamOrnTheme t = sampleView_.Theme();
+    editor::SamOrnTheme t = sampleViews_[0].Theme();
     t.background = 0xFFFFFF;
     t.text = t.selText = t.lineNum = t.selLineNum = 0x000000;
     t.tone = t.selTone = t.noise = t.selNoise = 0x000000;
@@ -242,25 +287,28 @@ static EditorHost::View KeyTarget(EditorHost::View v, EditorHost::View focus)
     return v;
 }
 
-void EditorHost::KeyDown(View v, const editor::KeyEvent& e)
+void EditorHost::KeyDown(int chip, View v, const editor::KeyEvent& e)
 {
+    SetCurrentChip(chip);
     v = KeyTarget(v, focus_);
     focus_ = v;
+    editor::SampleEditor& se = samplesEd();
+    editor::OrnamentEditor& oe = ornamentsEd();
     switch (v) {
     case View::Pattern: handle(patterns_.OnKeyDown(e)); break;
-    case View::SampleTestLine: handle(samples_.TestLineKeyDown(e)); break;
-    case View::SampleEditor: handle(samples_.KeyDown(e)); break;
-    case View::OrnamentTestLine: handle(ornaments_.TestLineKeyDown(e)); break;
-    case View::OrnamentEditor: handle(ornaments_.KeyDown(e)); break;
+    case View::SampleTestLine: handle(se.TestLineKeyDown(e)); break;
+    case View::SampleEditor: handle(se.KeyDown(e)); break;
+    case View::OrnamentTestLine: handle(oe.TestLineKeyDown(e)); break;
+    case View::OrnamentEditor: handle(oe.KeyDown(e)); break;
     case View::SampleStrip:
     case View::OrnamentStrip: {
         // the arrows step through the strip
         const bool samples = v == View::SampleStrip;
-        const int cur = samples ? samples_.SampleIndex() : ornaments_.OrnamentIndex();
+        const int cur = samples ? se.SampleIndex() : oe.OrnamentIndex();
         const int step = e.key == editor::Key::Left ? -1 : e.key == editor::Key::Right ? 1 : 0;
         if (step) {
             const int next = std::clamp(cur + step, 1, samples ? 31 : 15);
-            handle(samples ? samples_.SetSampleIndex(next) : ornaments_.SetOrnamentIndex(next));
+            handle(samples ? se.SetSampleIndex(next) : oe.SetOrnamentIndex(next));
             if (onFieldsChanged)
                 onFieldsChanged();
         }
@@ -270,53 +318,64 @@ void EditorHost::KeyDown(View v, const editor::KeyEvent& e)
     }
 }
 
-void EditorHost::KeyUp(View v, const editor::KeyEvent& e)
+void EditorHost::KeyUp(int chip, View v, const editor::KeyEvent& e)
 {
+    SetCurrentChip(chip);
     v = KeyTarget(v, focus_);
+    editor::SampleEditor& se = samplesEd();
+    editor::OrnamentEditor& oe = ornamentsEd();
     switch (v) {
     case View::Pattern: handle(patterns_.OnKeyUp(e)); break;
-    case View::SampleTestLine: handle(samples_.TestLineKeyUp(e)); break;
-    case View::SampleEditor: handle(samples_.KeyUp(e)); break;
-    case View::OrnamentTestLine: handle(ornaments_.TestLineKeyUp(e)); break;
-    case View::OrnamentEditor: handle(ornaments_.KeyUp(e)); break;
+    case View::SampleTestLine: handle(se.TestLineKeyUp(e)); break;
+    case View::SampleEditor: handle(se.KeyUp(e)); break;
+    case View::OrnamentTestLine: handle(oe.TestLineKeyUp(e)); break;
+    case View::OrnamentEditor: handle(oe.KeyUp(e)); break;
     default: break;
     }
 }
 
-void EditorHost::Mouse(View v, const editor::MouseEvent& e)
+void EditorHost::Mouse(int chip, View v, const editor::MouseEvent& e)
 {
-    if (e.type == editor::MouseEvent::Type::Press)
+    if (e.type == editor::MouseEvent::Type::Press) {
+        SetCurrentChip(chip);
         focus_ = v;
+    } else if (chip != chip_ && e.type != editor::MouseEvent::Type::Wheel) {
+        return;  // a drag stays with the window it started in
+    }
+    const size_t i = static_cast<size_t>(chip);
+    editor::SampleEditor& se = samples_[i];
+    editor::OrnamentEditor& oe = ornaments_[i];
     switch (v) {
     case View::Pattern: {
+        if (patterns_.Chip() != chip && chip < patterns_.ChipCount())
+            handle(patterns_.SetChip(chip));
         int col = 0, row = 0;
-        patternView_.HitTest(e.x, e.y, col, row);
+        patternViews_[i].HitTest(e.x, e.y, col, row);
         handle(patterns_.OnMouse(e, col, row));
         break;
     }
     case View::SampleTestLine:
     case View::OrnamentTestLine:
         if (e.type == editor::MouseEvent::Type::Press) {
-            const int col = editor::TestLineHitColumn(e, area(v).h);
-            handle(v == View::SampleTestLine ? samples_.TestLineClick(col, e.mods)
-                                             : ornaments_.TestLineClick(col, e.mods));
+            const int col = editor::TestLineHitColumn(e, area(chip, v).h);
+            handle(v == View::SampleTestLine ? se.TestLineClick(col, e.mods) : oe.TestLineClick(col, e.mods));
         }
         break;
-    case View::SampleEditor: handle(samples_.Mouse(sampleView_.HitTest(e))); break;
-    case View::OrnamentEditor: handle(ornaments_.Mouse(ornamentView_.HitTest(e))); break;
+    case View::SampleEditor: handle(se.Mouse(sampleViews_[i].HitTest(e))); break;
+    case View::OrnamentEditor: handle(oe.Mouse(ornamentViews_[i].HitTest(e))); break;
     case View::SampleStrip:
     case View::OrnamentStrip: {
-        editor::StripView& strip = v == View::SampleStrip ? sampleStrip_ : ornamentStrip_;
+        editor::StripView& strip = v == View::SampleStrip ? sampleStrips_[i] : ornamentStrips_[i];
         if (e.type == editor::MouseEvent::Type::Wheel) {
             strip.Scroll(-e.wheelDelta);
         } else if (e.type == editor::MouseEvent::Type::Press && e.button == editor::MouseButton::Left) {
             if (strip.OnScrollbar(e.y)) {
                 strip.ScrollTo(e.x);
-            } else if (const int i = strip.HitTest(e.x)) {
+            } else if (const int n = strip.HitTest(e.x)) {
                 if (v == View::SampleStrip)
-                    handle(samples_.SetSampleIndex(i));
-                else if (i <= 15)
-                    handle(ornaments_.SetOrnamentIndex(i));
+                    handle(se.SetSampleIndex(n));
+                else if (n <= 15)
+                    handle(oe.SetOrnamentIndex(n));
                 if (onFieldsChanged)
                     onFieldsChanged();
             }
@@ -433,44 +492,44 @@ void EditorHost::SetPositionPattern(int position, int pattern)
 
 bool EditorHost::ReplaceOrnament(int index, const vt::Ornament& o, bool undoable)
 {
-    if (!ornaments_.Module())
+    if (!ornamentsEd().Module())
         return false;
     auto lock = vt::WaveOutAPI::LockAudio();
-    handle(ornaments_.Replace(index, o, undoable));
+    handle(ornamentsEd().Replace(index, o, undoable));
     return true;
 }
 
 bool EditorHost::ReplaceSample(int index, const vt::Sample& s, bool undoable)
 {
-    if (!samples_.Module())
+    if (!samplesEd().Module())
         return false;
     auto lock = vt::WaveOutAPI::LockAudio();
-    handle(samples_.Replace(index, s, undoable));
+    handle(samplesEd().Replace(index, s, undoable));
     return true;
 }
 
 void EditorHost::MidiNoteOn(int note)
 {
-    switch (tab_) {
+    switch (CurrentTab()) {
     case Tab::Patterns: handle(patterns_.MidiNoteOn(note)); break;
-    case Tab::Samples: handle(samples_.MidiNoteOn(note)); break;
-    case Tab::Ornaments: handle(ornaments_.MidiNoteOn(note)); break;
+    case Tab::Samples: handle(samplesEd().MidiNoteOn(note)); break;
+    case Tab::Ornaments: handle(ornamentsEd().MidiNoteOn(note)); break;
     }
 }
 
 void EditorHost::MidiNoteOff(int note)
 {
-    switch (tab_) {
+    switch (CurrentTab()) {
     case Tab::Patterns: handle(patterns_.MidiNoteOff(note)); break;
-    case Tab::Samples: handle(samples_.MidiNoteOff(note)); break;
-    case Tab::Ornaments: handle(ornaments_.MidiNoteOff(note)); break;
+    case Tab::Samples: handle(samplesEd().MidiNoteOff(note)); break;
+    case Tab::Ornaments: handle(ornamentsEd().MidiNoteOff(note)); break;
     }
 }
 
 bool EditorHost::PreviewFile(bool ornament, const std::string& path, std::string& error)
 {
     error.clear();
-    const editor::SamOrnRequests r = ornament ? ornaments_.PreviewFile(path, error) : samples_.PreviewFile(path, error);
+    const editor::SamOrnRequests r = ornament ? ornamentsEd().PreviewFile(path, error) : samplesEd().PreviewFile(path, error);
     if (!error.empty())
         return false;
     handle(r);
@@ -481,17 +540,19 @@ bool EditorHost::LoadFile(bool ornament, const std::string& path, std::string& e
 {
     editor::SamOrnRequests r;
     auto lock = vt::WaveOutAPI::LockAudio();
-    const bool ok = ornament ? ornaments_.LoadFile(path, error, &r) : samples_.LoadFile(path, error, &r);
+    const bool ok = ornament ? ornamentsEd().LoadFile(path, error, &r) : samplesEd().LoadFile(path, error, &r);
     if (ok)
         handle(r);
     return ok;
 }
 
-void EditorHost::FollowPlay(int position, int pattern, int line, bool follow)
+void EditorHost::FollowPlay(int chip, int position, int pattern, int line, bool follow)
 {
-    playLine_ = line;
+    if (chip < 0 || chip >= Chips)
+        return;
+    playLines_[static_cast<size_t>(chip)] = line;
     if (follow)
-        handle(patterns_.FollowPlay(patterns_.Chip(), position, pattern, line));
+        handle(patterns_.FollowPlay(chip, position, pattern, line));
 }
 
 void EditorHost::previewStop()
@@ -525,12 +586,12 @@ void EditorHost::handle(const editor::EditorRequests& r)
         onPlayStop();
     if (r.openSample > 0) {
         SetTab(Tab::Samples);
-        handle(samples_.SetSampleIndex(r.openSample));
-        focus_ = tab_ == Tab::Ornaments ? View::OrnamentTestLine : View::SampleTestLine;
+        handle(samplesEd().SetSampleIndex(r.openSample));
+        focus_ = CurrentTab() == Tab::Ornaments ? View::OrnamentTestLine : View::SampleTestLine;
     } else if (r.openOrnament >= 0) {
         SetTab(Tab::Ornaments);
-        handle(ornaments_.SetOrnamentIndex(r.openOrnament));
-        focus_ = tab_ == Tab::Ornaments ? View::OrnamentTestLine : View::SampleTestLine;
+        handle(ornamentsEd().SetOrnamentIndex(r.openOrnament));
+        focus_ = CurrentTab() == Tab::Ornaments ? View::OrnamentTestLine : View::SampleTestLine;
     }
     if (!r.message.empty() && onMessage)
         onMessage(r.message);
@@ -551,7 +612,7 @@ void EditorHost::handle(const editor::SamOrnRequests& r)
         previewing_ = false;
     }
     if (r.playTestLine >= 0 && song_ && !SongPlaying()) {
-        vt::VTM* vtm = tab_ == Tab::Ornaments ? ornaments_.Module() : samples_.Module();
+        vt::VTM* vtm = CurrentTab() == Tab::Ornaments ? ornamentsEd().Module() : samplesEd().Module();
         if (vtm) {
             vt::WaveOutAPI::StopPlaying();
             vt::WaveOutAPI::EnqueuePlayLine(vtm, -1, r.playTestLine);
@@ -559,17 +620,17 @@ void EditorHost::handle(const editor::SamOrnRequests& r)
         }
     }
     if (r.focusTestLine)
-        focus_ = tab_ == Tab::Ornaments ? View::OrnamentTestLine : View::SampleTestLine;
+        focus_ = CurrentTab() == Tab::Ornaments ? View::OrnamentTestLine : View::SampleTestLine;
     if (r.focusEditor)
-        focus_ = tab_ == Tab::Ornaments ? View::OrnamentEditor : tab_ == Tab::Samples ? View::SampleEditor : View::Pattern;
+        focus_ = CurrentTab() == Tab::Ornaments ? View::OrnamentEditor : CurrentTab() == Tab::Samples ? View::SampleEditor : View::Pattern;
     if (r.openSample > 0) {
         SetTab(Tab::Samples);
-        samples_.SetSampleIndex(r.openSample);
-        focus_ = tab_ == Tab::Ornaments ? View::OrnamentTestLine : View::SampleTestLine;
+        samplesEd().SetSampleIndex(r.openSample);
+        focus_ = CurrentTab() == Tab::Ornaments ? View::OrnamentTestLine : View::SampleTestLine;
     } else if (r.openOrnament >= 0) {
         SetTab(Tab::Ornaments);
-        ornaments_.SetOrnamentIndex(r.openOrnament);
-        focus_ = tab_ == Tab::Ornaments ? View::OrnamentTestLine : View::SampleTestLine;
+        ornamentsEd().SetOrnamentIndex(r.openOrnament);
+        focus_ = CurrentTab() == Tab::Ornaments ? View::OrnamentTestLine : View::SampleTestLine;
     }
     if (!r.message.empty() && onMessage)
         onMessage(r.message);

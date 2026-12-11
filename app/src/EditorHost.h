@@ -30,33 +30,42 @@ public:
     // A new or loaded song: every editor points at its modules again.
     void SetSong(Song& song);
 
-    Tab CurrentTab() const { return tab_; }
-    void SetTab(Tab tab);
+    // A TurboSound song has a song window a chip, side by side, each with
+    // its own tab, views and sample/ornament editors (one pattern editor
+    // knows all the chips). Input selects the chip it came from.
+    static constexpr int Chips = 3;
+    int CurrentChip() const { return chip_; }
+    void SetCurrentChip(int chip);
+    int ChipCount() const;
+    Tab CurrentTab() const { return tabs_[static_cast<size_t>(chip_)]; }
+    Tab TabOf(int chip) const { return tabs_[static_cast<size_t>(chip)]; }
+    void SetTab(Tab tab);  // the current chip's
+    void SetTab(int chip, Tab tab);
 
     // The GL views, in the order of song.slint's GlView.
     enum class View { Pattern, SampleStrip, SampleTestLine, SampleEditor, OrnamentStrip, OrnamentTestLine, OrnamentEditor, Count };
     // Where each view is (framebuffer pixels; an empty rect: not shown), the
     // editors' line height and framebuffer pixels per logical pixel.
-    void SetArea(View view, const gfx::Rect& rect);
+    void SetArea(int chip, View view, const gfx::Rect& rect);
     // The editors' cells (framebuffer pixels) and framebuffer pixels per
     // logical pixel.
     void SetMetrics(float cellW, float cellH, float scale);
     // The pattern view's column separators (framebuffer x; 0..5, C#
     // SeperatorX) and its width, for the channel header row above it.
-    float SeparatorX(int i) const;
+    float SeparatorX(int chip, int i) const;
     float PatternWidth() const;
     View Focus() const { return focus_; }
-    void SetFocus(View v) { focus_ = v; }
+    void SetFocus(int chip, View v);
     // The colours of all three editors (the sample/ornament editors take
     // theirs from the pattern editor's roles).
     void SetTheme(const editor::PatternTheme& theme);
-    uint32_t Ground() const { return patternView_.Theme().ground; }
+    uint32_t Ground() const { return patternViews_[0].Theme().ground; }
     void Draw(gfx::MsdfText& text, float seconds);
 
-    void KeyDown(View view, const editor::KeyEvent& e);
-    void KeyUp(View view, const editor::KeyEvent& e);
+    void KeyDown(int chip, View view, const editor::KeyEvent& e);
+    void KeyUp(int chip, View view, const editor::KeyEvent& e);
     // Coordinates relative to the view's top-left, in framebuffer pixels.
-    void Mouse(View view, const editor::MouseEvent& e);
+    void Mouse(int chip, View view, const editor::MouseEvent& e);
     // The position list of the shown chip's module (all with undo).
     enum class PositionOp { Insert, Delete, Duplicate, Clone, SetLoop };
     void EditPosition(PositionOp op, int position);
@@ -75,12 +84,15 @@ public:
     void MidiNoteOff(int note);
 
     // The player moved (UI thread): the pattern editor follows when asked.
-    void FollowPlay(int position, int pattern, int line, bool follow);
-    void StopFollowing() { playLine_ = -1; }
+    void FollowPlay(int chip, int position, int pattern, int line, bool follow);
+    void StopFollowing() { playLines_.fill(-1); }
 
     editor::PatternEditor& Patterns() { return patterns_; }
-    editor::SampleEditor& Samples() { return samples_; }
-    editor::OrnamentEditor& Ornaments() { return ornaments_; }
+    // the current chip's, or chip's
+    editor::SampleEditor& Samples() { return samples_[static_cast<size_t>(chip_)]; }
+    editor::OrnamentEditor& Ornaments() { return ornaments_[static_cast<size_t>(chip_)]; }
+    editor::SampleEditor& Samples(int chip) { return samples_[static_cast<size_t>(chip)]; }
+    editor::OrnamentEditor& Ornaments(int chip) { return ornaments_[static_cast<size_t>(chip)]; }
 
     // ---- to the host ----
     std::function<void()> onRedraw;                  // draw again
@@ -88,7 +100,7 @@ public:
     std::function<void(int position)> onPosition;    // the shown position changed
     std::function<void()> onPositionsChanged;        // the position list changed
     std::function<void()> onPlayStop;                // Space
-    std::function<void(Tab)> onTabChanged;           // an editor switched tabs
+    std::function<void(int chip, Tab)> onTabChanged; // an editor switched a window's tab
     std::function<void(const std::string&)> onMessage;
     std::function<void()> onFieldsChanged;           // sample/ornament number, length, loop, octave
     std::function<bool()> isPlaying;                 // the module or a pattern plays
@@ -101,24 +113,34 @@ private:
     void previewStop();
 
     Song* song_ = nullptr;
-    Tab tab_ = Tab::Patterns;
+    int chip_ = 0;
+    std::array<Tab, Chips> tabs_{};
     View focus_ = View::Pattern;
-    std::array<gfx::Rect, static_cast<size_t>(View::Count)> areas_{};
-    const gfx::Rect& area(View v) const { return areas_[static_cast<size_t>(v)]; }
+    std::array<std::array<gfx::Rect, static_cast<size_t>(View::Count)>, Chips> areas_{};
+    const gfx::Rect& area(View v) const { return area(chip_, v); }
+    const gfx::Rect& area(int chip, View v) const { return areas_[static_cast<size_t>(chip)][static_cast<size_t>(v)]; }
     float scale_ = 1.0f;
     float cellW_ = 0.0f;
     void relayout();
-    void usage(std::array<bool, 32>& samples, std::array<bool, 32>& ornaments) const;
+    void usage(int chip, std::array<bool, 32>& samples, std::array<bool, 32>& ornaments) const;
+    void drawChip(gfx::MsdfText& text, int chip, bool caretOn);
     editor::SamOrnTheme testLineTheme() const;
-    editor::StripView sampleStrip_{editor::StripView::Kind::Samples};
-    editor::StripView ornamentStrip_{editor::StripView::Kind::Ornaments};
+    std::array<editor::StripView, Chips> sampleStrips_{editor::StripView(editor::StripView::Kind::Samples),
+                                                       editor::StripView(editor::StripView::Kind::Samples),
+                                                       editor::StripView(editor::StripView::Kind::Samples)};
+    std::array<editor::StripView, Chips> ornamentStrips_{editor::StripView(editor::StripView::Kind::Ornaments),
+                                                         editor::StripView(editor::StripView::Kind::Ornaments),
+                                                         editor::StripView(editor::StripView::Kind::Ornaments)};
     editor::PatternEditor patterns_;
-    editor::SampleEditor samples_;
-    editor::OrnamentEditor ornaments_;
-    editor::PatternView patternView_;
-    editor::SampleView sampleView_;
-    editor::OrnamentView ornamentView_;
+    std::array<editor::SampleEditor, Chips> samples_;
+    std::array<editor::OrnamentEditor, Chips> ornaments_;
+    std::array<editor::PatternView, Chips> patternViews_;
+    std::array<editor::SampleView, Chips> sampleViews_;
+    std::array<editor::OrnamentView, Chips> ornamentViews_;
+    // the current chip's
+    editor::SampleEditor& samplesEd() { return samples_[static_cast<size_t>(chip_)]; }
+    editor::OrnamentEditor& ornamentsEd() { return ornaments_[static_cast<size_t>(chip_)]; }
     float cellH_ = 18.0f;
-    int playLine_ = -1;
+    std::array<int, Chips> playLines_{-1, -1, -1};
     bool previewing_ = false;     // a key holds a line/pattern preview
 };

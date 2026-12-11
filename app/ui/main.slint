@@ -5,7 +5,7 @@
 // song window's controls through the globals in song.slint.
 
 import { Win, ToolTip, ToolButton, ToolSeparator, WinButton, ToolTipLayer, WinListRow } from "win.slint";
-import { Theme, GlView, GlInput, PositionCell, PatternsTab, BrowserItem, SamOrnTab, SongOptions, SongInfo,
+import { Theme, GlView, GlInput, PositionCell, PatternsTab, BrowserItem, SamOrnTab, SongOptions, SongInfo, ChipView, SongWindows,
          PatternsPage, SamOrnPage, OptionsPage, InfoPage } from "song.slint";
 import { OptionsWindow, OptionsForm } from "dialogs/options_form.slint";
 import { AboutWindow, AboutForm } from "dialogs/about.slint";
@@ -21,7 +21,7 @@ import { FxmParamsWindow, FxmParamsForm } from "dialogs/fxm_params.slint";
 import { ProgressBarWindow, ProgressBarForm } from "dialogs/progress.slint";
 import { PluginPanel, PluginParam, PluginManagerDialog, PluginEntry } from "plugin_panel.slint";
 
-export { Theme, GlView, GlInput, PositionCell, PatternsTab, BrowserItem, SamOrnTab, SongOptions, SongInfo }
+export { Theme, GlView, GlInput, PositionCell, PatternsTab, BrowserItem, SamOrnTab, SongOptions, SongInfo, ChipView, SongWindows }
 export { PluginParam, PluginEntry, ToolTip, WinListRow }
 export { OptionsForm, AboutForm, TrackInfoForm, TracksManagerForm, TurboSoundForm, ExportWavOptionsForm, ExportZXForm,
          GlobalTransForm, ToggleSamplesForm, UnloopForm, FxmParamsForm, ProgressBarForm }
@@ -49,11 +49,62 @@ component SongTab inherits Rectangle {
     ta := TouchArea { clicked => { root.clicked(); } }
 }
 
+// A chip's song window (C# ChildForm): its tabs, Mute / Solo, the page.
+component SongWindow inherits Rectangle {
+    in property <int> chip;
+    in property <ChipView> data;
+    background: Win.face;
+    // the tab header row, Mute/Solo at its right
+    Rectangle {
+        y: 0;
+        height: 24px;
+        HorizontalLayout {
+            padding-left: 2px;
+            spacing: 0;
+            alignment: start;
+            SongTab { text: "Patterns"; icon: @image-url("images/tab-patterns.png"); active: root.data.tab == 0; clicked => { SongWindows.tab-selected(root.chip, 0); } }
+            SongTab { text: "Samples"; icon: @image-url("images/tab-samples.png"); active: root.data.tab == 1; clicked => { SongWindows.tab-selected(root.chip, 1); } }
+            SongTab { text: "Ornaments"; icon: @image-url("images/tab-ornaments.png"); active: root.data.tab == 2; clicked => { SongWindows.tab-selected(root.chip, 2); } }
+            SongTab { text: "Options"; icon: @image-url("images/toolbar-options.png"); active: root.data.tab == 3; clicked => { SongWindows.tab-selected(root.chip, 3); } }
+            SongTab { text: "Info"; icon: @image-url("images/tab-info.png"); active: root.data.tab == 4; clicked => { SongWindows.tab-selected(root.chip, 4); } }
+        }
+        WinButton {
+            x: parent.width - 2 * 45px - 16px; y: 2px; width: 45px; height: 20px;
+            toggle: true; controlled: true; text: "Mute"; checked: root.data.mute;
+            clicked => { SongWindows.mute-toggled(root.chip, !self.checked); }
+        }
+        WinButton {
+            x: parent.width - 45px - 14px; y: 2px; width: 45px; height: 20px;
+            toggle: true; controlled: true; text: "Solo"; checked: root.data.solo;
+            clicked => { SongWindows.solo-toggled(root.chip, !self.checked); }
+        }
+    }
+    // the page: (4,24) in the TabControl, a frame round it
+    Rectangle {
+        y: 23px;
+        height: parent.height - 23px;
+        border-width: 1px;
+        border-color: #d9d9d9;
+        background: Win.face;
+        page := Rectangle {
+            x: 3px;
+            y: 3px;
+            width: parent.width - 6px;
+            height: parent.height - 6px;
+            if root.data.tab == 0: PatternsPage { chip: root.chip; data: root.data; width: page.width; height: page.height; }
+            if root.data.tab == 1: SamOrnPage { chip: root.chip; data: root.data; kind: 0; width: page.width; height: page.height; }
+            if root.data.tab == 2: SamOrnPage { chip: root.chip; data: root.data; kind: 1; width: page.width; height: page.height; }
+            if root.data.tab == 3: OptionsPage { chip: root.chip; data: root.data; width: page.width; height: page.height; }
+            if root.data.tab == 4: InfoPage { chip: root.chip; data: root.data; width: page.width; height: page.height; }
+        }
+    }
+}
+
 export component MainWindow inherits Window {
     title: "Vortex Tracker " + root.version + (root.song-name != "" ? " - [" + root.song-name + "]" : "");
     icon: @image-url("images/app-icon.png");
     // the song window's natural width: the pattern editor's (C++ sets it)
-    preferred-width: root.song-width + 8px;
+    preferred-width: max(1, SongWindows.chips.length) * (root.song-width + 8px);
     preferred-height: 900px;
     min-height: 570px;
     background: Win.face;
@@ -78,9 +129,6 @@ export component MainWindow inherits Window {
     in property <string> save-as-modules-text: "Save As 2 modules..";
 
     // the song window
-    in-out property <int> current-tab;
-    in-out property <bool> song-mute;
-    in-out property <bool> song-solo;
 
     // status bar panels
     in property <string> status;
@@ -102,9 +150,6 @@ export component MainWindow inherits Window {
     callback open-recent(int);
     callback open-demo(int);
     callback volume-changed(int);
-    callback tab-selected(int);
-    callback song-mute-toggled(bool);
-    callback song-solo-toggled(bool);
     callback status-copied();
     callback plugin-toggled(int, bool);
     callback plugin-open(int);
@@ -264,53 +309,15 @@ export component MainWindow inherits Window {
         Rectangle {
           vertical-stretch: 1;
           background: Theme.full-screen-background;
-          song := Rectangle {
-            x: (parent.width - self.width) / 2;
-            width: min(parent.width, root.song-width + 8px);
-            background: Win.face;
-            // the tab header row, Mute/Solo at its right
-            tabs := Rectangle {
-                y: 0;
-                height: 24px;
-                HorizontalLayout {
-                    padding-left: 2px;
-                    spacing: 0;
-                    alignment: start;
-                    SongTab { text: "Patterns"; icon: @image-url("images/tab-patterns.png"); active: root.current-tab == 0; clicked => { root.current-tab = 0; root.tab-selected(0); } }
-                    SongTab { text: "Samples"; icon: @image-url("images/tab-samples.png"); active: root.current-tab == 1; clicked => { root.current-tab = 1; root.tab-selected(1); } }
-                    SongTab { text: "Ornaments"; icon: @image-url("images/tab-ornaments.png"); active: root.current-tab == 2; clicked => { root.current-tab = 2; root.tab-selected(2); } }
-                    SongTab { text: "Options"; icon: @image-url("images/toolbar-options.png"); active: root.current-tab == 3; clicked => { root.current-tab = 3; root.tab-selected(3); } }
-                    SongTab { text: "Info"; icon: @image-url("images/tab-info.png"); active: root.current-tab == 4; clicked => { root.current-tab = 4; root.tab-selected(4); } }
-                }
-                WinButton {
-                    x: parent.width - 2 * 45px - 16px; y: 2px; width: 45px; height: 20px;
-                    toggle: true; text: "Mute"; checked <=> root.song-mute;
-                    clicked => { root.song-mute-toggled(self.checked); }
-                }
-                WinButton {
-                    x: parent.width - 45px - 14px; y: 2px; width: 45px; height: 20px;
-                    toggle: true; text: "Solo"; checked <=> root.song-solo;
-                    clicked => { root.song-solo-toggled(self.checked); }
-                }
-            }
-            // the page: (4,24) in the TabControl, a frame round it
-            Rectangle {
-                y: 23px;
-                height: parent.height - 23px;
-                border-width: 1px;
-                border-color: #d9d9d9;
-                background: Win.face;
-                page := Rectangle {
-                    x: 3px;
-                    y: 3px;
-                    width: parent.width - 6px;
-                    height: parent.height - 6px;
-                    if root.current-tab == 0: PatternsPage { width: page.width; height: page.height; }
-                    if root.current-tab == 1: SamOrnPage { kind: 0; width: page.width; height: page.height; }
-                    if root.current-tab == 2: SamOrnPage { kind: 1; width: page.width; height: page.height; }
-                    if root.current-tab == 3: OptionsPage { width: page.width; height: page.height; }
-                    if root.current-tab == 4: InfoPage { width: page.width; height: page.height; }
-                }
+          // one song window a chip, side by side
+          HorizontalLayout {
+            x: max(0px, (parent.width - self.preferred-width) / 2);
+            width: min(parent.width, SongWindows.chips.length * (root.song-width + 8px));
+            spacing: 0;
+            for c[i] in SongWindows.chips: SongWindow {
+                chip: i;
+                data: c;
+                width: root.song-width + 8px;
             }
           }
         }

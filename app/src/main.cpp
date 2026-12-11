@@ -83,9 +83,13 @@ struct App {
     bool modified = false;      // unsaved changes
     bool caretPhase = true;
     // where song.slint put each GL view, in Slint's logical pixels
-    std::array<gfx::Rect, static_cast<size_t>(EditorHost::View::Count)> views{};
+    std::array<std::array<gfx::Rect, static_cast<size_t>(EditorHost::View::Count)>, 3> views{};
     bool sized = false;         // the window has been fitted to the pattern editor
-    std::array<float, 7> channelGeometry{};  // what PatternsTab was last told
+    std::array<std::array<float, 7>, 3> channelGeometry{};  // what each chip's header was last told
+    // the song windows: C++'s copy of each chip's ChipView, and the model
+    std::array<ChipView, 3> chipViews{};
+    std::shared_ptr<slint::VectorModel<ChipView>> chipModel;
+    bool chipRowsStale = false;
     bool running = true;
     bool dirty = true;          // the GL scene needs drawing again
     Uint64 start = 0;
@@ -240,59 +244,82 @@ std::string SpeedText(const vt::VTM* m, int speed)
     return a.size() + b.size() > 4 ? a + "/" + b : a + " / " + b;
 }
 
-// The position strip from the module.
-void PositionsChanged(App& app)
+// ---- the song windows ----------------------------------------------------------
+// C++ keeps what each chip's window shows (ChipView, song.slint); the
+// windows' controls report edits with their chip. FillChip writes a chip's
+// row from the editors and the module; UI-only state (the tab, the toggles,
+// the channel header's geometry) is kept in the row between fills.
+
+std::shared_ptr<slint::VectorModel<bool>> Bools(std::initializer_list<bool> v)
 {
-    const vt::VTM* m = app.song.Module(app.editors.Patterns().Chip());
+    return std::make_shared<slint::VectorModel<bool>>(std::vector<bool>(v));
+}
+std::shared_ptr<slint::VectorModel<int>> Ints(std::initializer_list<int> v)
+{
+    return std::make_shared<slint::VectorModel<int>>(std::vector<int>(v));
+}
+
+ChipView NewChipView()
+{
+    ChipView v{};
+    v.tab = 0;
+    v.channel_x = std::make_shared<slint::VectorModel<float>>(std::vector<float>{96, 240, 384});
+    v.channel_w = std::make_shared<slint::VectorModel<float>>(std::vector<float>{145, 145, 145});
+    v.autohl_w = 97;
+    v.channel_names = std::make_shared<slint::VectorModel<slint::SharedString>>(
+        std::vector<slint::SharedString>{"A", "B", "C"});
+    v.ch_mute = Bools({false, false, false});
+    v.ch_solo = Bools({false, false, false});
+    v.tone_off = Bools({false, false, false});
+    v.noise_off = Bools({false, false, false});
+    v.env_off = Bools({false, false, false});
+    v.so_tone_shift = Bools({false, false});
+    v.so_browser_visible = Bools({true, true});
+    v.join_label = "-- - --";
+    v.play_position = -1;
+    return v;
+}
+
+void FillChip(App& app, int c, ChipView& v)
+{
+    editor::PatternEditor& pe = app.editors.Patterns();
+    const vt::VTM* m = app.song.Module(c);
+    // Patterns tab
+    v.pattern = c < pe.ChipCount() ? pe.PatternIndex(c) : 0;
+    v.length = c < pe.ChipCount() ? pe.ShownPatternLength(c) : 64;
+    const int speed = m ? m->InitialDelay : 3;
+    v.speed = speed;
+    v.speed_text = slint::SharedString(SpeedText(m, speed));
+    v.octave = pe.Octave();
+    v.auto_step = pe.autoStep;
+    v.auto_step_value = pe.autoStepValue;
+    v.auto_env = pe.autoEnv;
+    v.tone_table = m ? static_cast<int>(m->NoteTable) : 2;
+    v.title = slint::SharedString(m ? m->Title : "");
+    v.author = slint::SharedString(m ? m->Author : "");
     std::vector<PositionCell> cells;
     if (m)
         for (int i = 0; i < m->Positions.Length; i++)
             cells.push_back({m->Positions.Value[static_cast<size_t>(i)], m->Positions.Colors[static_cast<size_t>(i)],
                              i == m->Positions.Loop});
-    (*app.ui)->global<PatternsTab>().set_positions(std::make_shared<slint::VectorModel<PositionCell>>(cells));
-    dialogs::PositionsChanged();
-}
-
-// The Patterns tab's boxes from the editor and the module.
-void PatternFieldsChanged(App& app)
-{
-    const PatternsTab& t = (*app.ui)->global<PatternsTab>();
-    editor::PatternEditor& pe = app.editors.Patterns();
-    const vt::VTM* m = pe.Module();
-    t.set_pattern(pe.PatternIndex());
-    t.set_length(pe.ShownPatternLength());
-    const int speed = m ? m->InitialDelay : 3;
-    t.set_speed(speed);
-    t.set_speed_text(slint::SharedString(SpeedText(m, speed)));
-    t.set_octave(pe.Octave());
-    t.set_auto_step(pe.autoStep);
-    t.set_auto_step_value(pe.autoStepValue);
-    t.set_tone_table(m ? static_cast<int>(m->NoteTable) : 2);
-    t.set_position(app.position);
-    t.set_hl_step(pe.hlStep);
-    t.set_auto_hl(pe.autoHL);
-    t.set_envelope_as_note(vt::Main::EnvelopeAsNote);
-    t.set_use_last_note_params(pe.useLastNoteParams);
-    t.set_move_between_patterns(vt::Main::MoveBetweenPatterns);
-    dialogs::PatternShown(pe.PatternIndex());
-}
-
-void SongChanged(App& app)
-{
-    MainWindow& ui = **app.ui;
-    const vt::VTM* m = app.song.Module(0);
-    const PatternsTab& t = ui.global<PatternsTab>();
-    t.set_title(slint::SharedString(m ? m->Title : ""));
-    t.set_author(slint::SharedString(m ? m->Author : ""));
-    ui.set_song_name(slint::SharedString(app.song.Path().empty() ? "" : std::filesystem::path(app.song.Path()).filename().string()));
-    app.position = 0;
-    app.editors.SetSong(app.song);
-    if (app.plugins)
-        app.plugins->Post(VT_EVENT_SONG_CHANGED);
-    PositionsChanged(app);
-    PatternFieldsChanged(app);
-    // Options and Info tabs
-    const SongOptions& o = ui.global<SongOptions>();
+    v.positions = std::make_shared<slint::VectorModel<PositionCell>>(cells);
+    v.position = c < pe.ChipCount() ? pe.PositionIndex(c) : 0;
+    v.hl_step = pe.hlStep;
+    v.auto_hl = pe.autoHL;
+    v.envelope_as_note = vt::Main::EnvelopeAsNote;
+    v.use_last_note_params = pe.useLastNoteParams;
+    v.move_between_patterns = vt::Main::MoveBetweenPatterns;
+    v.join_enabled = false;
+    // Samples / Ornaments tabs
+    editor::SampleEditor& se = app.editors.Samples(c);
+    editor::OrnamentEditor& oe = app.editors.Ornaments(c);
+    const vt::Sample* smp = se.ShownSample();
+    const vt::Ornament* orn = oe.ShownOrnament();
+    v.so_number = Ints({se.SampleIndex(), oe.OrnamentIndex()});
+    v.so_length = Ints({smp ? smp->Length : 1, orn ? orn->Length : 1});
+    v.so_loop = Ints({smp ? smp->Loop : 0, orn ? orn->Loop : 0});
+    v.so_octave = Ints({se.octave, oe.octave});
+    // Options tab
     static const int chipFreqs[] = {894887, 831303, 1773400, 1750000, 1000000, 1500000, 2000000, 3500000,
                                     1520640, 1594560, 1690000, 1789773, 1898000, 2010000, 2128640, 2255040,
                                     2389760, 2531840, 2681600, 2841600, 3041280};
@@ -304,36 +331,92 @@ void SongChanged(App& app)
     for (int k = 0; m && k < 6; k++)
         if (intFreqs[k] == m->IntFreq)
             ii = k;
-    o.set_chip_freq(ci);
-    o.set_chip_freq_manual(slint::SharedString(m ? std::to_string(m->ChipFreq) : ""));
-    o.set_int_freq(ii);
-    o.set_int_freq_manual(slint::SharedString(m ? std::to_string(m->IntFreq) : ""));
-    o.set_features_level(m ? static_cast<int>(m->FeaturesLevel) : 1);
-    o.set_save_header(m && m->HasHeader ? 0 : 1);
-    const SongInfo& info = ui.global<SongInfo>();
-    info.set_text(slint::SharedString(m ? m->Info : ""));
-    info.set_show_when_loaded(m && m->ShowInfo);
+    v.chip_freq = ci;
+    v.chip_freq_manual = slint::SharedString(m ? std::to_string(m->ChipFreq) : "");
+    v.int_freq = ii;
+    v.int_freq_manual = slint::SharedString(m ? std::to_string(m->IntFreq) : "");
+    v.features_level = m ? static_cast<int>(m->FeaturesLevel) : 1;
+    v.save_header = m && m->HasHeader ? 0 : 1;
+    // Info tab
+    v.info = slint::SharedString(m ? m->Info : "");
+    v.show_info = m && m->ShowInfo;
+}
+
+// Every chip's window from the state; rows only where something changed.
+void RefreshChips(App& app)
+{
+    if (!app.chipModel)
+        return;
+    for (int c = 0; c < static_cast<int>(app.chipModel->row_count()); c++) {
+        ChipView v = app.chipViews[static_cast<size_t>(c)];
+        FillChip(app, c, v);
+        if (!(v == app.chipViews[static_cast<size_t>(c)]) || app.chipRowsStale) {
+            app.chipViews[static_cast<size_t>(c)] = v;
+            app.chipModel->set_row_data(static_cast<size_t>(c), v);
+        }
+    }
+    app.chipRowsStale = false;
+    (*app.ui)->global<SongWindows>().set_current(app.editors.CurrentChip());
+    app.dirty = true;
+}
+
+// A chip's UI-only state changed: push its row.
+void PushChip(App& app, int c)
+{
+    (*app.ui)->global<SongWindows>().set_current(app.editors.CurrentChip());
+    if (app.chipModel && c >= 0 && c < static_cast<int>(app.chipModel->row_count()))
+        app.chipModel->set_row_data(static_cast<size_t>(c), app.chipViews[static_cast<size_t>(c)]);
+    app.dirty = true;
+}
+
+// A new song: a window a chip, made afresh.
+void RebuildChips(App& app)
+{
+    const int n = std::max(1, app.song.ChipCount());
+    std::vector<ChipView> rows;
+    for (int c = 0; c < n; c++) {
+        ChipView v = NewChipView();
+        FillChip(app, c, v);
+        app.chipViews[static_cast<size_t>(c)] = v;
+        rows.push_back(v);
+    }
+    app.chipModel = std::make_shared<slint::VectorModel<ChipView>>(rows);
+    (*app.ui)->global<SongWindows>().set_current(app.editors.CurrentChip());
+    (*app.ui)->global<SongWindows>().set_chips(app.chipModel);
+    app.channelGeometry = {};
+    app.sized = false;
+    app.dirty = true;
+}
+
+void PositionsChanged(App& app)
+{
+    RefreshChips(app);
+    dialogs::PositionsChanged();
+}
+
+void PatternFieldsChanged(App& app)
+{
+    RefreshChips(app);
+    dialogs::PatternShown(app.editors.Patterns().PatternIndex());
+}
+
+void SongChanged(App& app)
+{
+    MainWindow& ui = **app.ui;
+    ui.set_song_name(slint::SharedString(app.song.Path().empty() ? "" : std::filesystem::path(app.song.Path()).filename().string()));
+    app.position = 0;
+    app.editors.SetSong(app.song);
+    if (app.plugins)
+        app.plugins->Post(VT_EVENT_SONG_CHANGED);
+    RebuildChips(app);
+    dialogs::PositionsChanged();
+    dialogs::PatternShown(app.editors.Patterns().PatternIndex());
     dialogs::SongChanged();
     app.dirty = true;
 }
 
 // The sample/ornament number, length, loop and octave boxes.
-void FieldsChanged(App& app)
-{
-    const SamOrnTab& t = (*app.ui)->global<SamOrnTab>();
-    editor::SampleEditor& se = app.editors.Samples();
-    editor::OrnamentEditor& oe = app.editors.Ornaments();
-    const vt::Sample* smp = se.ShownSample();
-    const vt::Ornament* orn = oe.ShownOrnament();
-    auto ints = [](int a, int b) {
-        return std::make_shared<slint::VectorModel<int>>(std::vector<int>{a, b});
-    };
-    t.set_number(ints(se.SampleIndex(), oe.OrnamentIndex()));
-    t.set_length(ints(smp ? smp->Length : 1, orn ? orn->Length : 1));
-    t.set_loop(ints(smp ? smp->Loop : 0, orn ? orn->Loop : 0));
-    t.set_octave(ints(se.octave, oe.octave));
-    app.dirty = true;
-}
+void FieldsChanged(App& app) { RefreshChips(app); }
 
 editor::KeyEvent ToEditorKey(const slint::private_api::KeyEvent& e)
 {
@@ -1148,11 +1231,73 @@ void WireUi(App& app)
         app.settings.globalVolume = v;
         vt::Main::GlobalVolume = v;
     });
-    ui.on_tab_selected([&app](int tab) {
+    // ---- the song windows ----
+    const SongWindows& song = ui.global<SongWindows>();
+    song.on_tab_selected([&app](int chip, int tab) {
+        app.chipViews[static_cast<size_t>(chip)].tab = tab;
         if (tab <= 2)
-            app.editors.SetTab(static_cast<EditorHost::Tab>(tab));
+            app.editors.SetTab(chip, static_cast<EditorHost::Tab>(tab));
+        else
+            app.editors.SetCurrentChip(chip);
+        PushChip(app, chip);
         FieldsChanged(app);
-        app.dirty = true;
+    });
+    song.on_mute_toggled([&app](int chip, bool on) {
+        app.chipViews[static_cast<size_t>(chip)].mute = on;
+        PushChip(app, chip);
+        SetStatus(app, "Not implemented yet: mute a song");
+    });
+    song.on_solo_toggled([&app](int chip, bool on) {
+        app.chipViews[static_cast<size_t>(chip)].solo = on;
+        PushChip(app, chip);
+        SetStatus(app, "Not implemented yet: solo a song");
+    });
+    // the Options and Info tabs: straight into the chip's module
+    const SongOptions& so = ui.global<SongOptions>();
+    so.on_selected([&app](int chip, int group, int i) {
+        vt::VTM* m = app.song.Module(chip);
+        if (!m)
+            return;
+        static const int chipFreqs[] = {894887, 831303, 1773400, 1750000, 1000000, 1500000, 2000000, 3500000,
+                                        1520640, 1594560, 1690000, 1789773, 1898000, 2010000, 2128640, 2255040,
+                                        2389760, 2531840, 2681600, 2841600, 3041280};
+        static const int intFreqs[] = {48828, 50000, 60000, 100000, 200000, 48000};
+        if (group == 0 && i >= 0 && i < 21)
+            m->ChipFreq = chipFreqs[i];
+        else if (group == 1 && i >= 0 && i < 6)
+            m->IntFreq = intFreqs[i];
+        else if (group == 2)
+            m->FeaturesLevel = static_cast<decltype(m->FeaturesLevel)>(std::clamp(i, 0, 2));
+        else if (group == 3)
+            m->HasHeader = i == 0;
+        app.modified = true;
+        RefreshChips(app);
+    });
+    so.on_manual([&app](int chip, int which, const slint::SharedString& text) {
+        vt::VTM* m = app.song.Module(chip);
+        if (!m)
+            return;
+        const int v = std::atoi(std::string(text).c_str());
+        if (which == 0 && v >= 700000 && v <= 3546800)
+            m->ChipFreq = v;
+        else if (which == 1 && v >= 1000 && v <= 2000000)
+            m->IntFreq = v;
+        app.modified = true;
+        RefreshChips(app);
+    });
+    const SongInfo& si = ui.global<SongInfo>();
+    si.on_changed([&app](int chip, const slint::SharedString& text) {
+        if (vt::VTM* m = app.song.Module(chip)) {
+            m->Info = std::string(text);
+            app.modified = true;
+        }
+    });
+    si.on_show_toggled([&app](int chip, bool on) {
+        if (vt::VTM* m = app.song.Module(chip)) {
+            m->ShowInfo = on;
+            app.modified = true;
+        }
+        RefreshChips(app);
     });
     ui.on_status_copied([&app] { SDL_SetClipboardText(std::string((*app.ui)->get_status_ints()).c_str()); });
 
@@ -1192,14 +1337,14 @@ void WireUi(App& app)
 
     // ---- the Patterns tab ----
     const PatternsTab& pt = ui.global<PatternsTab>();
-    pt.on_load([&app] { Action(app, "open"); });
-    pt.on_save([&app] { Action(app, "save"); });
-    pt.on_pattern_edited([&app](int p) {
+    pt.on_load([&app](int chip) { app.editors.SetCurrentChip(chip); Action(app, "open"); });
+    pt.on_save([&app](int chip) { app.editors.SetCurrentChip(chip); Action(app, "save"); });
+    pt.on_pattern_edited([&app](int chip, int p) { app.editors.SetCurrentChip(chip);
         app.editors.Patterns().SelectPattern(p);
         PatternFieldsChanged(app);
         app.dirty = true;
     });
-    pt.on_length_edited([&app](int len) {
+    pt.on_length_edited([&app](int chip, int len) { app.editors.SetCurrentChip(chip);
         editor::PatternEditor& pe = app.editors.Patterns();
         vt::VTM* m = pe.Module();
         if (!m)
@@ -1216,50 +1361,50 @@ void WireUi(App& app)
         app.modified = true;
         app.dirty = true;
     });
-    pt.on_speed_edited([&app](int sp) {
+    pt.on_speed_edited([&app](int chip, int sp) { app.editors.SetCurrentChip(chip);
         if (vt::VTM* m = app.editors.Patterns().Module()) {
             m->InitialDelay = static_cast<uint8_t>(std::clamp(sp, 1, 255));
             app.modified = true;
         }
         PatternFieldsChanged(app);
     });
-    pt.on_octave_edited([&app](int o) { app.editors.Patterns().SetOctave(o); });
-    pt.on_auto_step_toggled([&app](bool on) { app.editors.Patterns().autoStep = on; });
-    pt.on_auto_step_edited([&app](int v) { app.editors.Patterns().autoStepValue = v; });
-    pt.on_auto_env_toggled([&app](bool on) { app.editors.Patterns().autoEnv = on; });
-    pt.on_tone_table_edited([&app](int t) {
+    pt.on_octave_edited([&app](int chip, int o) { app.editors.SetCurrentChip(chip); app.editors.Patterns().SetOctave(o); });
+    pt.on_auto_step_toggled([&app](int chip, bool on) { app.editors.SetCurrentChip(chip); app.editors.Patterns().autoStep = on; });
+    pt.on_auto_step_edited([&app](int chip, int v) { app.editors.SetCurrentChip(chip); app.editors.Patterns().autoStepValue = v; });
+    pt.on_auto_env_toggled([&app](int chip, bool on) { app.editors.SetCurrentChip(chip); app.editors.Patterns().autoEnv = on; });
+    pt.on_tone_table_edited([&app](int chip, int t) { app.editors.SetCurrentChip(chip);
         if (vt::VTM* m = app.editors.Patterns().Module()) {
             m->NoteTable = static_cast<vt::NoteTableType>(std::clamp(t, 0, 4));
             app.modified = true;
         }
     });
-    pt.on_title_edited([&app](const slint::SharedString& t) {
-        if (vt::VTM* m = app.song.Module(0)) {
+    pt.on_title_edited([&app](int chip, const slint::SharedString& t) { app.editors.SetCurrentChip(chip);
+        if (vt::VTM* m = app.song.Module(chip)) {
             m->Title = std::string(t).substr(0, 32);
             app.modified = true;
         }
     });
-    pt.on_author_edited([&app](const slint::SharedString& t) {
-        if (vt::VTM* m = app.song.Module(0)) {
+    pt.on_author_edited([&app](int chip, const slint::SharedString& t) { app.editors.SetCurrentChip(chip);
+        if (vt::VTM* m = app.song.Module(chip)) {
             m->Author = std::string(t).substr(0, 32);
             app.modified = true;
         }
     });
-    pt.on_position_clicked([&app](int i) {
+    pt.on_position_clicked([&app](int chip, int i) { app.editors.SetCurrentChip(chip);
         app.position = i;
         app.editors.Patterns().SelectPosition(i);
         PatternFieldsChanged(app);
         app.dirty = true;
     });
-    pt.on_hl_step_edited([&app](int v) {
+    pt.on_hl_step_edited([&app](int chip, int v) { app.editors.SetCurrentChip(chip);
         app.editors.Patterns().hlStep = v;
         app.dirty = true;
     });
-    pt.on_auto_hl_toggled([&app](bool on) {
+    pt.on_auto_hl_toggled([&app](int chip, bool on) { app.editors.SetCurrentChip(chip);
         app.editors.Patterns().autoHL = on;
         app.dirty = true;
     });
-    pt.on_option_toggled([&app](int which, bool on) {
+    pt.on_option_toggled([&app](int chip, int which, bool on) { app.editors.SetCurrentChip(chip);
         if (which == 0)
             vt::Main::EnvelopeAsNote = on;
         else if (which == 1)
@@ -1271,43 +1416,40 @@ void WireUi(App& app)
 
     // ---- the Samples and Ornaments tabs ----
     const SamOrnTab& st = ui.global<SamOrnTab>();
-    st.on_number_edited([&app](int kind, int n) {
+    st.on_number_edited([&app](int chip, int kind, int n) { app.editors.SetCurrentChip(chip);
         if (kind == 1)
             app.editors.Ornaments().SetOrnamentIndex(n);
         else
             app.editors.Samples().SetSampleIndex(n);
         FieldsChanged(app);
     });
-    st.on_length_edited([&app](int kind, int n) {
+    st.on_length_edited([&app](int chip, int kind, int n) { app.editors.SetCurrentChip(chip);
         if (kind == 1)
             app.editors.Ornaments().SetLength(n);
         else
             app.editors.Samples().SetLength(n);
         FieldsChanged(app);
     });
-    st.on_loop_edited([&app](int kind, int n) {
+    st.on_loop_edited([&app](int chip, int kind, int n) { app.editors.SetCurrentChip(chip);
         if (kind == 1)
             app.editors.Ornaments().SetLoop(n);
         else
             app.editors.Samples().SetLoop(n);
         FieldsChanged(app);
     });
-    st.on_octave_edited([&app](int kind, int n) {
+    st.on_octave_edited([&app](int chip, int kind, int n) { app.editors.SetCurrentChip(chip);
         if (kind == 1)
             app.editors.Ornaments().SetOctave(n);
         else
             app.editors.Samples().SetOctave(n);
     });
-    st.on_tone_shift_toggled([&app](int kind, bool on) {
+    st.on_tone_shift_toggled([&app](int chip, int kind, bool on) { app.editors.SetCurrentChip(chip);
         if (kind == 1)
             app.editors.Ornaments().SetToneShiftAsNote(on);
         else
             app.editors.Samples().SetToneShiftAsNote(on);
-        const SamOrnTab& t = (*app.ui)->global<SamOrnTab>();
-        auto v = std::make_shared<slint::VectorModel<bool>>(std::vector<bool>{t.get_tone_shift_as_note()->row_data(0).value_or(false),
-                                                                               t.get_tone_shift_as_note()->row_data(1).value_or(false)});
-        v->set_row_data(static_cast<size_t>(kind), on);
-        t.set_tone_shift_as_note(v);
+        app.chipViews[static_cast<size_t>(chip)].so_tone_shift->set_row_data(static_cast<size_t>(kind), on);
+        PushChip(app, chip);
         app.dirty = true;
     });
     auto step = [&app](int kind, int d) {
@@ -1317,22 +1459,22 @@ void WireUi(App& app)
             app.editors.Samples().SetSampleIndex(std::clamp(app.editors.Samples().SampleIndex() + d, 1, 31));
         FieldsChanged(app);
     };
-    st.on_prev([step](int kind) { step(kind, -1); });
-    st.on_next([step](int kind) { step(kind, 1); });
-    st.on_copy([&app](int kind) {
+    st.on_prev([step, &app](int chip, int kind) { app.editors.SetCurrentChip(chip); step(kind, -1); });
+    st.on_next([step, &app](int chip, int kind) { app.editors.SetCurrentChip(chip); step(kind, 1); });
+    st.on_copy([&app](int chip, int kind) { app.editors.SetCurrentChip(chip);
         if (kind == 1)
             app.editors.Ornaments().CopyAll();
         else
             app.editors.Samples().CopyAll();
     });
-    st.on_paste([&app](int kind) {
+    st.on_paste([&app](int chip, int kind) { app.editors.SetCurrentChip(chip);
         if (kind == 1)
             app.editors.Ornaments().PasteWhole();
         else
             app.editors.Samples().PasteWhole();
         FieldsChanged(app);
     });
-    st.on_drive_selected([&app](int kind, int i) {
+    st.on_drive_selected([&app](int chip, int kind, int i) { app.editors.SetCurrentChip(chip);
         auto& roots = app.browserRoots[kind];
         if (i < 0 || i >= static_cast<int>(roots.size()))
             return;
@@ -1341,7 +1483,7 @@ void WireUi(App& app)
         b.InitDir();
         RefreshBrowser(app, kind);
     });
-    st.on_file_clicked([&app](int kind, int i) {
+    st.on_file_clicked([&app](int chip, int kind, int i) { app.editors.SetCurrentChip(chip);
         const SamOrnTab& t = (*app.ui)->global<SamOrnTab>();
         auto sel = std::make_shared<slint::VectorModel<int>>(std::vector<int>{
             t.get_file_selected()->row_data(0).value_or(-1), t.get_file_selected()->row_data(1).value_or(-1)});
@@ -1355,7 +1497,7 @@ void WireUi(App& app)
                 SetStatus(app, error);
         }
     });
-    st.on_file_activated([&app](int kind, int i) {
+    st.on_file_activated([&app](int chip, int kind, int i) { app.editors.SetCurrentChip(chip);
         editor::FileBrowser& b = app.browsers[static_cast<size_t>(kind)];
         const auto r = b.Open(i);
         if (r.navigated) {
@@ -1369,24 +1511,22 @@ void WireUi(App& app)
             FieldsChanged(app);
         }
     });
-    st.on_browser_toggle([&app](int kind) {
-        const SamOrnTab& t = (*app.ui)->global<SamOrnTab>();
-        auto vis = std::make_shared<slint::VectorModel<bool>>(std::vector<bool>{
-            t.get_browser_visible()->row_data(0).value_or(true), t.get_browser_visible()->row_data(1).value_or(true)});
+    st.on_browser_toggle([&app](int chip, int kind) { app.editors.SetCurrentChip(chip);
+        auto& vis = app.chipViews[static_cast<size_t>(chip)].so_browser_visible;
         vis->set_row_data(static_cast<size_t>(kind), !vis->row_data(static_cast<size_t>(kind)).value_or(true));
-        t.set_browser_visible(vis);
+        PushChip(app, chip);
     });
     ui.on_open_demo([&app](int i) {
         if (i >= 0 && i < static_cast<int>(app.demoSongs.size()))
             OpenFile(app, app.demoSongs[static_cast<size_t>(i)]);
     });
-    st.on_unloop([&app](int) {
+    st.on_unloop([&app](int chip, int) { app.editors.SetCurrentChip(chip);
         dialogs::ShowUnloop([&app](int count, bool calcSlides) {
             app.editors.Samples().Unloop(count, calcSlides);
             FieldsChanged(app);
         });
     });
-    st.on_clear([&app](int kind) {
+    st.on_clear([&app](int chip, int kind) { app.editors.SetCurrentChip(chip);
         if (kind == 1)
             app.editors.Ornaments().Clear();
         else
@@ -1404,8 +1544,9 @@ void WireUi(App& app)
     };
     ed.onPositionsChanged = [&app] { PositionsChanged(app); };
     ed.onPlayStop = [&app] { Play(app, "play-stop"); };
-    ed.onTabChanged = [&app](EditorHost::Tab tab) {
-        (*app.ui)->set_current_tab(static_cast<int>(tab));
+    ed.onTabChanged = [&app](int chip, EditorHost::Tab tab) {
+        app.chipViews[static_cast<size_t>(chip)].tab = static_cast<int>(tab);
+        PushChip(app, chip);
         FieldsChanged(app);
     };
     ed.onMessage = [&app](const std::string& m) { SetStatus(app, m); };
@@ -1413,12 +1554,14 @@ void WireUi(App& app)
 
     // ---- the GL views ----
     const GlInput& gl = ui.global<GlInput>();
-    gl.on_geometry([&app](GlView v, float x, float y, float w, float h) {
-        app.views[static_cast<size_t>(v)] = {x, y, w, h};
+    gl.on_geometry([&app](int chip, GlView v, float x, float y, float w, float h) {
+        if (chip < 0 || chip >= 3)
+            return;
+        app.views[static_cast<size_t>(chip)][static_cast<size_t>(v)] = {x, y, w, h};
         app.dirty = true;
     });
-    gl.on_focused([&app](GlView v) { app.editors.SetFocus(ToView(v)); });
-    gl.on_key_pressed([&app](GlView v, const slint::private_api::KeyEvent& e) {
+    gl.on_focused([&app](int chip, GlView v) { app.editors.SetFocus(chip, ToView(v)); });
+    gl.on_key_pressed([&app](int chip, GlView v, const slint::private_api::KeyEvent& e) {
         const editor::KeyEvent k = ToEditorKey(e);
         if (k.key == editor::Key::F5 || k.key == editor::Key::F6 || k.key == editor::Key::F7 ||
             k.key == editor::Key::F8 || (k.key == editor::Key::Escape && app.song.Playing())) {
@@ -1431,18 +1574,18 @@ void WireUi(App& app)
         }
         if (k.key == editor::Key::None)
             return false;
-        app.editors.KeyDown(ToView(v), k);
+        app.editors.KeyDown(chip, ToView(v), k);
         PatternFieldsChanged(app);
         return true;
     });
-    gl.on_key_released([&app](GlView v, const slint::private_api::KeyEvent& e) {
+    gl.on_key_released([&app](int chip, GlView v, const slint::private_api::KeyEvent& e) {
         const editor::KeyEvent k = ToEditorKey(e);
         if (k.key == editor::Key::None)
             return false;
-        app.editors.KeyUp(ToView(v), k);
+        app.editors.KeyUp(chip, ToView(v), k);
         return true;
     });
-    gl.on_pointer([&app](GlView v, const slint::private_api::PointerEvent& e, float x, float y) {
+    gl.on_pointer([&app](int chip, GlView v, const slint::private_api::PointerEvent& e, float x, float y) {
         editor::MouseEvent m;
         switch (e.kind) {
         case slint::private_api::PointerEventKind::Down: m.type = editor::MouseEvent::Type::Press; break;
@@ -1460,17 +1603,17 @@ void WireUi(App& app)
         const float scale = app.platform->Adapter() ? app.platform->Adapter()->ScaleFactor() : 1.0f;
         m.x = x * scale;
         m.y = y * scale;
-        app.editors.Mouse(ToView(v), m);
+        app.editors.Mouse(chip, ToView(v), m);
         PatternFieldsChanged(app);
     });
-    gl.on_scrolled([&app](GlView v, float x, float y, float, float dy) {
+    gl.on_scrolled([&app](int chip, GlView v, float x, float y, float, float dy) {
         editor::MouseEvent m;
         m.type = editor::MouseEvent::Type::Wheel;
         const float scale = app.platform->Adapter() ? app.platform->Adapter()->ScaleFactor() : 1.0f;
         m.x = x * scale;
         m.y = y * scale;
         m.wheelDelta = dy / 40.0f;  // the platform sends 40 px a notch
-        app.editors.Mouse(ToView(v), m);
+        app.editors.Mouse(chip, ToView(v), m);
         return true;
     });
 }
@@ -1487,33 +1630,39 @@ void LayoutViews(App& app, float scale)
     // rows as Consolas spaces them (24 px at 16 pt in the original's
     // screenshots), whatever the face's own line gap
     app.editors.SetMetrics(std::round(app.text.FaceAdvance() * em), std::round(em * 1.125f), scale);
-    const int tab = (*app.ui)->get_current_tab();
-    for (int v = 0; v < static_cast<int>(EditorHost::View::Count); v++) {
-        const bool shown = v == 0 ? tab == 0 : v <= 3 ? tab == 1 : tab == 2;
-        const gfx::Rect& r = app.views[static_cast<size_t>(v)];
-        app.editors.SetArea(static_cast<EditorHost::View>(v),
-                            shown ? gfx::Rect{r.x * scale, r.y * scale, r.w * scale, r.h * scale} : gfx::Rect{});
+    const int chips = app.editors.ChipCount();
+    for (int c = 0; c < 3; c++) {
+        const int tab = static_cast<int>(app.editors.TabOf(c));
+        for (int v = 0; v < static_cast<int>(EditorHost::View::Count); v++) {
+            const bool shown = c < chips && (v == 0 ? tab == 0 : v <= 3 ? tab == 1 : tab == 2) &&
+                               app.chipViews[static_cast<size_t>(c)].tab == tab;
+            const gfx::Rect& r = app.views[static_cast<size_t>(c)][static_cast<size_t>(v)];
+            app.editors.SetArea(c, static_cast<EditorHost::View>(v),
+                                shown ? gfx::Rect{r.x * scale, r.y * scale, r.w * scale, r.h * scale} : gfx::Rect{});
+        }
+        if (c >= chips || tab != 0)
+            continue;
+        // the channel header (C# ResizeChannelsBox): each box over its column,
+        // the highlight box up to the envelope/noise separator
+        const gfx::Rect& p = app.views[static_cast<size_t>(c)][0];
+        std::array<float, 7> g{};
+        g[0] = (app.editors.SeparatorX(c, 2) / scale) - p.x;
+        for (int i = 0; i < 3; i++) {
+            const float x0 = app.editors.SeparatorX(c, i + 2) / scale - p.x + 4;
+            const float x1 = app.editors.SeparatorX(c, i + 3) / scale - p.x;
+            g[static_cast<size_t>(1 + i * 2)] = x0;
+            g[static_cast<size_t>(2 + i * 2)] = x1 - x0;
+        }
+        if (g != app.channelGeometry[static_cast<size_t>(c)]) {
+            app.channelGeometry[static_cast<size_t>(c)] = g;
+            ChipView& cv = app.chipViews[static_cast<size_t>(c)];
+            cv.autohl_w = g[0];
+            cv.channel_x = std::make_shared<slint::VectorModel<float>>(std::vector<float>{g[1], g[3], g[5]});
+            cv.channel_w = std::make_shared<slint::VectorModel<float>>(std::vector<float>{g[2], g[4], g[6]});
+            PushChip(app, c);
+        }
     }
-    if (tab != 0)
-        return;
-    // the channel header (C# ResizeChannelsBox): each box over its column,
-    // the highlight box up to the envelope/noise separator
-    const gfx::Rect& p = app.views[0];
-    std::array<float, 7> g{};
-    g[0] = (app.editors.SeparatorX(2) / scale) - p.x;
-    for (int i = 0; i < 3; i++) {
-        const float x0 = app.editors.SeparatorX(i + 2) / scale - p.x + 4;
-        const float x1 = app.editors.SeparatorX(i + 3) / scale - p.x;
-        g[static_cast<size_t>(1 + i * 2)] = x0;
-        g[static_cast<size_t>(2 + i * 2)] = x1 - x0;
-    }
-    if (g != app.channelGeometry) {
-        app.channelGeometry = g;
-        const PatternsTab& t = (*app.ui)->global<PatternsTab>();
-        t.set_autohl_w(g[0]);
-        t.set_channel_x(std::make_shared<slint::VectorModel<float>>(std::vector<float>{g[1], g[3], g[5]}));
-        t.set_channel_w(std::make_shared<slint::VectorModel<float>>(std::vector<float>{g[2], g[4], g[6]}));
-    }
+    const gfx::Rect& p = app.views[0][0];
     // the window as wide as the pattern editor, once
     if (!app.sized && p.w > 0) {
         app.sized = true;
@@ -1523,7 +1672,7 @@ void LayoutViews(App& app, float scale)
         int w = 0, h = 0;
         SDL_GetWindowSize(app.window, &w, &h);
         if (!(SDL_GetWindowFlags(app.window) & SDL_WINDOW_MAXIMIZED))
-            SDL_SetWindowSize(app.window, static_cast<int>(songW + 8), h);
+            SDL_SetWindowSize(app.window, static_cast<int>((songW + 8) * chips), h);
     }
 }
 
@@ -1560,12 +1709,19 @@ void FollowPlayback(App& app)
         return;
     if (where.line != app.playLine || where.position != app.position) {
         app.playLine = where.line;
-        if (where.position != app.position && app.followPlay) {
+        if (where.position != app.position && app.followPlay)
             app.position = where.position;
-            (*app.ui)->global<PatternsTab>().set_position(where.position);
+        // every chip's window follows its own position list
+        for (size_t c = 0; app.chipModel && c < app.chipModel->row_count(); c++) {
+            const auto& w = where.chips[c];
+            app.editors.FollowPlay(static_cast<int>(c), w[0], w[1], w[2], app.followPlay);
+            if (app.chipViews[c].play_position != w[0]) {
+                app.chipViews[c].play_position = w[0];
+                PushChip(app, static_cast<int>(c));
+            }
         }
-        (*app.ui)->global<PatternsTab>().set_play_position(where.position);
-        app.editors.FollowPlay(where.position, where.pattern, where.line, app.followPlay);
+        if (app.followPlay)
+            RefreshChips(app);
         app.dirty = true;
     }
 }
@@ -1904,7 +2060,7 @@ int main(int argc, char** argv)
             }
         }
         if (startTab > 0)
-            app.editors.SetTab(static_cast<EditorHost::Tab>(std::clamp(startTab, 0, 2)));
+            (*app.ui)->global<SongWindows>().invoke_tab_selected(0, std::clamp(startTab, 0, 4));
         if (playAtStart)
             Play(app, "play-from-start");
     };

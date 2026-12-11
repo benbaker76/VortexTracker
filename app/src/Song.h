@@ -52,7 +52,9 @@ public:
     // Where the sound being heard now comes from, given how many bytes the
     // device still holds. false while nothing plays.
     struct PlayPosition {
-        int position = 0, pattern = 0, line = 0;
+        int position = 0, pattern = 0, line = 0;  // chip 0's
+        // every chip's (a TurboSound song's chips each follow their own list)
+        std::array<std::array<int, 3>, 3> chips{};  // position, pattern, line
     };
     bool AudiblePosition(uint64_t queuedBytes, PlayPosition& where) const;
 
