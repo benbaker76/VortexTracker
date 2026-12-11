@@ -16,8 +16,8 @@ struct Settings {
     int globalVolume = 56;            // of 64
 
     // [Editor]
-    std::string face = "firabold";    // one of gfx::MsdfText::FaceNames()
-    float cellHeight = 20.0f;         // logical pixels: 12-px characters, as Consolas 16 pt
+    std::string face = "consolamono"; // one of gfx::MsdfText::FaceNames(): the original used Consolas
+    int fontSize = 16;                // points, as the original's TrackFontSize (minimum 12)
     bool followPlay = true;
     std::string theme = "FruityLoops";  // a C# colour theme by name (the original's screenshots); empty: built-in dark
     // [Plugins]

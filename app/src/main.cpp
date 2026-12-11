@@ -697,7 +697,7 @@ void ShowOptions(App& app)
     o.set_allocation(s.channelAllocation);
     o.set_volume(s.globalVolume);
     o.set_face(IndexOf(faces, s.face));
-    o.set_cell_height(static_cast<int>(s.cellHeight));
+    o.set_cell_height(s.fontSize);
     o.set_follow_play(s.followPlay);
     o.set_midi_input(s.midiInput.empty() ? 0 : IndexOf(ins, s.midiInput));
     o.set_midi_output(s.midiOutput.empty() ? 0 : IndexOf(outs, s.midiOutput));
@@ -747,7 +747,7 @@ void AcceptOptions(App& app)
         faces && face >= 0 && face < static_cast<int>(faces->row_count()) ? std::string(*faces->row_data(face)) : s.face;
     const bool reloadFace = newFace != s.face;
     s.face = newFace;
-    s.cellHeight = static_cast<float>(o.get_cell_height());
+    s.fontSize = std::clamp(o.get_cell_height(), 12, 40);
     s.theme = pick(o.get_themes(), o.get_theme());
     s.followPlay = o.get_follow_play();
     s.midiInput = pick(o.get_midi_inputs(), o.get_midi_input());
@@ -1461,7 +1461,13 @@ void WireUi(App& app)
 // window's width from the pattern's.
 void LayoutViews(App& app, float scale)
 {
-    app.editors.SetMetrics(std::round(app.settings.cellHeight * scale), scale);
+    // the original's editor font: points at 96 DPI, cells from the face's
+    // own advance and line height
+    const float em = app.settings.fontSize * 96.0f / 72.0f * scale;
+    app.text.SetNaturalSize(em);
+    // rows as Consolas spaces them (24 px at 16 pt in the original's
+    // screenshots), whatever the face's own line gap
+    app.editors.SetMetrics(std::round(app.text.FaceAdvance() * em), std::round(em * 1.125f), scale);
     const int tab = (*app.ui)->get_current_tab();
     for (int v = 0; v < static_cast<int>(EditorHost::View::Count); v++) {
         const bool shown = v == 0 ? tab == 0 : v <= 3 ? tab == 1 : tab == 2;

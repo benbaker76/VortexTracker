@@ -38,7 +38,9 @@ public:
     // Where each view is (framebuffer pixels; an empty rect: not shown), the
     // editors' line height and framebuffer pixels per logical pixel.
     void SetArea(View view, const gfx::Rect& rect);
-    void SetMetrics(float cellH, float scale);
+    // The editors' cells (framebuffer pixels) and framebuffer pixels per
+    // logical pixel.
+    void SetMetrics(float cellW, float cellH, float scale);
     // The pattern view's column separators (framebuffer x; 0..5, C#
     // SeperatorX) and its width, for the channel header row above it.
     float SeparatorX(int i) const;
@@ -104,6 +106,7 @@ private:
     std::array<gfx::Rect, static_cast<size_t>(View::Count)> areas_{};
     const gfx::Rect& area(View v) const { return areas_[static_cast<size_t>(v)]; }
     float scale_ = 1.0f;
+    float cellW_ = 0.0f;
     void relayout();
     void usage(std::array<bool, 32>& samples, std::array<bool, 32>& ornaments) const;
     editor::SamOrnTheme testLineTheme() const;

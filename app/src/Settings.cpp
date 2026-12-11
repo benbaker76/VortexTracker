@@ -39,7 +39,7 @@ void Settings::Load()
         channelAllocation = std::clamp(ini.GetValue<int>("Chip", "Allocation", channelAllocation), 0, 6);
         globalVolume = std::clamp(ini.GetValue<int>("Chip", "Volume", globalVolume), 0, 64);
         face = ini.GetValue("Editor", "Face", face);
-        cellHeight = std::clamp(ini.GetValue<float>("Editor", "CellHeight", cellHeight), 8.0f, 64.0f);
+        fontSize = std::clamp(ini.GetValue<int>("Editor", "FontSize", fontSize), 12, 40);
         followPlay = ini.GetValue<bool>("Editor", "FollowPlay", followPlay);
         theme = ini.GetValue("Editor", "Theme", theme);
         plugins = ini.GetValue("Plugins", "Enabled", plugins);
@@ -70,7 +70,7 @@ void Settings::Save() const
         ini.SetValue("Chip", "Allocation", channelAllocation);
         ini.SetValue("Chip", "Volume", globalVolume);
         ini.SetValue("Editor", "Face", face);
-        ini.SetValue("Editor", "CellHeight", cellHeight);
+        ini.SetValue("Editor", "FontSize", fontSize);
         ini.SetValue("Editor", "FollowPlay", followPlay);
         ini.SetValue("Editor", "Theme", theme);
         ini.SetValue("Plugins", "Enabled", plugins);

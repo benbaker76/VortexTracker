@@ -107,8 +107,8 @@ export component OptionsDialog inherits Rectangle {
                         Row { label: "Colours";
                             ComboBox { model: OptionsData.themes; current-index <=> OptionsData.theme; }
                         }
-                        Row { label: "Line height";
-                            SpinBox { minimum: 10; maximum: 48; value <=> OptionsData.cell-height; }
+                        Row { label: "Font size (pt)";
+                            SpinBox { minimum: 12; maximum: 40; value <=> OptionsData.cell-height; }
                         }
                         CheckBox { text: "Follow the song while playing"; checked <=> OptionsData.follow-play; }
                     }

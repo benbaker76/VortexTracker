@@ -82,6 +82,14 @@ public:
     // How much wider than its own proportion to draw a letter (1 = as drawn).
     void SetWiden(float widen) { widen_ = (widen > 0.5f && widen < 2.0f) ? widen : 1.0f; }
     void SetTime(float seconds) { time_ = seconds; }
+    // Draw the text face at its own size, `emPx` pixels to the em, on a
+    // baseline at its ascender: what a WinForms program drawing the font
+    // at a point size gets (the original's editors). 0: VTX's rule, the
+    // capital sized to 7/9 of the cell.
+    void SetNaturalSize(float emPx) { naturalEm_ = emPx; }
+    // The text face's advance and line height, in em, for sizing cells.
+    float FaceAdvance() const;
+    float FaceLineHeight() const;
 
     // Starts a batch for a framebuffer of this size in pixels (y down).
     void Begin(int viewportW, int viewportH);
@@ -124,6 +132,7 @@ private:
     Color ground_{0, 0, 0, 1};
     float widen_ = 1.0f;
     float time_ = 0.0f;
+    float naturalEm_ = 0.0f;
     GLuint program_ = 0;
     GLuint vao_ = 0;
     GLuint vbo_ = 0;

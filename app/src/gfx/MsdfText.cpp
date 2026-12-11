@@ -243,6 +243,14 @@ const MsdfGlyph* MsdfText::find(const Face& face, unsigned char code) const
     return nullptr;
 }
 
+float MsdfText::FaceAdvance() const
+{
+    const MsdfGlyph* g = find(text_, '0');
+    return g && g->advance > 0 ? g->advance : 0.55f;
+}
+
+float MsdfText::FaceLineHeight() const { return text_.font ? text_.font->lineHeight : 1.17f; }
+
 void MsdfText::Begin(int viewportW, int viewportH)
 {
     viewportW_ = viewportW;
@@ -293,6 +301,12 @@ void MsdfText::addFace(const Face& face, const Cell* cells, int count, float ox,
         perEmX = cellW / advance;
         perEmY = cellH / face.font->lineHeight;
         baseline = -face.font->ascender * perEmY;
+    } else if (naturalEm_ > 0) {
+        // the font at its size, the line's ascent on top, the line centred
+        // in the cell
+        perEmX = perEmY = naturalEm_;
+        const float lineH = face.font->lineHeight * naturalEm_;
+        baseline = (cellH - lineH) / 2 - face.font->ascender * naturalEm_;
     } else {
         // text is sized by its capital; a cell taller than the screen's own
         // shape sizes the letter by its width and centres it

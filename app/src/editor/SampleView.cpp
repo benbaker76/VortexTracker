@@ -287,7 +287,7 @@ void SampleView::Draw(gfx::MsdfText& text, const SampleEditor& ed, bool focused)
 void DrawTestLine(gfx::MsdfText& text, const gfx::Rect& rect, float cellH, const TestLine& line, bool focused,
                   const SamOrnTheme& theme)
 {
-    const float cw = cellH * 0.6f;
+    const float cw = cellH * g_testLineCharAspect;
     text.FillRect(rect, gfx::Color::Rgb(theme.background));
     if (focused)
         text.FillRect({rect.x + line.cursorX * cw, rect.y, line.CaretWidth() * cw, cellH},
@@ -306,7 +306,7 @@ void DrawTestLine(gfx::MsdfText& text, const gfx::Rect& rect, float cellH, const
 
 int TestLineHitColumn(const MouseEvent& e, float cellH)
 {
-    return static_cast<int>(std::floor(e.x / (cellH * 0.6f)));
+    return static_cast<int>(std::floor(e.x / (cellH * g_testLineCharAspect)));
 }
 
 } // namespace editor

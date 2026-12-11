@@ -20,7 +20,8 @@ public:
     const gfx::Rect& GetRect() const { return rect_; }
     void SetCellHeight(float pixels) { cellH_ = pixels; }
     float CellHeight() const { return cellH_; }
-    float CellWidth() const { return cellH_ * 0.6f; }
+    float CellWidth() const { return cellW_ > 0 ? cellW_ : cellH_ * 0.6f; }
+    void SetCellWidth(float pixels) { cellW_ = pixels; }
     void SetTheme(const SamOrnTheme& t) { theme_ = t; }
     const SamOrnTheme& Theme() const { return theme_; }
 
@@ -35,6 +36,7 @@ public:
 private:
     gfx::Rect rect_;
     float cellH_ = 18.0f;
+    float cellW_ = 0.0f;
     SamOrnTheme theme_;
     std::vector<gfx::MsdfText::Cell> cells_;
 };

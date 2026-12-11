@@ -103,9 +103,11 @@ void EditorHost::SetArea(View view, const gfx::Rect& rect)
     relayout();
 }
 
-void EditorHost::SetMetrics(float cellH, float scale)
+void EditorHost::SetMetrics(float cellW, float cellH, float scale)
 {
+    cellW_ = cellW;
     cellH_ = cellH;
+    editor::g_testLineCharAspect = cellH > 0 ? cellW / cellH : 0.6f;
     scale_ = scale;
     relayout();
 }
@@ -114,12 +116,15 @@ void EditorHost::relayout()
 {
     patternView_.SetRect(area(View::Pattern));
     patternView_.SetCellHeight(cellH_);
+    patternView_.SetCellWidth(cellW_);
     patterns_.SetVisibleLines(patternView_.VisibleLines());
     sampleView_.SetRect(area(View::SampleEditor));
     sampleView_.SetCellHeight(cellH_);
+    sampleView_.SetCellWidth(cellW_);
     samples_.lineCount = std::max(1, sampleView_.VisibleLines());
     ornamentView_.SetRect(area(View::OrnamentEditor));
     ornamentView_.SetCellHeight(cellH_);
+    ornamentView_.SetCellWidth(cellW_);
     ornaments_.rows = std::max(1, ornamentView_.VisibleRows());
     sampleStrip_.SetRect(area(View::SampleStrip));
     sampleStrip_.SetScale(scale_);
