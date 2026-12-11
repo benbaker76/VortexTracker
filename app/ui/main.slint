@@ -1,0 +1,177 @@
+// Vortex Tracker's main window.
+//
+// The pattern editor is not drawn here: PatternHole paints the key colour,
+// and the app draws the editor with OpenGL in that rectangle, under this UI
+// (see app/src/platform/SdlSlintPlatform.h). Its geometry and input go to
+// C++ through the callbacks below.
+
+import { Button, ComboBox, StandardListView, VerticalBox, HorizontalBox, Slider } from "std-widgets.slint";
+
+export global Theme {
+    // The key colour: whatever is painted in it shows the GL editor beneath.
+    in property <color> key: #010102;
+    in property <color> panel: #1e1f24;
+    in property <color> text: #d0d3da;
+    in property <color> dim: #7c818c;
+}
+
+export struct PositionItem {
+    pattern: int,
+    is-loop: bool,
+}
+
+// The rectangle the pattern editor is drawn in, and the input it takes.
+component PatternHole inherits Rectangle {
+    background: Theme.key;
+    callback geometry-changed(length, length, length, length);
+    callback key-pressed(KeyEvent) -> bool;
+    callback key-released(KeyEvent) -> bool;
+    callback pointer(PointerEvent, length, length);
+    callback scrolled(length, length, length, length) -> bool;
+
+    changed absolute-position => { root.geometry-changed(self.absolute-position.x, self.absolute-position.y, self.width, self.height); }
+    changed width => { root.geometry-changed(self.absolute-position.x, self.absolute-position.y, self.width, self.height); }
+    changed height => { root.geometry-changed(self.absolute-position.x, self.absolute-position.y, self.width, self.height); }
+    init => { root.geometry-changed(self.absolute-position.x, self.absolute-position.y, self.width, self.height); }
+
+    focus := FocusScope {
+        key-pressed(event) => { root.key-pressed(event) ? EventResult.accept : EventResult.reject }
+        key-released(event) => { root.key-released(event) ? EventResult.accept : EventResult.reject }
+        TouchArea {
+            pointer-event(event) => {
+                focus.focus();
+                root.pointer(event, self.mouse-x, self.mouse-y);
+            }
+            scroll-event(event) => {
+                root.scrolled(self.mouse-x, self.mouse-y, event.delta-x, event.delta-y) ? EventResult.accept : EventResult.reject
+            }
+        }
+    }
+
+    public function grab-focus() { focus.focus(); }
+}
+
+export component MainWindow inherits Window {
+    title: "Vortex Tracker " + root.version;
+    preferred-width: 1280px;
+    preferred-height: 800px;
+    min-width: 800px;
+    min-height: 500px;
+    background: Theme.panel;
+    default-font-size: 13px;
+
+    in property <string> version;
+    in property <string> module-title;
+    in property <string> module-author;
+    in property <bool> playing;
+    in property <string> status;
+    in property <[PositionItem]> positions;
+    in-out property <int> current-position;
+    in property <int> speed: 3;
+    in property <[string]> midi-inputs;
+    in property <[string]> midi-outputs;
+
+    callback new-module();
+    callback open-module();
+    callback save-module();
+    callback quit();
+    callback play-module();
+    callback play-pattern();
+    callback stop();
+    callback position-clicked(int);
+    callback about();
+
+    callback pattern-geometry(length, length, length, length);
+    callback pattern-key-pressed(KeyEvent) -> bool;
+    callback pattern-key-released(KeyEvent) -> bool;
+    callback pattern-pointer(PointerEvent, length, length);
+    callback pattern-scrolled(length, length, length, length) -> bool;
+
+    MenuBar {
+        Menu {
+            title: "File";
+            MenuItem { title: "New"; activated => { root.new-module(); } }
+            MenuItem { title: "Open…"; activated => { root.open-module(); } }
+            MenuItem { title: "Save"; activated => { root.save-module(); } }
+            MenuSeparator {}
+            MenuItem { title: "Exit"; activated => { root.quit(); } }
+        }
+        Menu {
+            title: "Play";
+            MenuItem { title: "Play module"; activated => { root.play-module(); } }
+            MenuItem { title: "Play pattern"; activated => { root.play-pattern(); } }
+            MenuItem { title: "Stop"; activated => { root.stop(); } }
+        }
+        Menu {
+            title: "Help";
+            MenuItem { title: "About"; activated => { root.about(); } }
+        }
+    }
+
+    VerticalLayout {
+        // transport and module header
+        HorizontalLayout {
+            padding: 6px;
+            spacing: 6px;
+            Button { text: root.playing ? "Stop" : "Play"; clicked => { root.playing ? root.stop() : root.play-module(); } }
+            Button { text: "Play pattern"; clicked => { root.play-pattern(); } }
+            Text { text: "Title"; color: Theme.dim; vertical-alignment: center; }
+            Text { text: root.module-title; color: Theme.text; vertical-alignment: center; min-width: 200px; }
+            Text { text: "Author"; color: Theme.dim; vertical-alignment: center; }
+            Text { text: root.module-author; color: Theme.text; vertical-alignment: center; min-width: 160px; }
+            Text { text: "Speed " + root.speed; color: Theme.dim; vertical-alignment: center; }
+            Rectangle { horizontal-stretch: 1; }
+        }
+
+        HorizontalLayout {
+            vertical-stretch: 1;
+            // positions
+            VerticalLayout {
+                width: 90px;
+                padding: 4px;
+                spacing: 2px;
+                Text { text: "Positions"; color: Theme.dim; }
+                Flickable {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        alignment: start;
+                        for item[i] in root.positions: Rectangle {
+                            height: 18px;
+                            background: i == root.current-position ? #3b4252 : transparent;
+                            Text {
+                                x: 4px;
+                                text: (item.is-loop ? "L" : " ") + " " + i + ": " + item.pattern;
+                                color: Theme.text;
+                                vertical-alignment: center;
+                            }
+                            TouchArea { clicked => { root.current-position = i; root.position-clicked(i); } }
+                        }
+                    }
+                }
+            }
+
+            pattern := PatternHole {
+                horizontal-stretch: 1;
+                geometry-changed(x, y, w, h) => { root.pattern-geometry(x, y, w, h); }
+                key-pressed(e) => { root.pattern-key-pressed(e) }
+                key-released(e) => { root.pattern-key-released(e) }
+                pointer(e, x, y) => { root.pattern-pointer(e, x, y); }
+                scrolled(x, y, dx, dy) => { root.pattern-scrolled(x, y, dx, dy) }
+            }
+        }
+
+        // status bar
+        Rectangle {
+            height: 22px;
+            background: #16171b;
+            Text {
+                x: 6px;
+                text: root.status;
+                color: Theme.dim;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    public function focus-pattern() { pattern.grab-focus(); }
+}

@@ -1,0 +1,12 @@
+<Project>
+  <!--
+    Injected into EVERY project of the build (GoldenGen and the referenced LibVT.csproj) via
+    -p:DirectoryBuildPropsPath=... (see run.sh), so that bin/ and obj/ of LibVT go under
+    tools/golden/build/ instead of into the C# repository.
+  -->
+  <PropertyGroup>
+    <GoldenBuildRoot>$(MSBuildThisFileDirectory)..\build\</GoldenBuildRoot>
+    <BaseIntermediateOutputPath>$(GoldenBuildRoot)obj\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(GoldenBuildRoot)bin\$(MSBuildProjectName)\</BaseOutputPath>
+  </PropertyGroup>
+</Project>

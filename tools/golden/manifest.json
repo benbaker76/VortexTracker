@@ -1,0 +1,5880 @@
+{
+  "Generator": "tools/golden/GoldenGen",
+  "Settings": {
+    "sampleRate": 44100,
+    "channels": 2,
+    "bitsPerSample": 16,
+    "seconds": 20,
+    "maxFrames": 882000,
+    "pcmFormat": "raw s16le interleaved L,R (no header)",
+    "vt2Encoding": "UTF-8 (no BOM), CRLF line endings (StreamWriter on Windows)",
+    "tracksCursorXLeft": 3,
+    "FeaturesLevel": "VTII_PT36 (1)",
+    "DetectFeaturesLevel": true,
+    "VortexModuleHeader": true,
+    "DetectModuleHeader": true,
+    "NoteTableOnLoad": 0,
+    "DefaultChipFreq": 1750000,
+    "DefaultIntFreq": 48828,
+    "live": {
+      "path": "AY.MakeBuffer -> AY.FrameSynthesizer -> AY.Synthesizer_Ayumi",
+      "RenderEngine": 2,
+      "EmulatingChip": "YM (forced by AY.SetDefault)",
+      "FilterEnabled": "true, FilterLength 32 (set by SetDefault; unused by RenderEngine 2)",
+      "DCType": 1,
+      "DCCutOff": 3,
+      "GlobalVolume": "56/64",
+      "Panoram": "64,128,192 (ABC)",
+      "BufferLengthMs": 100,
+      "BufferLengthFrames": 4410,
+      "LoopAllowed": false,
+      "AYFreq/IntFreq": "from chip-0 module (AY.SetAYFreq(vtm.ChipFreq); AY.SetIntFreq(vtm.IntFreq))"
+    },
+    "export": {
+      "path": "WaveAyumi.CreateWaveAyumi -> WaveAyumi.FillBuffer",
+      "IsYm": true,
+      "ExportSelected(PlayAll)": true,
+      "ExportSeparate": false,
+      "ExportLoops": 0,
+      "IsrStep": "vtm[0].IntFreq / 1000.0 / 44100",
+      "DCType": 1,
+      "DCCutoff": "not set (Ayumi default)",
+      "AYFreq": "AY.AYFreq after AY.SetAYFreq(vtm[0].ChipFreq)",
+      "LoopAllowed": false,
+      "note": "WAV header (44 bytes) stripped; PCM truncated to maxFrames"
+    }
+  },
+  "Processed": 96,
+  "Succeeded": 92,
+  "Failed": 4,
+  "FailedFiles": [
+    "Flash Tracker/Beratron.fls",
+    "Flash Tracker/Floppys.fls",
+    "Global Tracker/HYMN.gtr",
+    "Turbo-Sound/BallQuest2 ver 001.vt2"
+  ],
+  "Modules": [
+    {
+      "Path": "2019_MmcM-NesTests.vt2",
+      "Bytes": 51073,
+      "Sha256": "7317a0f8e9fc07cb2ffce837948bc828a25475f4397b69e0f86fb7315f283846",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 894887,
+          "IntFreq": 48828,
+          "FeaturesLevel": 2,
+          "NoteTable": 2,
+          "InitialDelay": 3,
+          "Positions": 18,
+          "Loop": 0,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "2019_MmcM-NesTests.vt2.vt2",
+          "Bytes": 51609,
+          "Sha256": "ea72c4c7de3200cfc022515689d4e92985a5759b35acb7596111119021727e4c"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 894887,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 166234,
+          "AYTiksInInterrupt": 2291,
+          "BufferFrames": 4410,
+          "File": "2019_MmcM-NesTests.vt2.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "6a59ceedc53c29bd5b6787e9853f460716b2616359e1d8762aea458af0b27949"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 3120594,
+          "EndedNaturally": false,
+          "AyFreq": 894887,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "2019_MmcM-NesTests.vt2.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "a62ef0c6e4b157b7ef78b3b21ef5ba3f635fb7f25dd876c558de5689ee218fea"
+        }
+      ]
+    },
+    {
+      "Path": "ASC Sound Master/GOOD-N.asc",
+      "Bytes": 5148,
+      "Sha256": "16c6e2f39b328580109a4c4d11f0f2131cae3493f66f40564e1d969f3a75f7d5",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 1,
+          "InitialDelay": 6,
+          "Positions": 27,
+          "Loop": 0,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "ASC Sound Master/GOOD-N.asc.vt2",
+          "Bytes": 54485,
+          "Sha256": "268c502b384e592319fd0d01704408e3d801d3eefca09aa83591e92be778df39"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "ASC Sound Master/GOOD-N.asc.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "58eae02a3e946e36314cdad66e40baa4b8c9725aea83c97f45d2ea4f0df02b52"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 9361783,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "ASC Sound Master/GOOD-N.asc.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "63ed0c38fe2aaa0193cf5fc92e863bdc12362f839d96df77947a5b1a6d6254e5"
+        }
+      ]
+    },
+    {
+      "Path": "ASC Sound Master/MARTANGO.asc",
+      "Bytes": 5112,
+      "Sha256": "80ab2e24ae80883dacf47c20ebd863d65dc76cf11a778922cfd5c884f25e8504",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 1,
+          "InitialDelay": 6,
+          "Positions": 25,
+          "Loop": 0,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "ASC Sound Master/MARTANGO.asc.vt2",
+          "Bytes": 60701,
+          "Sha256": "f1f1eaed6ee430ab5ee908973b7e1c8b3fc274f63524b579dd434d2639abf6b3"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "ASC Sound Master/MARTANGO.asc.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "fd8a6c3131cce2bf378ac8d9b83308a33f6655d8e8cd165d4a4a3d82099e8330"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 7974853,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "ASC Sound Master/MARTANGO.asc.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "c95a1c24afa2445400a8486f060a5c35241572f7ce407f619d9f22a20bf1abe8"
+        }
+      ]
+    },
+    {
+      "Path": "ASC Sound Master/Red,red.asc",
+      "Bytes": 2754,
+      "Sha256": "df95b08fee4df1568e7553c37ac311448cc40538791c068cbbcf0ee925c0c1d5",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 1,
+          "InitialDelay": 6,
+          "Positions": 21,
+          "Loop": 0,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "ASC Sound Master/Red,red.asc.vt2",
+          "Bytes": 37457,
+          "Sha256": "49bdf7118b760471765d32d7c03994b3be111c7b5617f77a4d6573b6dfcd1f78"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "ASC Sound Master/Red,red.asc.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "6a6ef79ed37e0ef86ea2937130ccc9394034c45c8dd89b270f6a27614c597312"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 4290818,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "ASC Sound Master/Red,red.asc.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "5a3aec01a89d1924b7dd75ae05638f1573cdc8089a962c1246e55ba9b7a6a91d"
+        }
+      ]
+    },
+    {
+      "Path": "ASC Sound Master/SAXSOLO.asc",
+      "Bytes": 3396,
+      "Sha256": "9ce60e6ddd42e71e7aa25631263cc0215323baad5fc30dac1088bfe047750dc3",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 1,
+          "InitialDelay": 7,
+          "Positions": 15,
+          "Loop": 0,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "ASC Sound Master/SAXSOLO.asc.vt2",
+          "Bytes": 28889,
+          "Sha256": "3df31df5f33ffaca1f225d1f77669a76339cd1737d88ee5c9db4da50d2b5da95"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "ASC Sound Master/SAXSOLO.asc.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "5fd6d381f0f0b017f669b0c745bd0437bd9c6905c4880a3535f8be4b402844a3"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 6067823,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "ASC Sound Master/SAXSOLO.asc.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "42ef023fbada926ee8d07ebd8697a28372fb0d97a487f2b7f582bce8b5bce212"
+        }
+      ]
+    },
+    {
+      "Path": "ASC Sound Master/SKY_SURF.asc",
+      "Bytes": 9345,
+      "Sha256": "4cd9b18410c1954e6ec9315b4588d65d90c609ba27ccf03099cdf848c413f3ee",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 1,
+          "InitialDelay": 5,
+          "Positions": 28,
+          "Loop": 27,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "ASC Sound Master/SKY_SURF.asc.vt2",
+          "Bytes": 98167,
+          "Sha256": "64698821763d5d26646a5886ddff5c13bb46fb5f1f650801990f6e31beeb4925"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "ASC Sound Master/SKY_SURF.asc.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "82801d3be83cc2dcfb1c0750384156d90a2659c449525d8cad19242f1a8dd8c3"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 8812790,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "ASC Sound Master/SKY_SURF.asc.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "e3983cccecbb692798b59bb9e5f6dc3680ffd3e419759339140f536c49480a70"
+        }
+      ]
+    },
+    {
+      "Path": "ASC Sound Master/VA-BANK.asc",
+      "Bytes": 4699,
+      "Sha256": "e0b498bf9f3ea56c8c0d28236730a5dfa8066ef2cbec848e5456f2a501b5de3a",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 1,
+          "InitialDelay": 8,
+          "Positions": 17,
+          "Loop": 0,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "ASC Sound Master/VA-BANK.asc.vt2",
+          "Bytes": 44036,
+          "Sha256": "b98b3fde3a9cae42741f69e4f7474f85697ee58c386b771a99f1a63b3a945f2a"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "ASC Sound Master/VA-BANK.asc.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "e23f38d8da1d963393e2731e2193f6667de1e27fac06048b39046bc4905e857e"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 7445724,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "ASC Sound Master/VA-BANK.asc.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "208bff76dfc5308fa8cde79a8ba395b2850155f96788eb761e55a3f45c3d5a26"
+        }
+      ]
+    },
+    {
+      "Path": "Fast Tracker/Nostalgy.ftc",
+      "Bytes": 4851,
+      "Sha256": "ef531834c1ac65d231076d504dbc4e44ac329cc7a535a851c41837257e87494c",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 1,
+          "InitialDelay": 6,
+          "Positions": 16,
+          "Loop": 1,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Fast Tracker/Nostalgy.ftc.vt2",
+          "Bytes": 46212,
+          "Sha256": "d4555e7ece205d1eaa00bdd5aecf764ee0f3987892776e27767d59542e4679e8"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Fast Tracker/Nostalgy.ftc.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "639c2b7d9ceddb2bf7890ee3035a44e2a81ca5839aa80117605dcf2821d366eb"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 5099860,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Fast Tracker/Nostalgy.ftc.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "8eb8bd8a4ea247c00ce6aff64060b75484ef77b9a2ebd1be2a8aa7233b8ffc9d"
+        }
+      ]
+    },
+    {
+      "Path": "Fast Tracker/PA-PA-PA.ftc",
+      "Bytes": 4193,
+      "Sha256": "1ffe0bc51511b7815432567fbc90abd814d32c1e221f71648d1a5b616ab4739a",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 1,
+          "InitialDelay": 4,
+          "Positions": 26,
+          "Loop": 25,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Fast Tracker/PA-PA-PA.ftc.vt2",
+          "Bytes": 64479,
+          "Sha256": "30b9fee3501350ad655c57d7f861a02cf442a49b2f5cb366895f848417858e34"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Fast Tracker/PA-PA-PA.ftc.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "aa136bce22d225ef4bce9c6f6882beaafaee0dbbc88024dddcb47a1a9919c213"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 6010034,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Fast Tracker/PA-PA-PA.ftc.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "46b638e86324798beba928c6065d8d8b7d4cb7882d9bed322b10207a9ef1d261"
+        }
+      ]
+    },
+    {
+      "Path": "Flash Tracker/Beratron.fls",
+      "Bytes": 3918,
+      "Sha256": "e81129b30159c4d2fec5ea99d398c54683ca56d617e7eb0d0c56f24a37834b9f",
+      "Loader": "crash",
+      "Error": "process exit code 0xC0000005: Fatal error. Internal CLR error. (0x80131506) | at System.StubHelpers.MngdFixedArrayMarshaler.ConvertContentsToManaged(IntPtr, System.Object ByRef, IntPtr) | at System.Runtime.InteropServices.Marshal.PtrToStructureHelper(IntPtr, System.Object, Boolean) | at System.Runtime.InteropServices.Marshal.PtrToStructure(IntPtr, System.Type) | at LibVT.Helpers.CastToStruct[[LibVT.FLS, LibVT, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]](Byte[]) | at LibVT.FLS2VTM.Initialize(Byte[], LibVT.VTM)",
+      "ChipCount": 0
+    },
+    {
+      "Path": "Flash Tracker/Floppys.fls",
+      "Bytes": 4091,
+      "Sha256": "38785c2fb9059eba35377323408c8a77f9f7b671462e6322b3a4019c187ff1a9",
+      "Loader": "crash",
+      "Error": "process exit code 0xC0000005: Fatal error. Internal CLR error. (0x80131506) | at System.StubHelpers.MngdFixedArrayMarshaler.ConvertContentsToManaged(IntPtr, System.Object ByRef, IntPtr) | at System.Runtime.InteropServices.Marshal.PtrToStructureHelper(IntPtr, System.Object, Boolean) | at System.Runtime.InteropServices.Marshal.PtrToStructure(IntPtr, System.Type) | at LibVT.Helpers.CastToStruct[[LibVT.FLS, LibVT, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]](Byte[]) | at LibVT.FLS2VTM.Initialize(Byte[], LibVT.VTM)",
+      "ChipCount": 0
+    },
+    {
+      "Path": "Fuxoft AY Language/Fuxoft - Indiana Jones 3.fxm",
+      "Bytes": 1046,
+      "Sha256": "dc369c1901113956b3d0e56e3fffc0c9ad8dccd3cecfd5d6cd5acda181c9e7c6",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "UiPrompts": [
+        "FXMDialog: Length=5740 LoopInterrupt=0 InitialTempo=20 PatternSize=64 GlobalTranspose=-1 AmadAndSix=31 -> OK (unchanged)"
+      ],
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 1,
+          "InitialDelay": 20,
+          "Positions": 11,
+          "Loop": 0,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Fuxoft AY Language/Fuxoft - Indiana Jones 3.fxm.vt2",
+          "Bytes": 42789,
+          "Sha256": "670348688b1dcea6966deeeff7319abad95d11b8f208fa8cf35191ca9a1ffb40"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Fuxoft AY Language/Fuxoft - Indiana Jones 3.fxm.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "b38340b1ec31e0d61e581df0883efbbc7401c4bac7606a4339c1c93edf9008da"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 5182932,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Fuxoft AY Language/Fuxoft - Indiana Jones 3.fxm.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "19b2fcbf4b9c498b7f8d6ec5ea2219a344a3d2e1abb8446e765e460ef5fdeb91"
+        }
+      ]
+    },
+    {
+      "Path": "Fuxoft AY Language/Patrik Rak - Terra Cresta.fxm",
+      "Bytes": 458,
+      "Sha256": "15d3541874780512d231972ebc6069b4d571aa696503127d5a779ae8259074e5",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "UiPrompts": [
+        "FXMDialog: Length=5120 LoopInterrupt=0 InitialTempo=5 PatternSize=64 GlobalTranspose=-1 AmadAndSix=31 -> OK (unchanged)"
+      ],
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 1,
+          "InitialDelay": 5,
+          "Positions": 17,
+          "Loop": 0,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Fuxoft AY Language/Patrik Rak - Terra Cresta.fxm.vt2",
+          "Bytes": 60401,
+          "Sha256": "7841b8f2fbf1ff6b72417ce556a0244f873ecf4fe60d67c73ec92c1f529baa99"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Fuxoft AY Language/Patrik Rak - Terra Cresta.fxm.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "0eec38d5447b1978b75f83b278184ab02a92739715d4da0c148c6cae35945277"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 4623103,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Fuxoft AY Language/Patrik Rak - Terra Cresta.fxm.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "7beb05bc06c46b01c19ab7b4bfba98c716c214c5500b50cc19c574ca0485085a"
+        }
+      ]
+    },
+    {
+      "Path": "Fuxoft AY Language/View_To_A_Kill.ay",
+      "Bytes": 1364,
+      "Sha256": "c082c3edcac6607f5f0217eb91c9d140f2721626365ebf88cd6b8e822a0a4f64",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "UiPrompts": [
+        "FXMDialog: Length=7296 LoopInterrupt=0 InitialTempo=1 PatternSize=64 GlobalTranspose=-1 AmadAndSix=31 -> OK (unchanged)"
+      ],
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 1,
+          "InitialDelay": 1,
+          "Positions": 85,
+          "Loop": 0,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Fuxoft AY Language/View_To_A_Kill.ay.vt2",
+          "Bytes": 304989,
+          "Sha256": "61c6342037fda630d52c437bfff1013776eba429b1c4daa6b901645df9b2cb08"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Fuxoft AY Language/View_To_A_Kill.ay.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "ba46893e3ad554d875566f4415f1dfac3f7db24c2dd3f65c94e8594c58eb8ba4"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 4912047,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Fuxoft AY Language/View_To_A_Kill.ay.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "991deffcbf0c6ae587403b5eabcd5001001dc28cf1668a7413aff2d1932e2f13"
+        }
+      ]
+    },
+    {
+      "Path": "Global Tracker/HYMN.gtr",
+      "Bytes": 1699,
+      "Sha256": "9f0b91973dbf6d40a9f3ebe0b7165ac440187ee5be197cf133b29c373a40b100",
+      "Loader": "crash",
+      "Error": "process exit code 0xC0000005: Fatal error. Internal CLR error. (0x80131506) | at System.StubHelpers.MngdFixedArrayMarshaler.ConvertContentsToManaged(IntPtr, System.Object ByRef, IntPtr) | at System.Runtime.InteropServices.Marshal.PtrToStructureHelper(IntPtr, System.Object, Boolean) | at System.Runtime.InteropServices.Marshal.PtrToStructure(IntPtr, System.Type) | at LibVT.Helpers.CastToStruct[[LibVT.GTR, LibVT, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]](Byte[]) | at LibVT.GTR2VTM.Initialize(Byte[], LibVT.VTM)",
+      "ChipCount": 0
+    },
+    {
+      "Path": "Listen only with filter/019-bg-cryin world.pt3",
+      "Bytes": 3632,
+      "Sha256": "c41edb73ec0c168a3744b8e119d28de80f6aeb3da05a2b6c24c6127d6ca80a7d",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 2,
+          "InitialDelay": 4,
+          "Positions": 32,
+          "Loop": 8,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Listen only with filter/019-bg-cryin world.pt3.vt2",
+          "Bytes": 70731,
+          "Sha256": "ff9abee336bc6a3014fc764510c7b8db75beb2c5fc136ff56d3173faaacd0523"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Listen only with filter/019-bg-cryin world.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "beaf58a5fe9f1990e0f8ffbd6c9e0ea0feaa8acbdb9c921b1780a5ecf3c9543d"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 7396965,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Listen only with filter/019-bg-cryin world.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "2e7cb92d7e3b2fc2943e0d829681d09a202f7900130f4c8c4cb37b38d29ff2ca"
+        }
+      ]
+    },
+    {
+      "Path": "Listen only with filter/042-bg-compilated_dreams.pt3",
+      "Bytes": 3692,
+      "Sha256": "b3ece1f0658a1b86d18940119408f275d7c9d36fed34e547a12b14571a0f2866",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 2,
+          "InitialDelay": 3,
+          "Positions": 32,
+          "Loop": 8,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Listen only with filter/042-bg-compilated_dreams.pt3.vt2",
+          "Bytes": 55267,
+          "Sha256": "c87fa1ee0d8beb30ffa285fa808b073ca455a377630b47341279e34b5e77940d"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Listen only with filter/042-bg-compilated_dreams.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "bd5c705f392ebb8a5ec71f7ac4a1ee35dc583e464334e39d98ad0d91c5c49709"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 5547724,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Listen only with filter/042-bg-compilated_dreams.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "ee2bea6aabb65aef3cd966b184dfd4f4fffaf6efa7f944512b1895d9f514ee2e"
+        }
+      ]
+    },
+    {
+      "Path": "Listen only with filter/051-bg-feels_like_flyin.pt3",
+      "Bytes": 8207,
+      "Sha256": "8035089fae4d0d294ce0c04ac43315b93b907b65946cae6340b4bde39870a465",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 2,
+          "InitialDelay": 7,
+          "Positions": 72,
+          "Loop": 6,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Listen only with filter/051-bg-feels_like_flyin.pt3.vt2",
+          "Bytes": 122722,
+          "Sha256": "a428c70263ca641e5c3b3ea317e107eebdb29b0e3e52cd9cd6367d538582ecc4"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Listen only with filter/051-bg-feels_like_flyin.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "5f2b1b453464f3daaf0057ba1a58f54ff452da0e43f2092c6b72884fb87e4b41"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 18607989,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Listen only with filter/051-bg-feels_like_flyin.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "1b58600d32ef672fc706ec233f33d1940d452fbd0f2f3a1f035c79b09dad44eb"
+        }
+      ]
+    },
+    {
+      "Path": "Listen only with filter/BQK.pt3",
+      "Bytes": 1571,
+      "Sha256": "2848e49f0ae003bdb5094772a0510d38dadd38a03ef20288eb2c0daf5c522a3b",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 1,
+          "InitialDelay": 6,
+          "Positions": 19,
+          "Loop": 0,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Listen only with filter/BQK.pt3.vt2",
+          "Bytes": 23781,
+          "Sha256": "efea242db80dd77b38b2cca82495a960b7f8eec0e8a9df00841ae5c34d7c44e2"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Listen only with filter/BQK.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "3344f3527ceefa784036aae7b9e4db07cdf44bec5b2a5bf916972649ad0b282d"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 5894456,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Listen only with filter/BQK.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "087fd9d9644e6d4b440d9a18ac8262e939a1f5c64229b4c3037d399652ce492a"
+        }
+      ]
+    },
+    {
+      "Path": "Listen only with filter/IIkrolik.pt3",
+      "Bytes": 5440,
+      "Sha256": "bfd2c61169710300efa3fc59e5b466c2b66bc12de000e9acc6399e45aa816b12",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 2,
+          "InitialDelay": 3,
+          "Positions": 28,
+          "Loop": 0,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Listen only with filter/IIkrolik.pt3.vt2",
+          "Bytes": 43408,
+          "Sha256": "6a051b9f3d22b4b9f630a04f459ca9a7e8e98fcb4ba6e1a419760b5b2efedc5f"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Listen only with filter/IIkrolik.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "66af4c9068b71155f5d575627ea3feef7e4e071c517a3852fca8b047fb113f5f"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 3738213,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Listen only with filter/IIkrolik.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "0e82c40f602dcc5083d73a458409485a11edba95bd9a11e5a62468d545db2dd9"
+        }
+      ]
+    },
+    {
+      "Path": "Listen only with filter/Infini!.pt3",
+      "Bytes": 10383,
+      "Sha256": "5fb1ad77514978fdd91a573f0aa15f1ded0900dd001e953c15ab2a2b545ca16d",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 2,
+          "InitialDelay": 4,
+          "Positions": 49,
+          "Loop": 5,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Listen only with filter/Infini!.pt3.vt2",
+          "Bytes": 78939,
+          "Sha256": "34320d1ecbb434d027b766baa6ea332173e2cb2c6e549d871cc16be9061e8e38"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Listen only with filter/Infini!.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "8c2039f3f6ce434c0110dbd05be7443c6989be56967f3b98922d6be4ee0aac36"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 7985688,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Listen only with filter/Infini!.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "193d0161767573174da30a513d46034e8069f38bdd40d3887b1dd7ce2e610923"
+        }
+      ]
+    },
+    {
+      "Path": "Listen only with filter/Kruk2_23.pt3",
+      "Bytes": 4059,
+      "Sha256": "6d7669674538d7590a2e6046a28d0d6f9f5e8bb5c9f8955f4db715f62af47f7b",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 2,
+          "InitialDelay": 6,
+          "Positions": 17,
+          "Loop": 0,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Listen only with filter/Kruk2_23.pt3.vt2",
+          "Bytes": 41125,
+          "Sha256": "4079241671a452a07863e646b30ef836f5fc84a8dd2113ce890f2850e28970e4"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Listen only with filter/Kruk2_23.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "56671af086173de1fdfa8b3f494d42a640c9e0c517198a00711c30e570e01e6a"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 5894456,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Listen only with filter/Kruk2_23.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "e3fea0cba43cf376bf34731ccaf4dd276c22035a9de199ec15f8f7a98f0baf02"
+        }
+      ]
+    },
+    {
+      "Path": "Listen only with filter/Kruk2_28.pt3",
+      "Bytes": 7592,
+      "Sha256": "1610c7ce8abb82df27040102093bf68816d2f845a024bb12169011fbca694225",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 2,
+          "InitialDelay": 3,
+          "Positions": 18,
+          "Loop": 0,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Listen only with filter/Kruk2_28.pt3.vt2",
+          "Bytes": 55417,
+          "Sha256": "e8c22d5389e98bbf423db9e84134f4d0bf1fee7e3a6d1bfbb14446c8e31cd98b"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Listen only with filter/Kruk2_28.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "9c93abb883be5063e289feb30208f8acdf3b0657a02806107dd2c43a7094ca25"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 3120594,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Listen only with filter/Kruk2_28.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "32bcd1143a14a6a5e6e8e0331484b1f4b3c567020cddb8da61d7d528714db845"
+        }
+      ]
+    },
+    {
+      "Path": "Pro Sound Creator 1.00-1.07/BUZZ16_1.psc",
+      "Bytes": 12305,
+      "Sha256": "c0e74923ff494c9469572064111f59cbb2a19689b937988991ef9e8a17a8a9e6",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 1,
+          "InitialDelay": 3,
+          "Positions": 32,
+          "Loop": 4,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Pro Sound Creator 1.00-1.07/BUZZ16_1.psc.vt2",
+          "Bytes": 75376,
+          "Sha256": "4548b6fffe5622ed443b0a67034f75f2cc2b78ca5af01f04a31db64563fa235f"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Pro Sound Creator 1.00-1.07/BUZZ16_1.psc.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "bc2b8279cb7bd36a37c37be06839e925ab972c6e25ac8b00aae853bb7109dc86"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 5547724,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Pro Sound Creator 1.00-1.07/BUZZ16_1.psc.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "919f491992edaaf90f26504f26f152015f76799af4763701ed8fa667cec01f64"
+        }
+      ]
+    },
+    {
+      "Path": "Pro Sound Creator 1.00-1.07/Condomed Track 4.psc",
+      "Bytes": 6505,
+      "Sha256": "805ead4fcf8642f59759e350f99244955e86ec2ac3d8c60754173b0fd6b031f9",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 1,
+          "InitialDelay": 4,
+          "Positions": 30,
+          "Loop": 0,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Pro Sound Creator 1.00-1.07/Condomed Track 4.psc.vt2",
+          "Bytes": 43297,
+          "Sha256": "d46558370b4545a059c4636e185c6f03ca9b7aa9195315e505449129785a84cf"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Pro Sound Creator 1.00-1.07/Condomed Track 4.psc.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "054d4ae775db7d767f5febec4eca11296f73f18889b5ad205ccd8a8e4aebe6d1"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 6934654,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Pro Sound Creator 1.00-1.07/Condomed Track 4.psc.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "075af8fa4071b701c83a88d187df706b6ba6559ca4b4b217dbafa754bc9eb383"
+        }
+      ]
+    },
+    {
+      "Path": "Pro Sound Creator 1.00-1.07/Sairoos - Inbeatween.psc",
+      "Bytes": 10048,
+      "Sha256": "0d7c670a3a007a968458e6446613da54b516b9491269e2f9a0de9b3fd066c5ef",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 1,
+          "InitialDelay": 3,
+          "Positions": 62,
+          "Loop": 61,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Pro Sound Creator 1.00-1.07/Sairoos - Inbeatween.psc.vt2",
+          "Bytes": 99719,
+          "Sha256": "6d7cf419aa5f1c632da65fc79327101d91eba836aad975dd0bdb9ca8352d0853"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Pro Sound Creator 1.00-1.07/Sairoos - Inbeatween.psc.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "f8a1d512b357af869106fe3d069c50e57a1ab3fcc9ed95c994ead758a62873be"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 11026823,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Pro Sound Creator 1.00-1.07/Sairoos - Inbeatween.psc.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "47a40fa87b8d7e2465de56ea563fd7236c16eb283db0ec503b22b558d8548f1a"
+        }
+      ]
+    },
+    {
+      "Path": "Pro Sound Maker/Dexus - a2.psm",
+      "Bytes": 1378,
+      "Sha256": "1d9171aa12d74c7dc1eb0db87521f2833517330ba4bb2bc1b177257c52c080d0",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 1,
+          "InitialDelay": 7,
+          "Positions": 30,
+          "Loop": 0,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Pro Sound Maker/Dexus - a2.psm.vt2",
+          "Bytes": 40178,
+          "Sha256": "c5b893ac1616a4a63c119c7cbb4725c721ff3654b0bce85e25cdfd4342ef52d8"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Pro Sound Maker/Dexus - a2.psm.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "23392676f7dd56e04fa75d7d44432d891abebd82a869d998fdae0adaffc9b758"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 10517559,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Pro Sound Maker/Dexus - a2.psm.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "f50ef48e1a2f39012a6f4eff411e820f3f726b1238eede82415096826d73d177"
+        }
+      ]
+    },
+    {
+      "Path": "Pro Sound Maker/Dexus - m4.psm",
+      "Bytes": 1815,
+      "Sha256": "c336ccc6fe2976ade97dedb21e9f1edc4ef000379bfb8a3e474589832326c4df",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 1,
+          "InitialDelay": 7,
+          "Positions": 30,
+          "Loop": 0,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Pro Sound Maker/Dexus - m4.psm.vt2",
+          "Bytes": 71566,
+          "Sha256": "2002d8c3e77cef258e906bb5a0b720f18449f574b5a5c014e7bfb8d3d9cc5a83"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Pro Sound Maker/Dexus - m4.psm.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "f1d93d3e340ea7919a73a85088c605ff13a92ded49d4364c80c2b93dfaa218fc"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 12135645,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Pro Sound Maker/Dexus - m4.psm.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "08c96115558b7cbf9a81b41d9e91cf3e9b1fb67c898a2ef779702410d4b91ab0"
+        }
+      ]
+    },
+    {
+      "Path": "Pro Sound Maker/or2.psm",
+      "Bytes": 4101,
+      "Sha256": "280e1433c34a0172fd1eeffba48a9454e8cdb7688723d6634d6c7c2fdb57d73f",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 1,
+          "InitialDelay": 6,
+          "Positions": 32,
+          "Loop": 0,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Pro Sound Maker/or2.psm.vt2",
+          "Bytes": 57115,
+          "Sha256": "7c74191938e19fe9c86b47648a4380ada46baaeea8817269851c439a118fb8d6"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Pro Sound Maker/or2.psm.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "cf500a1fab6953119102fc313b981742569386d12f0d8e993764d29cbfdb04ac"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 11095447,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Pro Sound Maker/or2.psm.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "662ebb685d5450af3cb33b57a604bcdf827a15c1084c5a7f284c40bff13a4b3c"
+        }
+      ]
+    },
+    {
+      "Path": "Pro Tracker 1.xx/Intro by TWIN'S.pt1",
+      "Bytes": 2061,
+      "Sha256": "3de6fba92a5451212d76b9fc26bcbccdf59f23aab2007b3920bb5e589818d7bc",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 1,
+          "InitialDelay": 10,
+          "Positions": 11,
+          "Loop": 0,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Pro Tracker 1.xx/Intro by TWIN'S.pt1.vt2",
+          "Bytes": 21603,
+          "Sha256": "a4538af02c0e0fb60b92b5b4eb4bcd26e23d9e8714e73e9740bc38f94069854f"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Pro Tracker 1.xx/Intro by TWIN'S.pt1.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "7eaa8d5854d1b893466e677e8aeffd154b3d4e2417dfdb6dd0671f8f182573b5"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 5520635,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Pro Tracker 1.xx/Intro by TWIN'S.pt1.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "b8560465393bf605a7429379ceb483caccd2ab45a07f452e657aeeb4534b86fb"
+        }
+      ]
+    },
+    {
+      "Path": "Pro Tracker 2.xx/MEGAHERZ.pt2",
+      "Bytes": 7556,
+      "Sha256": "c97513afe8e4ac83f950fe633f6b017a179cb460a163dd25bd02117fec588cbd",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 1,
+          "InitialDelay": 6,
+          "Positions": 24,
+          "Loop": 0,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Pro Tracker 2.xx/MEGAHERZ.pt2.vt2",
+          "Bytes": 53219,
+          "Sha256": "38e7b3da30f65253d3fb88879b53735b036ea70d26264434b2c40e546c2f88e8"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Pro Tracker 2.xx/MEGAHERZ.pt2.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "4b47852023a883ef83255d8f86b29d082cc4dd10dc0ff04ed9e89bf5645daf55"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 8061536,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Pro Tracker 2.xx/MEGAHERZ.pt2.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "6b3300aa850b3b268ce3224dba630cf8749aabd82e4410183a127f0d29f9c73b"
+        }
+      ]
+    },
+    {
+      "Path": "Pro Tracker 2.xx/RAGE.pt2",
+      "Bytes": 5531,
+      "Sha256": "10170db99492e79b1ec9c078605ba9eab1d63dead006277a7484d19e7dfdbadd",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 1,
+          "InitialDelay": 3,
+          "Positions": 40,
+          "Loop": 0,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Pro Tracker 2.xx/RAGE.pt2.vt2",
+          "Bytes": 69522,
+          "Sha256": "693d5cff576f5f565773e80d4c9192b5edb1537095aa33ef89733c2dcff67ab9"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Pro Tracker 2.xx/RAGE.pt2.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "249e88c6bb6364784beb9be2a963156f80664ed7dd57f56a560462a6869217e8"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 6631263,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Pro Tracker 2.xx/RAGE.pt2.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "03185107ce0fddd8239f621d44b10f56267854159325e5213990bcf4808d6fa9"
+        }
+      ]
+    },
+    {
+      "Path": "Pro Tracker 3.xx/Chuta.pt3",
+      "Bytes": 10000,
+      "Sha256": "8831230765fe3108e9cfda8a723be50c2de9752b1950059137092a13ba8a1455",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 3,
+          "InitialDelay": 4,
+          "Positions": 35,
+          "Loop": 34,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Pro Tracker 3.xx/Chuta.pt3.vt2",
+          "Bytes": 99691,
+          "Sha256": "907da2d5520b09f6cb3a04dd8ef5ce4c7da57b6691ab43630dd78b5caf228cf8"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Pro Tracker 3.xx/Chuta.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "be527c48bc9c2f3c2bf8c91145b7db09e5fd3dc57565c6433016bbe523e083b9"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 7651597,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Pro Tracker 3.xx/Chuta.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "e55e3bafebb8309773560e146335ec74b5c6897fc60109045598c73e7867619a"
+        }
+      ]
+    },
+    {
+      "Path": "Pro Tracker 3.xx/NeOtpusk.pt3",
+      "Bytes": 3480,
+      "Sha256": "e2f34331da66e2ec60e6ecc56586bbf7b4a2634c4fb3c90eab627e3335e38270",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 0,
+          "InitialDelay": 5,
+          "Positions": 35,
+          "Loop": 0,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Pro Tracker 3.xx/NeOtpusk.pt3.vt2",
+          "Bytes": 72901,
+          "Sha256": "5deb9b84e1eb694d720dfe2d4304c84ab03942e534a5fe4e97c1c8ca4a9bd4b2"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Pro Tracker 3.xx/NeOtpusk.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "8b91a0cb549d39b118309986924b03b35a74d13aef460273b36a64dc3224536d"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 9860212,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Pro Tracker 3.xx/NeOtpusk.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "eaca455b3bf16be30f0c451abb9de13f25e7fd1ae3443bc912b4c4abf73b8777"
+        }
+      ]
+    },
+    {
+      "Path": "Pro Tracker 3.xx/TrafOfD.pt3",
+      "Bytes": 11302,
+      "Sha256": "3d18573ce8f74d94638d197a6842e65d459767daae33e3bfe1271e4503dd4c84",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 1,
+          "InitialDelay": 3,
+          "Positions": 118,
+          "Loop": 117,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Pro Tracker 3.xx/TrafOfD.pt3.vt2",
+          "Bytes": 107262,
+          "Sha256": "229ecb9dcbd70559e5634f83c041eda892e618c2ac083be29f59a72aa4c96293"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Pro Tracker 3.xx/TrafOfD.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "6c45176eba346581243ae92b815bf2e91f356cb608dc73c5584aca5f94a5eead"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 20598091,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Pro Tracker 3.xx/TrafOfD.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "ea6b6c8a061645ad22bfdf06ba9e1a3199be5ef90b1f0bfc99c921d44bbd8f2e"
+        }
+      ]
+    },
+    {
+      "Path": "Pro Tracker 3.xx/UckA_!a.pt3",
+      "Bytes": 11049,
+      "Sha256": "90e3d5ce0e6dc22c7b0deddd8b1cb14fc1f6c65d720d293206ed42a45d6dcdef",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 1,
+          "InitialDelay": 3,
+          "Positions": 40,
+          "Loop": 0,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Pro Tracker 3.xx/UckA_!a.pt3.vt2",
+          "Bytes": 93545,
+          "Sha256": "026d8217aa2272fe17a4f8429f8287eb363e731f598f2565020a3e1608cd4ec9"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Pro Tracker 3.xx/UckA_!a.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "76633d29bdd0a64702f1b6f24a1ca744284c269b747a41c2f48c8ba7008293a6"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 8579829,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Pro Tracker 3.xx/UckA_!a.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "082a29db1ff63f90727b452535240464e55d39485f93da64fdc5b294b9fa0c94"
+        }
+      ]
+    },
+    {
+      "Path": "Pro Tracker 3.xx/m_entryO.pt3",
+      "Bytes": 3678,
+      "Sha256": "9cd8651881ed135d0ccc24eb290f66e535cd58613db677fd0aed8334149f1062",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 2,
+          "InitialDelay": 4,
+          "Positions": 18,
+          "Loop": 2,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Pro Tracker 3.xx/m_entryO.pt3.vt2",
+          "Bytes": 32630,
+          "Sha256": "12e536aa5a7b0b7a95393b1b3017cc8cd64d231a6b99d0705a5dfd368543b559"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Pro Tracker 3.xx/m_entryO.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "e559607ca8b99cbbb2177904f945bd042ab4a20592ac3f91fd80af6d240154bc"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 4160792,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Pro Tracker 3.xx/m_entryO.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "c73d3cc8fb45133ec03312cd1b56242ea7abcad9566a98887edeec185697eef3"
+        }
+      ]
+    },
+    {
+      "Path": "SQ-Tracker/Factor6 - giannacrk.sqt",
+      "Bytes": 3074,
+      "Sha256": "8348e0a943cddf8cd6109fd049edb6921b56c63307845113ad487df754a194a3",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 1,
+          "InitialDelay": 3,
+          "Positions": 21,
+          "Loop": 6,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "SQ-Tracker/Factor6 - giannacrk.sqt.vt2",
+          "Bytes": 63552,
+          "Sha256": "6cc2b20f3f21afa668831fc32ab11e1421b1bec5654af82a2fc95a613f0fe01c"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "SQ-Tracker/Factor6 - giannacrk.sqt.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "161365982ebcaf521a359dd3206e06ade713dc2c2121b4270aeb29f566fb85ba"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 3640693,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "SQ-Tracker/Factor6 - giannacrk.sqt.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "fd3bcf1df1ffbeae74e171a254fb87c703d447e56972d1c395f56028ff2ccf91"
+        }
+      ]
+    },
+    {
+      "Path": "SQ-Tracker/Matej Kovalcik - Nothing Else Matters.sqt",
+      "Bytes": 4298,
+      "Sha256": "01678fb8294f0719d8e4e7d0ef63ae3d1e15d46a5b47a26d44a14e3dd64ad5bc",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 1,
+          "InitialDelay": 9,
+          "Positions": 69,
+          "Loop": 0,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "SQ-Tracker/Matej Kovalcik - Nothing Else Matters.sqt.vt2",
+          "Bytes": 66442,
+          "Sha256": "eb191c207ae0fecf754e076dad521c3fe8406f3318b343daebcec8d0b852af27"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "SQ-Tracker/Matej Kovalcik - Nothing Else Matters.sqt.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "6ca1171369dd9c6ba04566fb83e848d667662c4fa86e073b408085fa58d1cd0b"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 12923018,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "SQ-Tracker/Matej Kovalcik - Nothing Else Matters.sqt.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "390748c8d1cd08081619e80e9c63bc6470cc0705b0242533ff410fe258e7ce44"
+        }
+      ]
+    },
+    {
+      "Path": "SQ-Tracker/TDM - freedom.sqt",
+      "Bytes": 3990,
+      "Sha256": "a9393022ce64b71a00edbc85b4a943fc4fa4611e86b3b94ac2f5bc132d911a99",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 1,
+          "InitialDelay": 5,
+          "Positions": 40,
+          "Loop": 0,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "SQ-Tracker/TDM - freedom.sqt.vt2",
+          "Bytes": 100411,
+          "Sha256": "06ef4484f543a2b2f4b768ff043ae4b7dca360b9d601705aad4b2d110e420b55"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "SQ-Tracker/TDM - freedom.sqt.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "d04e2a417c45f3b223a1e902a16a23268cb04124bb561214a6a3cc0ecb2adb8c"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 11557757,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "SQ-Tracker/TDM - freedom.sqt.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "3a76e7a445d33c0052fbe83408a4c7fda728d7c00bd4a9d05e6e15b42dbd15cd"
+        }
+      ]
+    },
+    {
+      "Path": "SQ-Tracker/X-agon_of_Phantasy-Breath-of-air-MOD.sqt",
+      "Bytes": 7754,
+      "Sha256": "79d450b3516972ab47cf22de7e3fca36de767234e3e2a8388a1dd600f1be5967",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 1,
+          "InitialDelay": 3,
+          "Positions": 42,
+          "Loop": 0,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "SQ-Tracker/X-agon_of_Phantasy-Breath-of-air-MOD.sqt.vt2",
+          "Bytes": 119045,
+          "Sha256": "a780fede0195b1e1a7505cc0fc7066e55c95e738cd5ffa69364ba395246ce8f0"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "SQ-Tracker/X-agon_of_Phantasy-Breath-of-air-MOD.sqt.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "fa120a02d2084f55301fc55d42c3cc366e1f5b769c45310a433c8d607d6e55cd"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 9015051,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "SQ-Tracker/X-agon_of_Phantasy-Breath-of-air-MOD.sqt.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "29ef0f833038c340950e83d79b8a0eb395c835cb958eaf9e881e3ad0844653df"
+        }
+      ]
+    },
+    {
+      "Path": "SQ-Tracker/X-agon_of_Phantasy-Check-it.sqt",
+      "Bytes": 10496,
+      "Sha256": "7a75bf6b63bea2b4f171a2d85667123ead14af5d2813e5cfec503374015f3f73",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 1,
+          "InitialDelay": 4,
+          "Positions": 67,
+          "Loop": 0,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "SQ-Tracker/X-agon_of_Phantasy-Check-it.sqt.vt2",
+          "Bytes": 164293,
+          "Sha256": "05b36fc03fc01bb9cc4365c1a00f5d848f88405ccb8e4e495ed00c13920dbd81"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "SQ-Tracker/X-agon_of_Phantasy-Check-it.sqt.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "091a69a8799c294e315b32c6ef79e9be017c9933fc292a14cbd6124c71528847"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 14331620,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "SQ-Tracker/X-agon_of_Phantasy-Check-it.sqt.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "15f4bfca1889b935b03947cca4a6320225e58786708b0208f19bdf24fc6ddfd9"
+        }
+      ]
+    },
+    {
+      "Path": "Sent by AlCo/SNA1+.pt3",
+      "Bytes": 5373,
+      "Sha256": "ac39ffed957a95788ada0b6f29e4295d90d8fc7516b253351dacd2cec26d2b57",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 2,
+          "InitialDelay": 4,
+          "Positions": 22,
+          "Loop": 2,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Sent by AlCo/SNA1+.pt3.vt2",
+          "Bytes": 62040,
+          "Sha256": "820d10e70ea3afc3dfb4ad60c1b52738198212d522bd69f3779876c83f8aaae1"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Sent by AlCo/SNA1+.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "f308f1ea3e2403427b8cc334f5934a3c01655d462bc9765706aaec8daef6def7"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 5085414,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Sent by AlCo/SNA1+.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "867017b8d437d4eb7bb798c4e722d9bc807651aa7cc5244ea3df61c36a02236b"
+        }
+      ]
+    },
+    {
+      "Path": "Sent by Shiru Otaku/smario.pt3",
+      "Bytes": 2538,
+      "Sha256": "5bb7ca5c3f3b9a197b586ce09c5033a0b2296afd11841f6d3bd4b097e1b56bad",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 1,
+          "InitialDelay": 3,
+          "Positions": 10,
+          "Loop": 0,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Sent by Shiru Otaku/smario.pt3.vt2",
+          "Bytes": 25899,
+          "Sha256": "bd007cfc17c74d44f284f486678a84527e05d561f58f0670aa7e2a904a564123"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Sent by Shiru Otaku/smario.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "aec13d3a21b05814d0809c0bfffe2bad8380660b75fd96862715aaf74e93f797"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 1733663,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Sent by Shiru Otaku/smario.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "ef9fb27c037d9ecef4d1b25c40198461daa2bcb535ab8ac19113f0981d3fd1b3"
+        }
+      ]
+    },
+    {
+      "Path": "Sent by macros/!_can_be.pt3",
+      "Bytes": 5724,
+      "Sha256": "4fdd0dd8e3a14893daacf9cee561fd3bdb3ca06d9ee98844b1cbc2a3b6644c2d",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 2,
+          "InitialDelay": 3,
+          "Positions": 44,
+          "Loop": 40,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Sent by macros/!_can_be.pt3.vt2",
+          "Bytes": 41233,
+          "Sha256": "6bdd41fe365d1a5332fa8f1424bff53c6d1ece2c1fa208ba62a5c7a0ef2adf3b"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Sent by macros/!_can_be.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "b7349849ac30d60709cbcf622c0f134e1f60593d99775c82d64b133bf13ce9da"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 4854258,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Sent by macros/!_can_be.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "642345e98b86d89862031429e17e5ff75d77562c07c32a3acf96bda80afb6a07"
+        }
+      ]
+    },
+    {
+      "Path": "Sent by macros/!ndiffer.pt3",
+      "Bytes": 6392,
+      "Sha256": "736125b544c607fffac06c8ed458836ea1d5c560463c6676e0b6f0742c15405b",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 2,
+          "InitialDelay": 3,
+          "Positions": 21,
+          "Loop": 3,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Sent by macros/!ndiffer.pt3.vt2",
+          "Bytes": 33749,
+          "Sha256": "adcf7182b0af576188cd6ab023a7a9918e68a05eae29467f03b3ad659bce72d8"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Sent by macros/!ndiffer.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "3b7db918a6a89b6c59959eab039bbba01790aa24e2c2c0bca9cefb4c355f7365"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 5038460,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Sent by macros/!ndiffer.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "e55a820ca0383473125398d991ec17c80c0981fa9f11c4a8a49064e491471ffd"
+        }
+      ]
+    },
+    {
+      "Path": "Sent by macros/After2.pt3",
+      "Bytes": 3732,
+      "Sha256": "18d517a6679fdc2f9a4af777f40d985e8bf7506079a4201a6190812db6677409",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 0,
+          "InitialDelay": 5,
+          "Positions": 19,
+          "Loop": 0,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Sent by macros/After2.pt3.vt2",
+          "Bytes": 29779,
+          "Sha256": "d721f82b425efa107928b8c2315c9e529c835d7e5f774465cd7d7f7de2e4e822"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Sent by macros/After2.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "f403ab5aac7be5952e8f883086915a7521fcd803e151be45c7cf490aecae24f4"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 4984283,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Sent by macros/After2.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "eb25f690f5e6b412b61aad22876fccb022745b8800bdd1b471698b3244c321ee"
+        }
+      ]
+    },
+    {
+      "Path": "Sent by macros/Backhome.pt3",
+      "Bytes": 2721,
+      "Sha256": "72b97308e1bdc461f7e01c53eeb87937b7144494b183d26bab11da15776fac1a",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 0,
+          "InitialDelay": 5,
+          "Positions": 15,
+          "Loop": 3,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Sent by macros/Backhome.pt3.vt2",
+          "Bytes": 27252,
+          "Sha256": "5ce22b55346a1f223b948f4ba3e3e19fb5d5d90e6cb2aaf4188ebf812dab1dd1"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Sent by macros/Backhome.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "37e3f8e18bee5be8745111b41d4465fbbca1be965386d1275dfc31b2b07d842d"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 4189687,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Sent by macros/Backhome.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "e1e5d524e44bddf74254491f3325fd32b868dcad759be02d1364d7f3a38a5d48"
+        }
+      ]
+    },
+    {
+      "Path": "Sent by macros/Beg!nsum.pt3",
+      "Bytes": 5398,
+      "Sha256": "514929d6747b3b3a55595c93099c0817cf67b9342eb0d701909bfb8f68e0d01e",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 2,
+          "InitialDelay": 6,
+          "Positions": 21,
+          "Loop": 5,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Sent by macros/Beg!nsum.pt3.vt2",
+          "Bytes": 39248,
+          "Sha256": "7f1fd3dddc53e0e8dc3a528404c3803c0cfe174c76b37d30bbc36b920c8bf559"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Sent by macros/Beg!nsum.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "eae1c8922243437fce661eb15c415381cd163814c16acb779223c78faffa3145"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 5228080,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Sent by macros/Beg!nsum.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "08b1bee6b68d1c2958f7b107a6f7fb6156a5329297148fc58ea1376c38105b27"
+        }
+      ]
+    },
+    {
+      "Path": "Sent by macros/Fret.pt3",
+      "Bytes": 2098,
+      "Sha256": "8d904576af1a884ee848c5006138f74c7d315881378a5e5a202ac32d60b59518",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 2,
+          "InitialDelay": 3,
+          "Positions": 16,
+          "Loop": 4,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Sent by macros/Fret.pt3.vt2",
+          "Bytes": 38486,
+          "Sha256": "e20e409bcfb823374579ad6f1e2b94fe3452afbc7da769fb9480dc9e3e9eb71f"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Sent by macros/Fret.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "2778c5d3cc4ebbcfff23d231312bcd815da5a07180101009b96820409632aa65"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 2773862,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Sent by macros/Fret.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "3d1f1e3085c5ded022af19ab26e92b4f37c44408e2a979ae7e5bb7dd64e831f3"
+        }
+      ]
+    },
+    {
+      "Path": "Sent by macros/Golubka.pt3",
+      "Bytes": 4144,
+      "Sha256": "607712ebac056f40f37d63cfb475267222b62c3dbd1d815b169db247a1b419d4",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 1,
+          "InitialDelay": 6,
+          "Positions": 22,
+          "Loop": 1,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Sent by macros/Golubka.pt3.vt2",
+          "Bytes": 58935,
+          "Sha256": "f70b329496e4501e1af0f2807188c833f9d007770a978c69500c86539786cd11"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Sent by macros/Golubka.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "08425f0f7000a33731184908f3b6d4aacd0951fa0000f8908fe7125bcac74a93"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 7324729,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Sent by macros/Golubka.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "f66ef8451e91fac508a43dca98976be7467bac7d1832b1a77be46c7eb3701fbb"
+        }
+      ]
+    },
+    {
+      "Path": "Sent by macros/Ma9w!nds.pt3",
+      "Bytes": 2637,
+      "Sha256": "3873cf6abddcd6789e5adb72421fe18e304415084c187cae48cc5d44a81d5e09",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 2,
+          "InitialDelay": 3,
+          "Positions": 10,
+          "Loop": 2,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Sent by macros/Ma9w!nds.pt3.vt2",
+          "Bytes": 25387,
+          "Sha256": "b3f824473a80fe417b372e89ace95f92ffc0eb15588c05a3cb406b9c9bcc52c2"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Sent by macros/Ma9w!nds.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "75ebd93ebf96bf4cb74242473e204039bab6c1a48e23e8d261b559fc7eb7261d"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 2311551,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Sent by macros/Ma9w!nds.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "2bcdb5674a6cb4ebd3288d1f63d6940a3225b58b81619575dbd1f1520aa69fd5"
+        }
+      ]
+    },
+    {
+      "Path": "Sent by macros/Minimal.pt3",
+      "Bytes": 3981,
+      "Sha256": "89d53c86cb6e18d02be1820a5d9af68c5757bd4cb256f5f4195cc3ff925a01a4",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 2,
+          "InitialDelay": 4,
+          "Positions": 22,
+          "Loop": 0,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Sent by macros/Minimal.pt3.vt2",
+          "Bytes": 56351,
+          "Sha256": "936689eab5539a7262de6e400b641ae7c67afc4541cdcba3a4a249dab3f2c1e3"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Sent by macros/Minimal.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "db1ec13c8c2e619993f63ee6e443c1c67926a6ab180294af579d00e7f1fc4c29"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 5085414,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Sent by macros/Minimal.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "43e006f3cd6cba92d3740b88d0d30a574eeae1c31894ccc644208cf5ff59da69"
+        }
+      ]
+    },
+    {
+      "Path": "Sent by macros/Morensh.pt3",
+      "Bytes": 2802,
+      "Sha256": "56042d05587070c7137fda6b40a389d10ae7680594c44195d2d9e13ad56b382d",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 2,
+          "InitialDelay": 3,
+          "Positions": 12,
+          "Loop": 0,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Sent by macros/Morensh.pt3.vt2",
+          "Bytes": 32636,
+          "Sha256": "447adf2560f8ee764d142274e6cc6425af080eb40f6ae8075d72007c8a67ad9b"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Sent by macros/Morensh.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "a405307acb8f181a5c4dfdf5298745ab09984097399c2c9f12d48a9c3f677ab9"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 2080396,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Sent by macros/Morensh.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "5a841641451d029a5de4e84264ceb4b888f2bf6328b75ccb5941f2d88d2a02f9"
+        }
+      ]
+    },
+    {
+      "Path": "Sent by macros/Mysong.pt3",
+      "Bytes": 5080,
+      "Sha256": "bf8896f8ecf5b31a06573187a1ea0d3fbe5782c90f74ec055c93344d89768244",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 2,
+          "InitialDelay": 3,
+          "Positions": 35,
+          "Loop": 0,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Sent by macros/Mysong.pt3.vt2",
+          "Bytes": 55525,
+          "Sha256": "10e6c6b93bdf54abfbb5b51bc2ee43ed37ce7ad521e8371c613ebcd2e4523352"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Sent by macros/Mysong.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "107c6f77da2f68794d228cae346e93cf3f1bfe2e58c96a0aaa76d1b747841321"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 6067823,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Sent by macros/Mysong.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "6b1a9ae4fea60a0cde144c8a0cda52da20e47a432f65f9d618b46817e4d5b8f3"
+        }
+      ]
+    },
+    {
+      "Path": "Sent by macros/Naylc-o2.pt3",
+      "Bytes": 2931,
+      "Sha256": "1d8ad7a712b1958ad9bc181d5909b5bf74959f9e2b722c3164a4d10278a61fb4",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 2,
+          "InitialDelay": 4,
+          "Positions": 28,
+          "Loop": 2,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Sent by macros/Naylc-o2.pt3.vt2",
+          "Bytes": 45975,
+          "Sha256": "017d01f8cdb73c61aff8272484376475a6fdec5381296c8c856ae28d8f14cb4d"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Sent by macros/Naylc-o2.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "0cc6c07fc620774477c07e0a0fd44a109de35551ad3ca8314faaa1a79421f7b6"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 6241189,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Sent by macros/Naylc-o2.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "d607827b7746630bc0128b929ead8d24b896ca27fd8d24bd5ea3c930e05341bf"
+        }
+      ]
+    },
+    {
+      "Path": "Sent by macros/Oblaka.pt3",
+      "Bytes": 9347,
+      "Sha256": "1ea35017f2be498510373ecf5571b76abcb7494534acf3375813e4d84fc660f6",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 1,
+          "InitialDelay": 6,
+          "Positions": 32,
+          "Loop": 0,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Sent by macros/Oblaka.pt3.vt2",
+          "Bytes": 65942,
+          "Sha256": "a374af85c1a53dec31850994344a661b5404a74d33f95b143289588e421f7187"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Sent by macros/Oblaka.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "0e041bba54b2d8609d1f0009ab31de337af23e0dc5b6d02913b6a3480ea5aa8d"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 10169021,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Sent by macros/Oblaka.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "9d98e7f1325133361daa3f3423223a2562615d0c20248b7d1fe98732998ff4a1"
+        }
+      ]
+    },
+    {
+      "Path": "Sent by macros/Perseve.pt3",
+      "Bytes": 4026,
+      "Sha256": "97976e937b07c481ae6cfeb948f241003fbe4d0944b8333c94101bcbee583b48",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 2,
+          "InitialDelay": 3,
+          "Positions": 36,
+          "Loop": 4,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Sent by macros/Perseve.pt3.vt2",
+          "Bytes": 52528,
+          "Sha256": "1ec03963700ffd1c2d60f07025a1ab95e190db69ef52e5c7e2670a8bcdc47690"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Sent by macros/Perseve.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "46dd5db969c593a3876c15fc5985024da8a7069624b4f0094ec500c5421d849b"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 6241189,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Sent by macros/Perseve.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "f5fcaf0c30bf5ae95fa8370f6f9c90c5b7d70fdca58834e79543cc4bed495e77"
+        }
+      ]
+    },
+    {
+      "Path": "Sent by macros/Reaofno!.pt3",
+      "Bytes": 8290,
+      "Sha256": "25b302ac54c177098692d77174b3126a9aeb0475ca1ba11f9eb48fb2bcaf27f1",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 2,
+          "InitialDelay": 3,
+          "Positions": 32,
+          "Loop": 4,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Sent by macros/Reaofno!.pt3.vt2",
+          "Bytes": 55605,
+          "Sha256": "af5ddd88eee84cd45dddb1116fcd218a91879ffe15ccc9b42045a88b66baedcb"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Sent by macros/Reaofno!.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "c246c23d96c3c3ad321e7e4476356362e784924a47f20fa03c11b08a3dc22e1a"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 6934654,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Sent by macros/Reaofno!.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "19be9603275a8d180e6a50dd331291076a450917958dabfb64560f1fb6bafa06"
+        }
+      ]
+    },
+    {
+      "Path": "Sent by macros/Red_cap.pt3",
+      "Bytes": 3365,
+      "Sha256": "acc3f07d914d6ad5efde7f1916695009b4fac9de9196d242212149480e4359b5",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 1,
+          "InitialDelay": 3,
+          "Positions": 7,
+          "Loop": 0,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Sent by macros/Red_cap.pt3.vt2",
+          "Bytes": 18085,
+          "Sha256": "bc593eb3fbf3bb7322c04e917886c49b02dc45a3147043c7cf20856204de5d16"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Sent by macros/Red_cap.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "a1594f1f5ce2c357a02993444b154fe2958f03969f8c1f388535a590bb704f73"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 2065949,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Sent by macros/Red_cap.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "c90180067558dcca0c47c87c88fc1a06f0dc202a59fb8f4e8a2200b6b101cdb6"
+        }
+      ]
+    },
+    {
+      "Path": "Sent by macros/Soulomat.pt3",
+      "Bytes": 4732,
+      "Sha256": "cc70372b22e6f0effcc11b8e2eb79828ba7c8c42bec2eb77ecb8a0dc5bb03946",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 2,
+          "InitialDelay": 3,
+          "Positions": 13,
+          "Loop": 5,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Sent by macros/Soulomat.pt3.vt2",
+          "Bytes": 29362,
+          "Sha256": "ce0724813d20b83084dd16eca32bc10fe175a1ba526482a3afb6f6ce315fd264"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Sent by macros/Soulomat.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "dd5a018493d665e3d1fd3c1bde2856bf28146b8c1c36a1037ce14910f72bdaca"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 2465053,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Sent by macros/Soulomat.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "b5bdeeeffb66d60e64506cbe53b96b6c07667dd979dc24de97653697581deeb3"
+        }
+      ]
+    },
+    {
+      "Path": "Sent by macros/Specific.pt3",
+      "Bytes": 7021,
+      "Sha256": "83b9842bf871e972662b404d2a1cfbb544d4e14d9752c12901943737c579aee3",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 0,
+          "InitialDelay": 5,
+          "Positions": 17,
+          "Loop": 0,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Sent by macros/Specific.pt3.vt2",
+          "Bytes": 44209,
+          "Sha256": "f35c46e52dc061752740a72cf29a60ebf66f01898fbf4dd926feda30f5b1adc0"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Sent by macros/Specific.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "a5ba09366abc87dab1a89bb317b567651fd02f59f61e7decea13107c975f7363"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 4953583,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Sent by macros/Specific.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "8ccef054eab0ad0b413aa0b5b6ba65e6eea9bf75563fee511eaafc9a073e1436"
+        }
+      ]
+    },
+    {
+      "Path": "Sound Tracker Pro/Hacker KAY & Nikita - Whisper.stp",
+      "Bytes": 2514,
+      "Sha256": "e9844221015aba560b597e95c5c3abc5cd0ec035543f9e23157634b8ad49d002",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 1,
+          "InitialDelay": 8,
+          "Positions": 14,
+          "Loop": 0,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Sound Tracker Pro/Hacker KAY & Nikita - Whisper.stp.vt2",
+          "Bytes": 36023,
+          "Sha256": "ee1bd31ca3b6105259db3760c706560f1a776879e3a282e86a1607c29a00c5df"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Sound Tracker Pro/Hacker KAY & Nikita - Whisper.stp.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "c3db0e1c9bac5d2938aa265f9591d58dfd54ec82e6440a79bb2bb0d21064be10"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 6472344,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Sound Tracker Pro/Hacker KAY & Nikita - Whisper.stp.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "0b52521178ee4e60e8290060aea203b79d3d5b3b927d5de20d8bc872ef33fcf7"
+        }
+      ]
+    },
+    {
+      "Path": "Sound Tracker Pro/ZXRevu2_3.stp",
+      "Bytes": 4076,
+      "Sha256": "37cfe06f410d2b82d561aa75f40e12c3e6533e5b50dd20c4972a4563a0133a61",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 1,
+          "InitialDelay": 5,
+          "Positions": 24,
+          "Loop": 0,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Sound Tracker Pro/ZXRevu2_3.stp.vt2",
+          "Bytes": 64134,
+          "Sha256": "c50957c7adba42b8fc90c52673abc113156d130cc20db9d4c01f39383c84fe26"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Sound Tracker Pro/ZXRevu2_3.stp.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "c0a302c8f86b55ac7b7ab30cbfe78ecd54713612755f6fd9fea17c6ff0a78226"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 6934654,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Sound Tracker Pro/ZXRevu2_3.stp.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "a6ac0c9311ae001714b9619f99a50b317eda6c5e1ca03a0a1e96ca72237b7217"
+        }
+      ]
+    },
+    {
+      "Path": "Sound Tracker/Sergey Bulba - Again.stc",
+      "Bytes": 4734,
+      "Sha256": "ffac8ddbe5f15cb478048bf7faf96bf7e1cfe4e43fe0eb9216812327689d5044",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 1,
+          "InitialDelay": 6,
+          "Positions": 22,
+          "Loop": 0,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Sound Tracker/Sergey Bulba - Again.stc.vt2",
+          "Bytes": 66805,
+          "Sha256": "e77cdf6cb6939e22dffbd95cf3fc92f4db1c1ed25a424933c9ed826c53114e45"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Sound Tracker/Sergey Bulba - Again.stc.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "3dd9a2c18980b65875831a4d40d95a741b56ec7ce387ff190e51a5743381eb05"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 7628120,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Sound Tracker/Sergey Bulba - Again.stc.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "25a033f985387c6c3329c983b9a0a1078fd8b01f7893628b162fb42104b35765"
+        }
+      ]
+    },
+    {
+      "Path": "Turbo-Sound/BallQuest2 ver 001.vt2",
+      "Bytes": 91082,
+      "Sha256": "3caaa2c9c9b23f2f722ba83a181831738f53b8324bee5dbac2452aeb9a0278ff",
+      "Loader": "rejected",
+      "Error": "WaveOutAPI.LoadTrackerModule returned false",
+      "ChipCount": 0,
+      "UiPrompts": [
+        "MessageBox[Text Module Loader Error]: Error in Line 2 -> OK"
+      ]
+    },
+    {
+      "Path": "Turbo-Sound/BallQuest2.pt3",
+      "Bytes": 7580,
+      "Sha256": "246a3e44947067190cf1e949ebe34d677627ef8c160f60d25c1eb6aadcfda409",
+      "Loader": "ok",
+      "ChipCount": 2,
+      "LoaderChipCount": 2,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 2,
+          "NoteTable": 2,
+          "InitialDelay": 6,
+          "Positions": 15,
+          "Loop": 0,
+          "HasHeader": false
+        },
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 2,
+          "NoteTable": 2,
+          "InitialDelay": 6,
+          "Positions": 15,
+          "Loop": 0,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Turbo-Sound/BallQuest2.pt3.1.vt2",
+          "Bytes": 45886,
+          "Sha256": "9cb5250e309f85873e6259fdab96515cf910f517f5959836b1107b5cd692cee2"
+        },
+        {
+          "File": "Turbo-Sound/BallQuest2.pt3.2.vt2",
+          "Bytes": 45874,
+          "Sha256": "73ffacc302c3a669f5ffdee10c40c47669c974a380ac2f5b0ac7dbd72f57f6d5"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Turbo-Sound/BallQuest2.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "4350e5cdb3c496ffe06c7660ce0fcfda53b94012c7c8d169b481c0211e1b6314"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 4859676,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Turbo-Sound/BallQuest2.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "9fe35052774b2d837219564a5e35bb01a830c71a6d77d415211069885bfa2212"
+        }
+      ]
+    },
+    {
+      "Path": "Turbo-Sound/BallQuest3.pt3",
+      "Bytes": 5343,
+      "Sha256": "c355dd9fb7564058102e1235bb89f3677ad5e190b309d5451231d3bc37def5e1",
+      "Loader": "ok",
+      "ChipCount": 2,
+      "LoaderChipCount": 2,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 2,
+          "NoteTable": 2,
+          "InitialDelay": 3,
+          "Positions": 13,
+          "Loop": 1,
+          "HasHeader": false
+        },
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 2,
+          "NoteTable": 2,
+          "InitialDelay": 3,
+          "Positions": 13,
+          "Loop": 1,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Turbo-Sound/BallQuest3.pt3.1.vt2",
+          "Bytes": 45899,
+          "Sha256": "6a57fb0c71f8039549f6433147193c2fd258589d420d5f61d616ee4a55a42c2d"
+        },
+        {
+          "File": "Turbo-Sound/BallQuest3.pt3.2.vt2",
+          "Bytes": 45887,
+          "Sha256": "8a0673cdb48b17de0ae114de1d9e99ab9c76212a143d4a40219f8acd6440c25d"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Turbo-Sound/BallQuest3.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "7c05045f7c3f99eac4fb96cb89197efb998859868266387153a854bd9f0a7b26"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 2167079,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Turbo-Sound/BallQuest3.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "9a5f54e822abd6578ecca0174e0d36c3c6c7ab8ca29816fcd57c89eadda4d67b"
+        }
+      ]
+    },
+    {
+      "Path": "Turbo-Sound/DncDick.pt3",
+      "Bytes": 6053,
+      "Sha256": "4d88a4997ff5c48b61cf6774c259b5a8b5119f12a60cce7837383aea31c17dc7",
+      "Loader": "ok",
+      "ChipCount": 2,
+      "LoaderChipCount": 2,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 2,
+          "InitialDelay": 3,
+          "Positions": 33,
+          "Loop": 0,
+          "HasHeader": true
+        },
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 2,
+          "InitialDelay": 3,
+          "Positions": 33,
+          "Loop": 0,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Turbo-Sound/DncDick.pt3.1.vt2",
+          "Bytes": 32795,
+          "Sha256": "317b580bfe0324015c2132c36ac0a4fd13e767ee672329ab16be8994b1fda250"
+        },
+        {
+          "File": "Turbo-Sound/DncDick.pt3.2.vt2",
+          "Bytes": 35971,
+          "Sha256": "93ee83c2ae277f33abb0f35fc24cb053ecda82ca4136b7b3f449dc21922e545f"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Turbo-Sound/DncDick.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "1db644d19195f5f14523fae9b8f171885099fb6a05856c9113635436be62cc53"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 5721090,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Turbo-Sound/DncDick.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "6acda3ded3ae8568422f720f1d2523a7792c91792863a6327295503f219bbcb3"
+        }
+      ]
+    },
+    {
+      "Path": "Turbo-Sound/Factor6 - Cover of 'Hung Up' by Madonna (2xAY ACB).sqt",
+      "Bytes": 13424,
+      "Sha256": "c29c7b62dd3b415564786b3c5023eedf2e374f8681fd4600b3540f9630b0a555",
+      "Loader": "ok",
+      "ChipCount": 2,
+      "LoaderChipCount": 2,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 1,
+          "InitialDelay": 6,
+          "Positions": 45,
+          "Loop": 0,
+          "HasHeader": true
+        },
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 1,
+          "InitialDelay": 6,
+          "Positions": 45,
+          "Loop": 0,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Turbo-Sound/Factor6 - Cover of 'Hung Up' by Madonna (2xAY ACB).sqt.1.vt2",
+          "Bytes": 76764,
+          "Sha256": "6455ce2500738272eddf7e0bfb783959a63fd67b8d03e6780ec0be51ebb7e66b"
+        },
+        {
+          "File": "Turbo-Sound/Factor6 - Cover of 'Hung Up' by Madonna (2xAY ACB).sqt.2.vt2",
+          "Bytes": 114211,
+          "Sha256": "8783e94c20dff7acfabceb5fe54193eb410a69c704784ea9cf18adcf85312773"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Turbo-Sound/Factor6 - Cover of 'Hung Up' by Madonna (2xAY ACB).sqt.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "72083321f2fbdb48de87f838a367e163da4d25a03a347e9adcf671040ab4a2da"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 15429607,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Turbo-Sound/Factor6 - Cover of 'Hung Up' by Madonna (2xAY ACB).sqt.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "2fd7e8dd5d03d7668c1d21be0795fcf9671e3b3d037dba5c0cd8aa5bf6ea4c65"
+        }
+      ]
+    },
+    {
+      "Path": "Turbo-Sound/Minik.pt3",
+      "Bytes": 8020,
+      "Sha256": "03dd2b5c2b2a3d10527416a195322235d8adaabbe3c41ac15c451b32321f159b",
+      "Loader": "ok",
+      "ChipCount": 2,
+      "LoaderChipCount": 2,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 2,
+          "InitialDelay": 3,
+          "Positions": 28,
+          "Loop": 0,
+          "HasHeader": true
+        },
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 2,
+          "InitialDelay": 3,
+          "Positions": 28,
+          "Loop": 0,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Turbo-Sound/Minik.pt3.1.vt2",
+          "Bytes": 55799,
+          "Sha256": "e11a9e8f35632758f9bf9fa8b81364487c4a0ce895df38b7a4f0f5d6d94cfd51"
+        },
+        {
+          "File": "Turbo-Sound/Minik.pt3.2.vt2",
+          "Bytes": 55617,
+          "Sha256": "c9ac26d83bc902cd22d5e1fb92e3c92a2ab2281712baea7b782dba4493b3b6df"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Turbo-Sound/Minik.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "9b40bbb23e8111aa690f28da027edd3338cdcdd28a069ca77d7001d2e4efcfec"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 4767575,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Turbo-Sound/Minik.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "347dfb79b6eeb4cf88f988978b8fcddf3744f3cf02cbadf8f64417964afecc3a"
+        }
+      ]
+    },
+    {
+      "Path": "Turbo-Sound/Shiru Otaku/cast.txt",
+      "Bytes": 29965,
+      "Sha256": "ec083450cdd47fc3323fcce2ffd06f8d37d8ca0a3574dbfc6bd3dd59a6bb6267",
+      "Loader": "ok",
+      "ChipCount": 2,
+      "LoaderChipCount": 2,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 2,
+          "InitialDelay": 6,
+          "Positions": 4,
+          "Loop": 0,
+          "HasHeader": true
+        },
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 2,
+          "InitialDelay": 6,
+          "Positions": 4,
+          "Loop": 0,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Turbo-Sound/Shiru Otaku/cast.txt.1.vt2",
+          "Bytes": 15073,
+          "Sha256": "d2bbc0cd8e52206663106df9f91aa466bd567a3fdabfe156396f2427f73bf2eb"
+        },
+        {
+          "File": "Turbo-Sound/Shiru Otaku/cast.txt.2.vt2",
+          "Bytes": 15234,
+          "Sha256": "6a30bd9ed990e396d296ecd7f92b75df8977d472039a6a14130d65839c6d1577"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Turbo-Sound/Shiru Otaku/cast.txt.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "dc049022699b2fb7381e0a67e03b199b272fd9a6de35b1773ea0d38271d9f274"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 1386931,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Turbo-Sound/Shiru Otaku/cast.txt.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "7485382d59f7d930a66444a113574a356fcd2c9d3d355f2540c6bcdf53c831f0"
+        }
+      ]
+    },
+    {
+      "Path": "Turbo-Sound/Shiru Otaku/ddr.txt",
+      "Bytes": 79366,
+      "Sha256": "2466cbab1d7f11aecfb59f967ab9309b84b8ee550137a031806d24077e56c120",
+      "Loader": "ok",
+      "ChipCount": 2,
+      "LoaderChipCount": 2,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 2,
+          "InitialDelay": 2,
+          "Positions": 16,
+          "Loop": 0,
+          "HasHeader": true
+        },
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 2,
+          "InitialDelay": 2,
+          "Positions": 16,
+          "Loop": 0,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Turbo-Sound/Shiru Otaku/ddr.txt.1.vt2",
+          "Bytes": 38403,
+          "Sha256": "9cbe167557573bfbe0e50bafd0ef71d564a5d50c0fbb30a77e48be520a3f886c"
+        },
+        {
+          "File": "Turbo-Sound/Shiru Otaku/ddr.txt.2.vt2",
+          "Bytes": 41935,
+          "Sha256": "afaa42137dbac156f67125d1a7345f11ffb3296a28aef4a5693baddd4b679815"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Turbo-Sound/Shiru Otaku/ddr.txt.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "cc65ebe0df6d4159346040278e5eaa965cb708f540081d46976a1b8e2e63e56b"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 1849241,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Turbo-Sound/Shiru Otaku/ddr.txt.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "3eef580e9fefcfcb7b673722e5fa25b4c03b975fa1c671bcd6d7449527159ebc"
+        }
+      ]
+    },
+    {
+      "Path": "Turbo-Sound/Shiru Otaku/jts.txt",
+      "Bytes": 58135,
+      "Sha256": "e3e2d2136d0a2c87df50266ecd81a5a13b8d6a2b200911a7be4d608ffd885fb6",
+      "Loader": "ok",
+      "ChipCount": 2,
+      "LoaderChipCount": 2,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 2,
+          "InitialDelay": 5,
+          "Positions": 8,
+          "Loop": 0,
+          "HasHeader": true
+        },
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 2,
+          "InitialDelay": 5,
+          "Positions": 8,
+          "Loop": 0,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Turbo-Sound/Shiru Otaku/jts.txt.1.vt2",
+          "Bytes": 28836,
+          "Sha256": "9c2e9ee71de6dc9c28a4240a822217059f5d70e79cfc8532c6a68f50b1888904"
+        },
+        {
+          "File": "Turbo-Sound/Shiru Otaku/jts.txt.2.vt2",
+          "Bytes": 29655,
+          "Sha256": "7ac98c48ca225319d98501c1a4e3213f491664ddb823d794f1cffd294dc7cb4b"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Turbo-Sound/Shiru Otaku/jts.txt.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "c212dde1560ccbab74ce6cb1b9f1b9afcdf251cf942349f17a4f2814a8632af3"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 2311551,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Turbo-Sound/Shiru Otaku/jts.txt.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "0956b731590e18a6885e1d2a81559f9c7fd5f125eb0fdc4ef3b8e59ebaf9f796"
+        }
+      ]
+    },
+    {
+      "Path": "Turbo-Sound/Shiru Otaku/pb.txt",
+      "Bytes": 30179,
+      "Sha256": "210af98ac862994189afc3f1f744eb731af861b5e78d75a6b65953f1c5f136b7",
+      "Loader": "ok",
+      "ChipCount": 2,
+      "LoaderChipCount": 2,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 2,
+          "InitialDelay": 6,
+          "Positions": 4,
+          "Loop": 0,
+          "HasHeader": true
+        },
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 2,
+          "InitialDelay": 6,
+          "Positions": 4,
+          "Loop": 0,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Turbo-Sound/Shiru Otaku/pb.txt.1.vt2",
+          "Bytes": 15311,
+          "Sha256": "30f01f802d12ec33f7cf1ea5503c41cea39625297e07aab9ba7814226ec7d1ce"
+        },
+        {
+          "File": "Turbo-Sound/Shiru Otaku/pb.txt.2.vt2",
+          "Bytes": 15188,
+          "Sha256": "0be90949833ea1f34b6921011c578076ee8a63c9c3dedead0aed9a75bfd51a02"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Turbo-Sound/Shiru Otaku/pb.txt.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "177e830970d27f8e4d07a68c917ad8b00c512628d7deaba619e06d02da3420dc"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 1386931,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Turbo-Sound/Shiru Otaku/pb.txt.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "22d2524dd98d11074ee2c4ac1ccf0b1c4eda0393a739c7e0db5534f8e8822946"
+        }
+      ]
+    },
+    {
+      "Path": "Turbo-Sound/WeBberTS.pt3",
+      "Bytes": 2787,
+      "Sha256": "fab0138664cf2d9d597c25cc5bfe0547f94c7e1c9186501fd880d0cdb7ffc670",
+      "Loader": "ok",
+      "ChipCount": 2,
+      "LoaderChipCount": 2,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 2,
+          "NoteTable": 1,
+          "InitialDelay": 6,
+          "Positions": 12,
+          "Loop": 3,
+          "HasHeader": false
+        },
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 2,
+          "NoteTable": 1,
+          "InitialDelay": 6,
+          "Positions": 12,
+          "Loop": 3,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Turbo-Sound/WeBberTS.pt3.1.vt2",
+          "Bytes": 32156,
+          "Sha256": "fd63f8f5e6bbf9d2d95cf0b6ad8c85ba3e994f5b43e95ee09811c238b470266c"
+        },
+        {
+          "File": "Turbo-Sound/WeBberTS.pt3.2.vt2",
+          "Bytes": 32144,
+          "Sha256": "1f70eb61653114de0646f9a7ffab8b65e2e8512348acaf23b8fd09c6657452d3"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Turbo-Sound/WeBberTS.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "88b2fdbd85c0ac0dbc54c4271f8bacb444f4d74b0a66b0fd581406d7b2c3a92c"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 3424888,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Turbo-Sound/WeBberTS.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "f6ef443e09dbd136b621f9a0e38daf08a54e845b148a1826dd92d48c91950709"
+        }
+      ]
+    },
+    {
+      "Path": "Turbo-Sound/X-agon_of_Phantasy-Breath-of-air-6chan-MOD.sqt",
+      "Bytes": 11168,
+      "Sha256": "4fb8cf1634d371d500342439da98ad11121c08ea6adcdf2d0dfdc5a827e1753a",
+      "Loader": "ok",
+      "ChipCount": 2,
+      "LoaderChipCount": 2,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 1,
+          "InitialDelay": 3,
+          "Positions": 42,
+          "Loop": 0,
+          "HasHeader": true
+        },
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 1,
+          "InitialDelay": 3,
+          "Positions": 42,
+          "Loop": 0,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Turbo-Sound/X-agon_of_Phantasy-Breath-of-air-6chan-MOD.sqt.1.vt2",
+          "Bytes": 118706,
+          "Sha256": "0bb1fd15eec09cb03b2457e367b6c66c63390a601afb02379e1c659591d46cf9"
+        },
+        {
+          "File": "Turbo-Sound/X-agon_of_Phantasy-Breath-of-air-6chan-MOD.sqt.2.vt2",
+          "Bytes": 70186,
+          "Sha256": "4afa5d128ed16a9b0db77d2bc3cda9317472a5238378aec016375569acab4d4c"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Turbo-Sound/X-agon_of_Phantasy-Breath-of-air-6chan-MOD.sqt.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "9f52297017d7931664cd3ce3a4a2b39b2317614a1f20faa253a170032987f9a0"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 9015051,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Turbo-Sound/X-agon_of_Phantasy-Breath-of-air-6chan-MOD.sqt.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "67958aa878730dcaaff09f5c79e17b9f3f371683c2fef3bce075f6ba37e2d927"
+        }
+      ]
+    },
+    {
+      "Path": "Turbo-Sound/long_day.pt3",
+      "Bytes": 2224,
+      "Sha256": "0e346bacfa4b02fc8af64ce27be238028b999bfb3ba69802495d5d1ec216ad0e",
+      "Loader": "ok",
+      "ChipCount": 2,
+      "LoaderChipCount": 2,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 1,
+          "InitialDelay": 5,
+          "Positions": 18,
+          "Loop": 0,
+          "HasHeader": false
+        },
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 1,
+          "InitialDelay": 5,
+          "Positions": 18,
+          "Loop": 0,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Turbo-Sound/long_day.pt3.1.vt2",
+          "Bytes": 55215,
+          "Sha256": "7ccade91e085764277f06306d828101a12410f9bad24f9587d6f176f55d33c2d"
+        },
+        {
+          "File": "Turbo-Sound/long_day.pt3.2.vt2",
+          "Bytes": 19047,
+          "Sha256": "506bb7dfd9a60c6f8e36c0d5f2f5c820092263522619b438f7f4b77c5895cd81"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Turbo-Sound/long_day.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "338a3bde172e3a63da99bfe6695bce57ee4171a4129797188843bbe6505b59df"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 5200990,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Turbo-Sound/long_day.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "e83a2c93fdc597b7c75df400612f0448b9ceec0907d989d055d175c9c259bc3f"
+        }
+      ]
+    },
+    {
+      "Path": "Turbo-Sound/onestp.pt3",
+      "Bytes": 2309,
+      "Sha256": "48527e3dfa90fd25606055a4b2efd21c3e52461a18e29e92d0f364cb3df84d0a",
+      "Loader": "ok",
+      "ChipCount": 2,
+      "LoaderChipCount": 2,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 2,
+          "InitialDelay": 2,
+          "Positions": 42,
+          "Loop": 8,
+          "HasHeader": false
+        },
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 2,
+          "InitialDelay": 2,
+          "Positions": 42,
+          "Loop": 41,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Turbo-Sound/onestp.pt3.1.vt2",
+          "Bytes": 31457,
+          "Sha256": "13a72bbfd4b940d96af639361d95e8ecf0bb4a662860d55ab48f37298ebd344a"
+        },
+        {
+          "File": "Turbo-Sound/onestp.pt3.2.vt2",
+          "Bytes": 54049,
+          "Sha256": "65710454a124e520eb4ad8afeb1d614caf3495515374871129270bdeae37436e"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Turbo-Sound/onestp.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "6f581365c792ab52a425668fd7a985933fbfab5e914171782ccc85396f00bc5c"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 4682698,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Turbo-Sound/onestp.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "78d9efd0faf6f77eb12ae68f0da4c426685c4f2a0dcaab9a796e013d7221564f"
+        }
+      ]
+    },
+    {
+      "Path": "Turbo-Sound/p_apostl.pt3",
+      "Bytes": 6178,
+      "Sha256": "460cba421bfa6f37477e215b2e2fa93678cde6d1655444ce485bd9f40a3ca743",
+      "Loader": "ok",
+      "ChipCount": 2,
+      "LoaderChipCount": 2,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 2,
+          "NoteTable": 1,
+          "InitialDelay": 6,
+          "Positions": 15,
+          "Loop": 0,
+          "HasHeader": false
+        },
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 2,
+          "NoteTable": 1,
+          "InitialDelay": 6,
+          "Positions": 15,
+          "Loop": 0,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Turbo-Sound/p_apostl.pt3.1.vt2",
+          "Bytes": 48078,
+          "Sha256": "6cf045e592e1035007597927238d06aba856d53200c86a4e33343bee236bb888"
+        },
+        {
+          "File": "Turbo-Sound/p_apostl.pt3.2.vt2",
+          "Bytes": 48066,
+          "Sha256": "5936d6ee14265d0d38250bcdf014d83912bb62545585b0df8679ddc2a0acafe9"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Turbo-Sound/p_apostl.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "bc2e5c56aa3529ef7c4599cde1f0c6d9d76c9c22b5702d6afafd62c1c87599de"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 4922882,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Turbo-Sound/p_apostl.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "bb20d7b24d11ef5face1421ae9a502e8c1b51463e5de02b9ebd86ab28048c168"
+        }
+      ]
+    },
+    {
+      "Path": "Turbo-Sound/panic.pt3",
+      "Bytes": 4318,
+      "Sha256": "0bd430960ca547f6fb34ac4c1400a4cfa59be89bb04ba844984419d17b41976f",
+      "Loader": "ok",
+      "ChipCount": 2,
+      "LoaderChipCount": 2,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 2,
+          "InitialDelay": 3,
+          "Positions": 46,
+          "Loop": 45,
+          "HasHeader": false
+        },
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 0,
+          "NoteTable": 2,
+          "InitialDelay": 3,
+          "Positions": 46,
+          "Loop": 45,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Turbo-Sound/panic.pt3.1.vt2",
+          "Bytes": 79224,
+          "Sha256": "1a675d397cdd65f37fd259d1a166980b55c1246069af126150c119e528470c69"
+        },
+        {
+          "File": "Turbo-Sound/panic.pt3.2.vt2",
+          "Bytes": 49523,
+          "Sha256": "99035e5625d599ed95114e8fd9f6d1371f869b3491b1744b6e37a910ca981651"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Turbo-Sound/panic.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "ba624a3b7297646a9d95c3aa3e4af9cb358a73af67e5e5cc3323d1377dcad651"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 7804196,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Turbo-Sound/panic.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "9a7126be76c0e5019664a8032aa42b463f1c42e545e65858a8b16756f912462c"
+        }
+      ]
+    },
+    {
+      "Path": "Turbo-Sound/sayYeah!.pt3",
+      "Bytes": 4030,
+      "Sha256": "27772c3d757c611ec7e5580fb754829f8ef2507745721359af8ece9931c89d0f",
+      "Loader": "ok",
+      "ChipCount": 2,
+      "LoaderChipCount": 2,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 2,
+          "NoteTable": 1,
+          "InitialDelay": 7,
+          "Positions": 14,
+          "Loop": 4,
+          "HasHeader": false
+        },
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 2,
+          "NoteTable": 1,
+          "InitialDelay": 7,
+          "Positions": 14,
+          "Loop": 4,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Turbo-Sound/sayYeah!.pt3.1.vt2",
+          "Bytes": 22501,
+          "Sha256": "b0af5dfa8c09c4053da9c15f13a138d9690b6e6bf15c718aaa8306a0545ef764"
+        },
+        {
+          "File": "Turbo-Sound/sayYeah!.pt3.2.vt2",
+          "Bytes": 22489,
+          "Sha256": "24f0697284f318154461089cd168471038d65ed7acca05b8accb6f3b181c6bc7"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Turbo-Sound/sayYeah!.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "3c62eb6ab0af65c5075cb07daff69d5758f3dd085e9c1784ef0e4212618bab9c"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 2831651,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Turbo-Sound/sayYeah!.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "828fc746693a898e0176aa0b8c998b82055349e4722c83fa532712f294bf6cec"
+        }
+      ]
+    },
+    {
+      "Path": "Turbo-Sound/smvenuTS.pt3",
+      "Bytes": 7014,
+      "Sha256": "61af7a47403fe6a2b84acefb701476e4edccfaaa16a0338e91af642747a131d5",
+      "Loader": "ok",
+      "ChipCount": 2,
+      "LoaderChipCount": 2,
+      "UiPrompts": [
+        "MessageBox[LibVT]: This PT 3.6 Module May Contain Turbo Sound Data. Try To Import? -> Yes"
+      ],
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 2,
+          "InitialDelay": 5,
+          "Positions": 41,
+          "Loop": 1,
+          "HasHeader": false
+        },
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 2,
+          "InitialDelay": 5,
+          "Positions": 41,
+          "Loop": 1,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Turbo-Sound/smvenuTS.pt3.1.vt2",
+          "Bytes": 64477,
+          "Sha256": "a8d19ee743534d5f5944a57ca25973825007831773e309c14fc663720c0c2312"
+        },
+        {
+          "File": "Turbo-Sound/smvenuTS.pt3.2.vt2",
+          "Bytes": 64465,
+          "Sha256": "740e67f2a95e2b9c5dcfe38c4c544ab8550d31ef86c6a71eb8880928bc109e5f"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Turbo-Sound/smvenuTS.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "62de893cafb09a2e669f2dbf81da6896389e1e2978329a91c4abb77ad8723303"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 10907634,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Turbo-Sound/smvenuTS.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "c3d46c955452e3f5268d6fb6c3db6d1b977ba3081e3429f39a964b6d20444af0"
+        }
+      ]
+    },
+    {
+      "Path": "Vortex Tracker II/1stVTII.pt3",
+      "Bytes": 434,
+      "Sha256": "06e93be6c473893039e17447f332727526c917e553d403d59c2efdd2a86a90cf",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 2,
+          "InitialDelay": 3,
+          "Positions": 1,
+          "Loop": 0,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Vortex Tracker II/1stVTII.pt3.vt2",
+          "Bytes": 4480,
+          "Sha256": "81928623265749a04576f82fd3cba03ada794389863371a8023f6d81d650e1e1"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 130056,
+          "EndedNaturally": true,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Vortex Tracker II/1stVTII.pt3.live.pcm",
+          "Bytes": 520224,
+          "Sha256": "403eedc34d0b6afcfb23b35be4bb8b5a0fdf3437c1a32e571d95298c2ec9eb08"
+        },
+        {
+          "Kind": "export",
+          "Frames": 130025,
+          "FullSongFrames": 130025,
+          "EndedNaturally": true,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Vortex Tracker II/1stVTII.pt3.export.pcm",
+          "Bytes": 520100,
+          "Sha256": "183b12a7a13629be410891af5e6d26b1dbd8adaa41639a3a5cc1a6311ad217e7"
+        }
+      ]
+    },
+    {
+      "Path": "Vortex Tracker II/Back2MyStyle.pt3",
+      "Bytes": 1766,
+      "Sha256": "f74b6cb38898231a49f62f45fc25e5952463eee39e27ebe49137eb28dd9c7445",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 2,
+          "InitialDelay": 6,
+          "Positions": 13,
+          "Loop": 0,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Vortex Tracker II/Back2MyStyle.pt3.vt2",
+          "Bytes": 34490,
+          "Sha256": "a4e8301a740052bfaf98f392ceb115604d93588df3a61dc54baaba69f3c1842d"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Vortex Tracker II/Back2MyStyle.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "931043d02d7a64acb72038d1dd72cc9e2c057c60ddaeaf8f34fafd91355c1274"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 3380644,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Vortex Tracker II/Back2MyStyle.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "e91b303f9b7d19295a0cc04f1dd26fd85a5576991b8ae239f839dd29aec841c6"
+        }
+      ]
+    },
+    {
+      "Path": "Vortex Tracker II/EnvTest.pt3",
+      "Bytes": 438,
+      "Sha256": "70a6d42e233fdeb8c605dc3602fb72e11996153ae46d0af5899032c8ea2cf194",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 2,
+          "InitialDelay": 20,
+          "Positions": 1,
+          "Loop": 0,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Vortex Tracker II/EnvTest.pt3.vt2",
+          "Bytes": 3460,
+          "Sha256": "c2dfbd59f9d277678af2c61108ab522eeb819c7db53fd09c73513fafc19e6ca4"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 578028,
+          "EndedNaturally": true,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Vortex Tracker II/EnvTest.pt3.live.pcm",
+          "Bytes": 2312112,
+          "Sha256": "38874295754dff8203dd86d426ea7b5ebf66b4b575f32bb249b6219624627f01"
+        },
+        {
+          "Kind": "export",
+          "Frames": 577887,
+          "FullSongFrames": 577887,
+          "EndedNaturally": true,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Vortex Tracker II/EnvTest.pt3.export.pcm",
+          "Bytes": 2311548,
+          "Sha256": "8c577afa1a6a07f1e19d3570789f855ffdb02b561a0058a5c29d9d05f6e78578"
+        }
+      ]
+    },
+    {
+      "Path": "Vortex Tracker II/Karboflex.pt3",
+      "Bytes": 3515,
+      "Sha256": "5cbf9f2689335aa1949a2b59cab94cb163437e1de2803b72c70a8f6619bb481e",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 2,
+          "InitialDelay": 4,
+          "Positions": 33,
+          "Loop": 9,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Vortex Tracker II/Karboflex.pt3.vt2",
+          "Bytes": 53527,
+          "Sha256": "4cd586c56812391945d719b2e745633e83aaf201e3121be5b93bfc3080afc474"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Vortex Tracker II/Karboflex.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "c3d5c644f67a9c41ddefe3d53bbd769f6a457b25f72f88d3f8efcd57848a54f4"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 7454754,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Vortex Tracker II/Karboflex.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "70094a6a86d9c90086233892cb8fa2c5ae8945dfd29f971426c0b11deab959e4"
+        }
+      ]
+    },
+    {
+      "Path": "Vortex Tracker II/Kristina.pt3",
+      "Bytes": 6407,
+      "Sha256": "35416af8191b37f9247bf3d5ab41614271a5611714e95758b8d75cd80b32ea99",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 2,
+          "InitialDelay": 2,
+          "Positions": 55,
+          "Loop": 54,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Vortex Tracker II/Kristina.pt3.vt2",
+          "Bytes": 89964,
+          "Sha256": "82d6225dfa140f83d7f19b325c947caf8accf2c29e15c0c8896339cce4794a74"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Vortex Tracker II/Kristina.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "85b625dee3517d7e9388f08e15ff0148b3dd3471c4e9edc099aee274af477fb3"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 6846166,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Vortex Tracker II/Kristina.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "46b934adb5136fd6fe2e40a4b1110a6d42fae53890bfc4186b9959937684716a"
+        }
+      ]
+    },
+    {
+      "Path": "Vortex Tracker II/Kroshka.pt3",
+      "Bytes": 4320,
+      "Sha256": "03c2b28143a4c40b87954d4690c254821c9a01bde20c73530d05fed5609a5b8c",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 1,
+          "InitialDelay": 7,
+          "Positions": 55,
+          "Loop": 54,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Vortex Tracker II/Kroshka.pt3.vt2",
+          "Bytes": 81761,
+          "Sha256": "6d9e91a6c4f914bc1935462e0d3f5a4337e0c4c809173fafa632eb88b830d206"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Vortex Tracker II/Kroshka.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "edef4090f54019f469f6956adc7c99e6e2e9c323b7c2090bda618dec932e4a4f"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 12369510,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Vortex Tracker II/Kroshka.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "7f1125bad383cf95db5d9454c6ddf8647a1e2214ec74c97b4803e605e79862d2"
+        }
+      ]
+    },
+    {
+      "Path": "Vortex Tracker II/Lena.pt3",
+      "Bytes": 4678,
+      "Sha256": "858fedc7a521e1941d882c56a62f6db916bc86a7cbba3e5734746d60419b0eea",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 2,
+          "InitialDelay": 5,
+          "Positions": 47,
+          "Loop": 46,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Vortex Tracker II/Lena.pt3.vt2",
+          "Bytes": 67664,
+          "Sha256": "f40b902fb4851381ca29f3bc5ad80fd57193b751602671a995de0aeed6b2ca84"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Vortex Tracker II/Lena.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "29a8fca82b0790886c4f81d6ebaa957ff64c6d9751b4e2b845649b8839ea9c29"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 9702196,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Vortex Tracker II/Lena.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "6b97e23d7f1d38b7a37749a6f5398cdec29ca860855ad511d00c418da4af8c0b"
+        }
+      ]
+    },
+    {
+      "Path": "Vortex Tracker II/Macho.pt3",
+      "Bytes": 5554,
+      "Sha256": "fabcfa617c57de43973a3e044cc63f8be07f91c22ec9d0006d5c959b1572a745",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 1,
+          "InitialDelay": 7,
+          "Positions": 32,
+          "Loop": 31,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Vortex Tracker II/Macho.pt3.vt2",
+          "Bytes": 73829,
+          "Sha256": "28dad2813c016a8da680689b9b09e88f73743f1da8c466a52869aee7aa83e68d"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Vortex Tracker II/Macho.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "fc2965c9f569c0cd889a220a97206ee7d048fbb01a43e265a7af2178a030c3a9"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 11939706,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Vortex Tracker II/Macho.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "f1022af586bd60ad5615b613b81234dcdf6b9381b3534c8a836a67aba26d6d4a"
+        }
+      ]
+    },
+    {
+      "Path": "Vortex Tracker II/NoPower.pt3",
+      "Bytes": 2639,
+      "Sha256": "5f4f5c0d12d9b6290d27acfcdd78f984133df9ea441e5961c2e700dcd2ce40f2",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 2,
+          "InitialDelay": 2,
+          "Positions": 22,
+          "Loop": 9,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Vortex Tracker II/NoPower.pt3.vt2",
+          "Bytes": 32486,
+          "Sha256": "d45d6ec6c04b5c40dce99d8294f3e75610705cadbdf1780d3fed4b9709f83293"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Vortex Tracker II/NoPower.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "0f7279960d9ff447b6e391c7dcca0ed1a52f62f1de2202017c92ef09c16d5c5b"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 2573407,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Vortex Tracker II/NoPower.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "628174ed8741977adc2d08847fedc9784282732402e5bfd92f82e920c9ddcab8"
+        }
+      ]
+    },
+    {
+      "Path": "Vortex Tracker II/Oil.pt3",
+      "Bytes": 8061,
+      "Sha256": "2d6dc4e2a5ce41364b45b00e5bc28e62933ff30f4cf01b93725de651cc6c75e0",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 2,
+          "InitialDelay": 2,
+          "Positions": 95,
+          "Loop": 94,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Vortex Tracker II/Oil.pt3.vt2",
+          "Bytes": 131423,
+          "Sha256": "84ea30f364643b2f0a483f520b3e4fb3da4914d1b9aeaabebb2f61a0d3c69262"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Vortex Tracker II/Oil.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "355eebb289c342664e205a50acde638e604e2d078f66180f90aa84644a39bcc7"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 10602436,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Vortex Tracker II/Oil.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "6cd9f442a1f8ed869f030ef8da4e6c8953cd4d2120bd570e0203829ecb041f34"
+        }
+      ]
+    },
+    {
+      "Path": "Vortex Tracker II/Tears.pt3",
+      "Bytes": 4158,
+      "Sha256": "198c7a5fcc699afeb5268c9e6752ba839478d64f58455877f469a3f6df3ba7ff",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 2,
+          "InitialDelay": 7,
+          "Positions": 42,
+          "Loop": 2,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Vortex Tracker II/Tears.pt3.vt2",
+          "Bytes": 105276,
+          "Sha256": "7cdfd9192f73c81190a0826dee9cf2b199c890f9066bb6bcc8cc0e696f18bee5"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Vortex Tracker II/Tears.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "e3f2f9e3e3511a9174972e08a457ade5a6b7fdb9f56080dc871d0d44f9ac6184"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 16989904,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Vortex Tracker II/Tears.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "81c9d07ed0044270c101648ca1a9c460bde2450f0765b8e5f57accceb77e5926"
+        }
+      ]
+    },
+    {
+      "Path": "Vortex Tracker II/try.pt3",
+      "Bytes": 1695,
+      "Sha256": "e272cb53dfd9a31e3daeb698260647775dec9978a33fcf457e9feb2573a0d642",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 1,
+          "NoteTable": 2,
+          "InitialDelay": 2,
+          "Positions": 12,
+          "Loop": 11,
+          "HasHeader": true
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "Vortex Tracker II/try.pt3.vt2",
+          "Bytes": 39225,
+          "Sha256": "0b8e40135b827ff0c53a17762260f695ca8f18ab299f1b92f272245281df0790"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "Vortex Tracker II/try.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "49c08ac358e99a324ca187548118a4620ffb4e80152b9e73fc2f320728090d0a"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 1453749,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "Vortex Tracker II/try.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "3196d6621506610228dca4a780bb1d4ed856847f9eba45c5a2aa7b752a1c7c24"
+        }
+      ]
+    },
+    {
+      "Path": "nq-jmj-oxygene-7-16.pt3",
+      "Bytes": 3084,
+      "Sha256": "fac8643d34cb2a41af77737ba258a4a3693da5c332539637638d340013b7aba7",
+      "Loader": "ok",
+      "ChipCount": 1,
+      "LoaderChipCount": 1,
+      "Chips": [
+        {
+          "ChipFreq": 1750000,
+          "IntFreq": 48828,
+          "FeaturesLevel": 2,
+          "NoteTable": 2,
+          "InitialDelay": 4,
+          "Positions": 16,
+          "Loop": 2,
+          "HasHeader": false
+        }
+      ],
+      "Vt2": [
+        {
+          "File": "nq-jmj-oxygene-7-16.pt3.vt2",
+          "Bytes": 59648,
+          "Sha256": "1858d9f6d77a90276b1b17f706e0427bf7accfd42c24829a27e5458060c80bcd"
+        }
+      ],
+      "Pcm": [
+        {
+          "Kind": "live",
+          "Frames": 882000,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM",
+          "RenderEngine": 2,
+          "Synthesizer": "Synthesizer_Ayumi",
+          "FilterEnabled": true,
+          "FilterLength": 32,
+          "DelayInTiks": 325079,
+          "AYTiksInInterrupt": 4480,
+          "BufferFrames": 4410,
+          "File": "nq-jmj-oxygene-7-16.pt3.live.pcm",
+          "Bytes": 3528000,
+          "Sha256": "0a8d47de45e4ba4dd6f1af98c832a277f18ed8039307d2c0fc75c3a4971a7edf"
+        },
+        {
+          "Kind": "export",
+          "Frames": 882000,
+          "FullSongFrames": 5374357,
+          "EndedNaturally": false,
+          "AyFreq": 1750000,
+          "IntFreq": 48828,
+          "EmulatingChip": "YM (WaveAyumi.IsYm)",
+          "IsrStep": 0.0011072108843537415,
+          "File": "nq-jmj-oxygene-7-16.pt3.export.pcm",
+          "Bytes": 3528000,
+          "Sha256": "7583df0a7fb84491c95dd20f405e1d83dccaa7e2757affc49bd91fa81adbec8a"
+        }
+      ]
+    }
+  ]
+}

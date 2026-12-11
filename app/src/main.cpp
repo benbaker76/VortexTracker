@@ -1,0 +1,501 @@
+// Vortex Tracker: the window, the loop, and the wiring between Slint, the
+// GL pattern editor, the audio device and libvt.
+//
+//     VortexTracker [module] [--screenshot file.png [--frames N]] [--play]
+
+#include "Song.h"
+#include "audio/AudioDevice.h"
+#include "editor/PatternView.h"
+#include "gfx/Gl.h"
+#include "gfx/MsdfText.h"
+#include "midi/MidiService.h"
+#include "platform/SdlSlintPlatform.h"
+
+#include "main.h"  // generated from ui/main.slint
+
+#include <vt/AppEvents.h>
+#include <vt/FXM2VTM.h>
+#include <vt/Main.h>
+
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
+
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <memory>
+#include <optional>
+#include <string>
+#include <thread>
+#include <vector>
+
+namespace {
+
+constexpr int SampleRate = 44100;
+constexpr int Channels = 2;
+
+struct App {
+    SDL_Window* window = nullptr;
+    SDL_GLContext context = nullptr;
+    platform::SdlSlintPlatform* platform = nullptr;  // owned by Slint
+    std::optional<slint::ComponentHandle<MainWindow>> ui;  // made once Slint's platform is set
+    gfx::MsdfText text;
+    editor::PatternView patternView;
+    audio::AudioDevice audio;
+    std::unique_ptr<midi::MidiService> midi;
+    Song song;
+    int position = 0;           // the position the editor shows
+    bool followPlay = true;
+    gfx::Rect patternLogical;   // in Slint's logical pixels
+    bool running = true;
+    bool dirty = true;          // the GL scene needs drawing again
+    Uint64 start = 0;
+    std::thread::id uiThread;
+
+    // --screenshot
+    std::string screenshot;
+    int screenshotFrames = 30;
+    int frameCount = 0;
+};
+
+uint32_t KeyFor(uint32_t ground)
+{
+    // one step of blue from the editor's ground: invisible, and never what
+    // anything else in the UI is painted with
+    return (ground & 0xFFFF00) | (((ground & 0xFF) + 1) & 0xFF);
+}
+
+const vt::Pattern* ShownPattern(const App& app)
+{
+    const vt::VTM* m = app.song.Module(0);
+    if (!m || m->Positions.Length == 0)
+        return nullptr;
+    const int pos = std::clamp(app.position, 0, m->Positions.Length - 1);
+    return m->Patterns[static_cast<size_t>(m->Positions.Value[static_cast<size_t>(pos)])].get();
+}
+
+void SetStatus(App& app, const std::string& text) { (*app.ui)->set_status(slint::SharedString(text)); }
+
+void SongChanged(App& app)
+{
+    MainWindow& ui = **app.ui;
+    const vt::VTM* m = app.song.Module(0);
+    ui.set_module_title(slint::SharedString(m ? m->Title : ""));
+    ui.set_module_author(slint::SharedString(m ? m->Author : ""));
+    ui.set_speed(m ? m->InitialDelay : 3);
+    std::vector<PositionItem> items;
+    if (m)
+        for (int i = 0; i < m->Positions.Length; i++)
+            items.push_back({m->Positions.Value[static_cast<size_t>(i)], i == m->Positions.Loop});
+    ui.set_positions(std::make_shared<slint::VectorModel<PositionItem>>(items));
+    app.position = 0;
+    ui.set_current_position(0);
+    app.patternView.cursorLine = 0;
+    app.patternView.playLine = -1;
+    app.dirty = true;
+}
+
+void OpenFile(App& app, const std::string& path)
+{
+    std::string error;
+    if (!app.song.Load(path, error)) {
+        SetStatus(app, "Could not open " + path + ": " + error);
+        return;
+    }
+    SongChanged(app);
+    const char* name = std::strrchr(path.c_str(), '/');
+    SetStatus(app, std::string("Opened ") + (name ? name + 1 : path.c_str()) + " (" +
+                       std::to_string(app.song.ChipCount()) + (app.song.ChipCount() > 1 ? " chips)" : " chip)"));
+}
+
+void SDLCALL OpenDialogDone(void* user, const char* const* files, int)
+{
+    // may be on another thread: hand the path to the UI thread
+    if (!files || !files[0])
+        return;
+    std::string path = files[0];
+    auto* app = static_cast<App*>(user);
+    slint::invoke_from_event_loop([app, path] { OpenFile(*app, path); });
+}
+
+// libvt asks for UI through AppEvents. On the UI thread it is answered at
+// once; from the audio thread it is queued and drained once a frame.
+void HandleAppEvent(App& app, vt::AppEventArgs& e)
+{
+    using vt::EventType;
+    switch (e.EventType) {
+    case EventType::MessageBox: {
+        const std::string text = std::any_cast<std::string>(e.Params.at(0));
+        const auto buttons = std::any_cast<vt::MyMessageBoxButtons>(e.Params.at(2));
+        const bool yesNo =
+            buttons == vt::MyMessageBoxButtons::YesNo || buttons == vt::MyMessageBoxButtons::YesNoCancel;
+        if (yesNo) {
+            const SDL_MessageBoxButtonData b[] = {
+                {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 6, "Yes"},
+                {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 7, "No"},
+            };
+            const SDL_MessageBoxData data{SDL_MESSAGEBOX_INFORMATION, app.window, "Vortex Tracker", text.c_str(), 2,
+                                          b, nullptr};
+            int pressed = 6;
+            SDL_ShowMessageBox(&data, &pressed);
+            e.Result = pressed;
+        } else {
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Vortex Tracker", text.c_str(), app.window);
+            e.Result = 1;
+        }
+        break;
+    }
+    case EventType::PlayingOff:
+    case EventType::FinalizeWO:
+        (*app.ui)->set_playing(false);
+        app.patternView.playLine = -1;
+        app.dirty = true;
+        break;
+    default:  // FXMDialog keeps the converter's values; the rest is the C# UI's
+        break;
+    }
+    e.Complete();
+}
+
+void WireUi(App& app)
+{
+    MainWindow& ui = **app.ui;
+    ui.set_version(VT_VERSION);
+    ui.set_status("Open a module (File > Open, or drop one on the window). F5 plays, F6 plays the pattern, "
+                  "Esc stops.");
+
+    const uint32_t key = KeyFor(app.patternView.Theme().ground);
+    ui.global<Theme>().set_key(slint::Color::from_rgb_uint8((key >> 16) & 0xFF, (key >> 8) & 0xFF, key & 0xFF));
+    if (auto* adapter = app.platform->Adapter())
+        adapter->SetKeyColor(key);
+
+    ui.on_quit([&app] { app.running = false; });
+    ui.on_new_module([&app] {
+        app.song.New();
+        SongChanged(app);
+    });
+    ui.on_open_module([&app] {
+        static const SDL_DialogFileFilter filters[] = {
+            {"Modules", "vt2;pt3;pt2;pt1;stc;stp;sqt;asc;psc;psm;fls;ftc;gtr;fxm;ay;txt"},
+            {"All files", "*"},
+        };
+        SDL_ShowOpenFileDialog(&OpenDialogDone, &app, app.window, filters, 2, nullptr, false);
+    });
+    ui.on_play_module([&app] {
+        app.song.PlayModule();
+        (*app.ui)->set_playing(app.song.Playing());
+    });
+    ui.on_play_pattern([&app] {
+        const vt::VTM* m = app.song.Module(0);
+        if (m && m->Positions.Length)
+            app.song.PlayPattern(m->Positions.Value[static_cast<size_t>(app.position)]);
+        (*app.ui)->set_playing(app.song.Playing());
+    });
+    ui.on_stop([&app] {
+        app.song.Stop();
+        (*app.ui)->set_playing(false);
+        app.patternView.playLine = -1;
+        app.dirty = true;
+    });
+    ui.on_position_clicked([&app](int i) {
+        app.position = i;
+        app.patternView.cursorLine = 0;
+        app.dirty = true;
+    });
+    ui.on_pattern_geometry([&app](float x, float y, float w, float h) {
+        app.patternLogical = {x, y, w, h};
+        app.dirty = true;
+    });
+    ui.on_pattern_key_pressed([&app](const slint::private_api::KeyEvent& e) {
+        namespace kc = slint::platform::key_codes;
+        auto is = [&](std::u8string_view k) {
+            return std::string_view(e.text.data(), e.text.size()) ==
+                   std::string_view(reinterpret_cast<const char*>(k.data()), k.size());
+        };
+        if (is(kc::F5)) {
+            (*app.ui)->invoke_play_module();
+            return true;
+        }
+        if (is(kc::F6)) {
+            (*app.ui)->invoke_play_pattern();
+            return true;
+        }
+        if (is(kc::Escape) || is(kc::F8)) {
+            (*app.ui)->invoke_stop();
+            return true;
+        }
+        const vt::Pattern* p = ShownPattern(app);
+        editor::PatternView& v = app.patternView;
+        const int last = p ? p->Length - 1 : 0;
+        if (is(kc::UpArrow))
+            v.cursorLine = std::max(0, v.cursorLine - 1);
+        else if (is(kc::DownArrow))
+            v.cursorLine = std::min(last, v.cursorLine + 1);
+        else if (is(kc::PageUp))
+            v.cursorLine = std::max(0, v.cursorLine - 16);
+        else if (is(kc::PageDown))
+            v.cursorLine = std::min(last, v.cursorLine + 16);
+        else if (is(kc::Home))
+            v.cursorLine = 0;
+        else if (is(kc::End))
+            v.cursorLine = last;
+        else if (is(kc::LeftArrow))
+            v.cursorColumn = std::max(0, v.cursorColumn - 1);
+        else if (is(kc::RightArrow))
+            v.cursorColumn = std::min(51, v.cursorColumn + 1);
+        else
+            return false;
+        app.dirty = true;
+        return true;
+    });
+    ui.on_pattern_key_released([](const slint::private_api::KeyEvent&) { return false; });
+    ui.on_pattern_pointer([&app](const slint::private_api::PointerEvent&, float, float) { app.dirty = true; });
+    ui.on_pattern_scrolled([&app](float, float, float, float dy) {
+        const vt::Pattern* p = ShownPattern(app);
+        if (!p)
+            return false;
+        editor::PatternView& v = app.patternView;
+        const int step = dy > 0 ? -1 : 1;
+        v.cursorLine = std::clamp(v.cursorLine + step * std::max(1, static_cast<int>(std::abs(dy) / 40)), 0,
+                                  p->Length - 1);
+        app.dirty = true;
+        return true;
+    });
+
+    if (app.midi) {
+        std::vector<slint::SharedString> ins, outs;
+        for (auto& n : app.midi->InputNames())
+            ins.emplace_back(n);
+        for (auto& n : app.midi->OutputNames())
+            outs.emplace_back(n);
+        ui.set_midi_inputs(std::make_shared<slint::VectorModel<slint::SharedString>>(ins));
+        ui.set_midi_outputs(std::make_shared<slint::VectorModel<slint::SharedString>>(outs));
+    }
+}
+
+// The editor follows the sound being heard.
+void FollowPlayback(App& app)
+{
+    if (!app.song.Playing())
+        return;
+    Song::PlayPosition where;
+    if (!app.song.AudiblePosition(app.audio.QueuedBytes(), where))
+        return;
+    if (where.line != app.patternView.playLine || where.position != app.position) {
+        app.patternView.playLine = where.line;
+        if (app.followPlay) {
+            if (where.position != app.position) {
+                app.position = where.position;
+                (*app.ui)->set_current_position(where.position);
+            }
+            app.patternView.cursorLine = where.line;
+        }
+        app.dirty = true;
+    }
+}
+
+bool SaveScreenshot(const std::string& path, int w, int h)
+{
+    std::vector<uint8_t> pixels(static_cast<size_t>(w) * h * 4);
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+    SDL_Surface* s = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_RGBA32);
+    if (!s)
+        return false;
+    for (int y = 0; y < h; y++)  // GL's rows run bottom up
+        std::memcpy(static_cast<uint8_t*>(s->pixels) + static_cast<size_t>(y) * s->pitch,
+                    pixels.data() + static_cast<size_t>(h - 1 - y) * w * 4, static_cast<size_t>(w) * 4);
+    const bool ok = SDL_SavePNG(s, path.c_str());
+    SDL_DestroySurface(s);
+    return ok;
+}
+
+void HandleSdlEvent(App& app, const SDL_Event& event)
+{
+    if (event.type == SDL_EVENT_QUIT)
+        app.running = false;
+    else if (event.type == SDL_EVENT_DROP_FILE && event.drop.data)
+        OpenFile(app, event.drop.data);
+    else if (event.type != app.platform->WakeEventType())
+        app.platform->HandleEvent(event);
+    if (event.type == SDL_EVENT_WINDOW_RESIZED || event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED)
+        app.dirty = true;
+}
+
+void Frame(App& app)
+{
+    // Wait when nothing moves, so an idle tracker costs nothing.
+    SDL_Event event;
+    auto* adapter = app.platform->Adapter();
+    const bool busy = app.dirty || app.song.Playing() || (adapter && adapter->NeedsRedraw()) ||
+                      !app.screenshot.empty();
+#ifndef __EMSCRIPTEN__
+    if (!busy && SDL_WaitEventTimeout(&event, 16))
+        HandleSdlEvent(app, event);
+#endif
+    while (SDL_PollEvent(&event))
+        HandleSdlEvent(app, event);
+    app.platform->RunPendingTasks();
+    std::shared_ptr<vt::AppEventArgs> appEvent;
+    while (vt::AppEvents::TryDequeue(appEvent))
+        HandleAppEvent(app, *appEvent);
+    if (app.platform->QuitRequested())
+        app.running = false;
+    if (app.midi)
+        app.midi->Poll([](const midi::Message&) {});
+    FollowPlayback(app);
+
+    adapter = app.platform->Adapter();
+    if (!adapter)
+        return;
+    const bool slintChanged = adapter->RenderIfNeeded();
+    if (!slintChanged && !app.dirty && app.screenshot.empty())
+        return;
+    app.dirty = false;
+
+    int fbW = 0, fbH = 0;
+    SDL_GetWindowSizeInPixels(app.window, &fbW, &fbH);
+    const float scale = adapter->ScaleFactor();
+
+    glViewport(0, 0, fbW, fbH);
+    const gfx::Color ground = gfx::Color::Rgb(app.patternView.Theme().ground);
+    glClearColor(ground.r, ground.g, ground.b, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    app.patternView.SetRect({app.patternLogical.x * scale, app.patternLogical.y * scale,
+                             app.patternLogical.w * scale, app.patternLogical.h * scale});
+    app.patternView.SetCellHeight(std::round(18.0f * scale));
+    app.text.SetTime(static_cast<float>(SDL_GetTicks() - app.start) / 1000.0f);
+    app.text.SetGround(ground);
+    app.text.Begin(fbW, fbH);
+    app.patternView.Draw(app.text, ShownPattern(app));
+    app.text.End();
+
+    adapter->Composite(fbW, fbH);
+
+    if (!app.screenshot.empty() && ++app.frameCount >= app.screenshotFrames) {
+        SDL_Log(SaveScreenshot(app.screenshot, fbW, fbH) ? "saved %s" : "could not save %s", app.screenshot.c_str());
+        app.screenshot.clear();
+        app.running = false;
+    }
+    SDL_GL_SwapWindow(app.window);
+}
+
+#ifdef __EMSCRIPTEN__
+void FrameThunk(void* user) { Frame(*static_cast<App*>(user)); }
+#endif
+
+} // namespace
+
+int main(int argc, char** argv)
+{
+    static App app;  // static: on the web, main returns while the loop runs on
+    std::string openPath;
+    bool playAtStart = false;
+    for (int i = 1; i < argc; i++) {
+        const std::string arg = argv[i];
+        if (arg == "--screenshot" && i + 1 < argc)
+            app.screenshot = argv[++i];
+        else if (arg == "--frames" && i + 1 < argc)
+            app.screenshotFrames = std::max(1, std::atoi(argv[++i]));
+        else if (arg == "--play")
+            playAtStart = true;
+        else
+            openPath = arg;
+    }
+
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_EVENTS)) {
+        SDL_Log("SDL_Init: %s", SDL_GetError());
+        return 1;
+    }
+
+#ifdef __EMSCRIPTEN__
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+#else
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
+#ifdef __APPLE__
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
+#endif
+#endif
+    SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+
+    app.start = SDL_GetTicks();
+    app.uiThread = std::this_thread::get_id();
+    app.window = SDL_CreateWindow("Vortex Tracker", 1280, 800,
+                                  SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY |
+                                      SDL_WINDOW_HIDDEN);
+    if (!app.window) {
+        SDL_Log("SDL_CreateWindow: %s", SDL_GetError());
+        return 1;
+    }
+    app.context = SDL_GL_CreateContext(app.window);
+    if (!app.context) {
+        SDL_Log("SDL_GL_CreateContext: %s", SDL_GetError());
+        return 1;
+    }
+    SDL_GL_MakeCurrent(app.window, app.context);
+    SDL_GL_SetSwapInterval(1);
+    const char* missing = nullptr;
+    if (!gl::Load(&missing)) {
+        SDL_Log("OpenGL 3.3 is missing %s", missing ? missing : "?");
+        return 1;
+    }
+    SDL_StartTextInput(app.window);
+
+    auto platform = std::make_unique<platform::SdlSlintPlatform>(app.window);
+    app.platform = platform.get();
+    slint::platform::set_platform(std::move(platform));
+
+    if (!app.text.Init("firabold"))
+        SDL_Log("MSDF text: no shader or atlas; the pattern editor will be blank");
+
+    try {
+        app.midi = std::make_unique<midi::MidiService>();
+    } catch (...) {
+        app.midi.reset();
+    }
+
+    // libvt: answers on this thread, a queue from any other
+    vt::AppEvents::IsOnUIThread = [] { return std::this_thread::get_id() == app.uiThread; };
+    vt::AppEvents::Dispatcher = [](vt::AppEventArgs& e) { HandleAppEvent(app, e); };
+    Song::InitEngine(SampleRate, Channels);
+
+    app.ui = MainWindow::create();
+    WireUi(app);
+    app.song.New();
+    SongChanged(app);
+    (*app.ui)->show();
+    (*app.ui)->invoke_focus_pattern();
+
+    app.audio.Open("", SampleRate, Channels,
+                   [](int16_t* samples, int frames) { Song::Render(samples, frames, Channels); });
+
+    if (!openPath.empty())
+        OpenFile(app, openPath);
+    if (playAtStart)
+        (*app.ui)->invoke_play_module();
+
+#ifdef __EMSCRIPTEN__
+    emscripten_set_main_loop_arg(FrameThunk, &app, 0, true);
+#else
+    while (app.running)
+        Frame(app);
+    app.song.Stop();
+    app.audio.Close();
+    (*app.ui)->hide();
+    app.ui.reset();
+    app.text.Release();
+    SDL_GL_DestroyContext(app.context);
+    SDL_DestroyWindow(app.window);
+    SDL_Quit();
+#endif
+    return 0;
+}

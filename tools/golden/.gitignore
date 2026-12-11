@@ -1,0 +1,7 @@
+# Large generated golden data (PCM, vt2 dumps) - only manifest.json is committed.
+out/
+# Build artifacts (run.sh builds with -p:ArtifactsPath=build so nothing is written into the C# repo)
+build/
+GoldenGen/bin/
+GoldenGen/obj/
+cpp-out/
