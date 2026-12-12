@@ -1,5 +1,7 @@
-// Hardware output: plays what the player plays on a real YM2149Fx3 (three
-// YM2149F on an RP2040, firmware YM2149F-Pi3), in one of two modes.
+// Hardware output: plays what the player plays on three real YM2149F, in
+// one of two modes. The register stream suits both boards' serial players:
+// the YM2149F Turbo Sound x3 (ATmega32u4, firmware YM2149F-TS-x3, 500 kHz)
+// and the YM2149F-Pi3 (RP2040, 2 MHz); the notes mode speaks the Pi3's MIDI.
 //
 // * Register stream (exact): every player interrupt, one 17-byte packet per
 //   chip over the serial port (USB CDC), as the firmware's YMPlayerSerial
@@ -16,7 +18,7 @@
 //
 //   Tone, noise and envelope periods are rescaled from the emulated chip's
 //   clock (vt::AY::AYFreq, usually 1.75 MHz) to the device's (default
-//   2 MHz, the firmware's YM_CLOCK_HZ) and clamped to their fields; mixer, volumes and shape as is.
+//   500 kHz, the TS-x3's; the Pi3 board's is 2 MHz) and clamped to their fields; mixer, volumes and shape as is.
 //
 // * Notes (expressive, MIDI): the device in MONO mode, MIDI channel
 //   chip*3+voice (0-based: 0..2 chip 0 A/B/C, 3..5 chip 1, 6..8 chip 2).
@@ -77,7 +79,7 @@ struct HardwareConfig {
     // Register stream
     std::string serialPort;        // serial::PortInfo::name: "COM5", "/dev/ttyACM0"
     int serialBaud = 2000000;      // the firmware's Serial.begin (ignored by USB CDC)
-    int deviceClockHz = 2000000;   // the device's chip clock (the firmware's YM_CLOCK_HZ, YM2149.h)
+    int deviceClockHz = 500000;    // the device's chip clock (TS-x3 500 kHz, Pi3 2 MHz: YM2149.h's YM_CLOCK_HZ)
 
     // Notes
     std::string midiPort;          // midi::MidiService::OutputNames() entry
@@ -153,7 +155,7 @@ private:
     };
     std::array<Voice, 9> voices_{};
     int noiseCC_ = -1, envFreqCC_ = -1;
-    int deviceClockHz_ = 2000000;
+    int deviceClockHz_ = 500000;
     int octaveOffset_ = 0;
     bool setMonoMode_ = true, sendNoise_ = true, sendEnvelope_ = false;
 };

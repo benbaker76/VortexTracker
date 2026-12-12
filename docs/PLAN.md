@@ -100,9 +100,9 @@ ported; the old Teensy Ym2149Synth CC map is dropped.
 * **Out, "register stream" (exact):** the YM2149Fx3's serial player takes
   17-byte packets, `chip, R0..R13, 2 spare`, at 2 Mbaud over USB CDC. Each
   interrupt the player's registers for every chip go out as one packet, so
-  the hardware plays the module exactly as the emulation does. The device's
-  chips run at 2 MHz (the firmware's YM_CLOCK_HZ; its README's 500 kHz is
-  out of date), so tone, noise and envelope periods are rescaled from
+  the hardware plays the module exactly as the emulation does. The chips
+  run at 500 kHz on the YM2149F Turbo Sound x3 (firmware YM2149F-TS-x3),
+  2 MHz on the YM2149F-Pi3 (a setting), so tone, noise and envelope periods are rescaled from
   the module's chip clock (usually 1.75 MHz). This replaces the C#
   `SerialOut` (Spectrum Next) mode as well: same idea, one packet format,
   and a per-device clock setting.
@@ -194,12 +194,13 @@ Status as of 2026-12-11.
    prompts, file associations (Windows).
 5. **MIDI and serial** — done in code: YM2149Fx3 register stream and
    notes mode, serial ports, MIDI input to the editors' note entry. The
-   device clock is the firmware's 2 MHz (Options' Device Clock, for a board
+   device clock is the TS-x3's 500 kHz by default (Options' Device Clock: 2 MHz for the Pi3, or a board
    with another oscillator). R13 goes out as 0xFF when the player didn't
-   write it, the YM file format's "shape unchanged"; the firmware wrote it
-   anyway (shape 15, the envelope restarted every interrupt): the fix is
-   offered upstream (Chiptune-Anamnesis/YM2149F-Pi3). Still to do: try
-   both modes on the board with it.
+   write it, the YM file format's "shape unchanged". The TS-x3 firmware
+   (the board here) is fixed to honour it, to keep R8..R10's envelope-mode
+   bit and to leave its I/O ports as outputs; the same R13 fix is offered
+   upstream for the Pi3. Still to do: flash the TS-x3 and play modules
+   through it (the notes mode speaks the Pi3's MIDI map, not the TS-x3's).
 6. **Plugins** — done: `vt_plugin.h` (built in and native libraries),
    OrGen and a logger built in, panels described by the plugin and built
    by the host, previews.

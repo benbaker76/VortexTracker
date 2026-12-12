@@ -19,29 +19,29 @@
 #include <windows.h>
 #endif
 
-// THE FIRMWARE (YM2149F-Pi3, src/YMPlayerSerial.cpp), as of this writing:
-// built with USE_YMPLAYER_SERIAL 1 (config.h; 0 by default) and the USB mode
-// set to Serial, loop() calls YMPlayerSerial::update instead of USB MIDI: it
-// waits for 17 bytes, drops the packet if byte 0 > 2, and writes bytes 1..14
-// to R0..R13 of that chip, masked (0xFF,0x0F x3, 0x1F, 0x3F, 0x1F x3, 0xFF,
-// 0xFF, 0x0F). Bytes 15 and 16 are read and ignored. There is no framing:
-// a lost byte shifts every packet after it.
+// THE FIRMWARE. Both boards' serial players read 17-byte packets with no
+// framing (a lost byte shifts every packet after it): byte 0 the chip (> 2
+// dropped), bytes 1..14 R0..R13, masked to their fields and written.
+//
+// * YM2149F-TS-x3 (Ym2149Synth/YMPlayerSerial.cpp, built with YMPLAYER, on
+//   by default): bytes 15 and 16 are the YM format's R14 / R15, the timer
+//   counts of its special effects (SID voice, DigiDrum), started by flags in
+//   R1 / R3 bits 4-5; we send none (0 there, 12-bit periods). Chips at
+//   500 kHz (YM2149.h YM_CLOCK_HZ).
+// * YM2149F-Pi3 (src/YMPlayerSerial.cpp, USE_YMPLAYER_SERIAL): bytes 15 and
+//   16 ignored. Chips at 2 MHz (YM_CLOCK_HZ; its README's 500 kHz is stale).
 //
 // Writing R13 restarts the envelope on a real YM2149, so the YM file format
-// the player is written for marks a frame that leaves the shape alone with
-// R13 = 0xFF. The firmware wrote it anyway (masked to 0x0F, shape 15), which
-// restarted the envelope every interrupt; the fix, sent upstream:
+// marks a frame that leaves the shape alone with R13 = 0xFF, and so do we.
+// Both firmwares wrote it anyway (masked to 0x0F, shape 15), restarting the
+// envelope every interrupt. Fixed in the TS-x3's (which also kept R8..R10's
+// envelope-mode bit masked off, and let R7 turn its I/O ports to inputs);
+// offered upstream for the Pi3's:
 //
 //     for (int i = 0; i < 14; ++i) {
 //         if (i == 13 && buffer[14] == 0xFF) continue;   // shape unchanged
 //         Ym.write(chip, i, buffer[i + 1] & regMask[i]);
 //     }
-//
-// We send 0xFF there when the player did not write R13.
-//
-// The clock: the README says the chips run at 500 kHz, but the firmware's
-// note tables use YM2149.h's YM_CLOCK_HZ = 2000000 ("must match actual
-// oscillator"): 2 MHz is the default, the setting is there for other boards.
 
 namespace hw {
 
