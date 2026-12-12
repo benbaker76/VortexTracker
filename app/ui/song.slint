@@ -446,13 +446,26 @@ export component PatternsPage inherits Rectangle {
         // JoinTracksBox
         WinGroupFrame { x: 573px; y: -2px; width: 55px; height: 58px; }
         WinButton { x: 579px; y: 15px; width: 43px; text: "Join"; enabled: root.data.join-enabled; clicked => { PatternsTab.join(root.chip); } }
-        Image {
-            x: 610px;
-            y: 7px;
-            width: 8px;
-            height: 8px;
-            source: root.data.join-label == "-- - --" ? @image-url("images/join-disconnect-disabled.png") : @image-url("images/join-disconnect.png");
-            TouchArea { clicked => { PatternsTab.disconnect(root.chip); } }
+        // Disconnect: an X in the window theme's colours (Tabler's, as SVG)
+        disconnect := TouchArea {
+            x: 608px;
+            y: 4px;
+            width: 14px;
+            height: 14px;
+            enabled: root.data.join-label != "-- - --";
+            clicked => { PatternsTab.disconnect(root.chip); }
+            Rectangle {
+                background: parent.has-hover && parent.enabled ? Win.item-hover : transparent;
+                border-radius: 2px;
+            }
+            Image {
+                x: 2px;
+                y: 2px;
+                width: 10px;
+                height: 10px;
+                source: @image-url("images/close-x.svg");
+                colorize: !parent.enabled ? Win.disabled-text : parent.has-hover ? Win.text : Win.glyph;
+            }
         }
         Text { x: 579px; y: 35px; width: 43px; height: 14px; text: root.data.join-label; font-size: Win.font-size; horizontal-alignment: center; color: Win.text; }
     }
