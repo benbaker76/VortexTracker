@@ -109,8 +109,11 @@ void EditorHost::SetTheme(const editor::PatternTheme& t, const editor::SamOrnThe
         onRedraw();
 }
 
-void EditorHost::SetChrome(uint32_t control, uint32_t gridLine, uint32_t labelText, uint32_t thumb)
+void EditorHost::SetChrome(uint32_t control, uint32_t gridLine, uint32_t labelText, uint32_t thumb, uint32_t field,
+                           uint32_t fieldText)
 {
+    field_ = field;
+    fieldText_ = fieldText;
     for (int c = 0; c < Chips; c++) {
         sampleStrips_[static_cast<size_t>(c)].SetChrome(control, gridLine, labelText, thumb);
         ornamentStrips_[static_cast<size_t>(c)].SetChrome(control, gridLine, labelText, thumb);
@@ -235,7 +238,7 @@ void EditorHost::drawChip(gfx::MsdfText& text, int c, bool caretOn)
         if (has(View::SampleStrip))
             sampleStrips_[i].Draw(text, samples_[i].Module(), samples_[i].SampleIndex(), usedS);
         if (has(View::SampleTestLine)) {
-            text.FillRect(area(c, View::SampleTestLine), gfx::Color::Rgb(0xFFFFFF));
+            text.FillRect(area(c, View::SampleTestLine), gfx::Color::Rgb(field_));
             editor::DrawTestLine(text, area(c, View::SampleTestLine), area(c, View::SampleTestLine).h,
                                  samples_[i].testLine, current && focus_ == View::SampleTestLine && caretOn,
                                  testLineTheme());
@@ -250,7 +253,7 @@ void EditorHost::drawChip(gfx::MsdfText& text, int c, bool caretOn)
         if (has(View::OrnamentStrip))
             ornamentStrips_[i].Draw(text, ornaments_[i].Module(), ornaments_[i].OrnamentIndex(), usedO);
         if (has(View::OrnamentTestLine)) {
-            text.FillRect(area(c, View::OrnamentTestLine), gfx::Color::Rgb(0xFFFFFF));
+            text.FillRect(area(c, View::OrnamentTestLine), gfx::Color::Rgb(field_));
             editor::DrawTestLine(text, area(c, View::OrnamentTestLine), area(c, View::OrnamentTestLine).h,
                                  ornaments_[i].testLine, current && focus_ == View::OrnamentTestLine && caretOn,
                                  testLineTheme());
@@ -267,13 +270,14 @@ void EditorHost::drawChip(gfx::MsdfText& text, int c, bool caretOn)
 
 editor::SamOrnTheme EditorHost::testLineTheme() const
 {
-    // the test line is black on white in the original, whatever the theme
+    // the test line is a text field: black on white in the original whatever
+    // the colour theme, the window theme's field colours here (the same in Light)
     editor::SamOrnTheme t = sampleViews_[0].Theme();
-    t.background = 0xFFFFFF;
-    t.text = t.selText = t.lineNum = t.selLineNum = 0x000000;
-    t.tone = t.selTone = t.noise = t.selNoise = 0x000000;
-    t.separators = 0x000000;
-    t.cursor = 0x000000;
+    t.background = field_;
+    t.text = t.selText = t.lineNum = t.selLineNum = fieldText_;
+    t.tone = t.selTone = t.noise = t.selNoise = fieldText_;
+    t.separators = fieldText_;
+    t.cursor = fieldText_;
     return t;
 }
 

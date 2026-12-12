@@ -218,9 +218,9 @@ void ApplyWindowTheme(App& app)
     (*app.ui)->set_dark(dark);
     // the sample / ornament strips (GL): light keeps the original's greys
     if (dark)
-        app.editors.SetChrome(p.face, p.line, p.text, p.thumb);
+        app.editors.SetChrome(p.face, p.line, p.text, p.thumb, p.window, p.text);
     else
-        app.editors.SetChrome(0xF0F0F0, 0xC0C0C0, 0x000000, 0xC1C1C1);
+        app.editors.SetChrome(0xF0F0F0, 0xC0C0C0, 0x000000, 0xC1C1C1, 0xFFFFFF, 0x000000);
     app.dirty = true;
 }
 

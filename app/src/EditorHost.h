@@ -59,8 +59,10 @@ public:
     // The colours of all three editors (the sample/ornament editors take
     // theirs from the pattern editor's roles).
     void SetTheme(const editor::PatternTheme& theme, const editor::SamOrnTheme& samOrn);
-    // The window theme's colours in the strips (StripView::SetChrome).
-    void SetChrome(uint32_t control, uint32_t gridLine, uint32_t labelText, uint32_t thumb);
+    // The window theme's colours in the strips (StripView::SetChrome) and the
+    // test lines (a text field: `field` behind `fieldText`).
+    void SetChrome(uint32_t control, uint32_t gridLine, uint32_t labelText, uint32_t thumb, uint32_t field,
+                   uint32_t fieldText);
     uint32_t Ground() const { return patternViews_[0].Theme().ground; }
     void Draw(gfx::MsdfText& text, float seconds);
 
@@ -139,6 +141,8 @@ private:
     float cellW_ = 0.0f;
     void relayout();
     void usage(int chip, std::array<bool, 32>& samples, std::array<bool, 32>& ornaments) const;
+    uint32_t field_ = 0xFFFFFF;      // the test lines: the window theme's field colours
+    uint32_t fieldText_ = 0x000000;
     void drawChip(gfx::MsdfText& text, int chip, bool caretOn);
     editor::SamOrnTheme testLineTheme() const;
     std::array<editor::StripView, Chips> sampleStrips_{editor::StripView(editor::StripView::Kind::Samples),
