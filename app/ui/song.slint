@@ -889,7 +889,7 @@ export component OptionsPage inherits Rectangle {
             selected: root.data.chip-freq;
             changed-selection(i) => { SongOptions.selected(root.chip, 0, i); }
         }
-        WinTextBox { x: 338px; y: 240px; width: 52px; text: root.data.chip-freq-manual; accepted(t) => { SongOptions.manual(root.chip, 0, t); } }
+        WinTextBox { x: 347px; y: 267px; width: 52px; text: root.data.chip-freq-manual; accepted(t) => { SongOptions.manual(root.chip, 0, t); } }
         WinRadioGroup {
             x: 8px; y: 316px; width: min(489px, root.width - 16px); height: 118px;
             caption: " Interrupt Frequency For Track";
