@@ -1,3 +1,5 @@
+![Vortex Tracker 3](.github/img/Vortex3x3.png)
+
 # Vortex Tracker 3
 
 The music tracker for the AY-3-8910 / YM2149 sound chips, rewritten in C++20
