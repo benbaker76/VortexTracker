@@ -407,6 +407,10 @@ export component PluginPanel inherits WinDialog {
     callback closed();
 
     tool-window: false;
+    // modeless, as the C# plugin forms (Show, not ShowDialog): the editors
+    // stay in view and in use beside it (a modal dialog's backdrop would also
+    // hide the GL editors under the keyed Slint layer)
+    modal: false;
     icon: @image-url("icons/plugin-manager.svg");
     symbolic-icon: true;
     client-width: root.panel-width;
