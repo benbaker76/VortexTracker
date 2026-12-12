@@ -69,30 +69,67 @@ export global ToolTip {
     in-out property <string> hint;
 }
 
-// Shows a tooltip after the pointer has rested 600 ms on `area`.
+// Shows a tooltip once the pointer has rested 600 ms on the area, as
+// WinForms' ToolTip: it goes when the pointer leaves, moves on (it shows again
+// after the next rest), is pressed (`press()`), or after 5 s (AutoPopDelay).
 export component TipTimer {
     in property <string> tip;
     in property <bool> hover;
-    in property <length> ax;
+    in property <length> ax;   // where the tip goes (window coordinates)
     in property <length> ay;
-    property <bool> done;
-    changed hover => {
-        if !self.hover {
-            self.done = false;
-            if ToolTip.text == self.tip {
-                ToolTip.visible = false;
-            }
+    in property <length> px;   // the pointer (window coordinates)
+    in property <length> py;
+    property <bool> done;      // shown (or pressed) since the pointer last moved
+    property <duration> moved-at;
+    property <duration> shown-at;
+    property <length> shown-x;
+    property <length> shown-y;
+    function hide() {
+        if ToolTip.visible && ToolTip.text == root.tip {
+            ToolTip.visible = false;
         }
     }
+    public function press() {
+        root.hide();
+        root.done = true;
+        root.shown-x = root.px;
+        root.shown-y = root.py;
+    }
+    changed hover => {
+        self.done = false;
+        self.moved-at = animation-tick();
+        if !self.hover {
+            self.hide();
+        }
+    }
+    // a move starts the rest again; moving away from a shown (or pressed)
+    // tip hides it, and it shows again after the next rest
+    function moved() {
+        if root.done && abs(root.px - root.shown-x) <= 4px && abs(root.py - root.shown-y) <= 4px {
+            return;
+        }
+        root.hide();
+        root.done = false;
+        root.moved-at = animation-tick();
+    }
+    changed px => { root.moved(); }
+    changed py => { root.moved(); }
     Timer {
-        interval: 600ms;
-        running: root.hover && root.tip != "" && !root.done;
+        interval: 100ms;
+        running: root.hover && root.tip != "";
         triggered => {
-            root.done = true;
-            ToolTip.text = root.tip;
-            ToolTip.x = root.ax;
-            ToolTip.y = root.ay;
-            ToolTip.visible = true;
+            if !root.done && animation-tick() - root.moved-at >= 600ms {
+                root.done = true;
+                root.shown-at = animation-tick();
+                root.shown-x = root.px;
+                root.shown-y = root.py;
+                ToolTip.text = root.tip;
+                ToolTip.x = root.ax;
+                ToolTip.y = root.ay;
+                ToolTip.visible = true;
+            } else if root.done && animation-tick() - root.shown-at >= 5s {
+                root.hide();  // AutoPopDelay
+            }
         }
     }
 }
@@ -157,6 +194,8 @@ export component WinButton inherits Rectangle {
         hover: ta.has-hover;
         ax: root.absolute-position.x + root.width / 2;
         ay: root.absolute-position.y + root.height + 4px;
+        px: root.absolute-position.x + ta.mouse-x;
+        py: root.absolute-position.y + ta.mouse-y;
     }
 }
 
@@ -211,6 +250,8 @@ export component ToolButton inherits Rectangle {
         hover: ta.has-hover;
         ax: root.absolute-position.x + ta.mouse-x;
         ay: root.absolute-position.y + ta.mouse-y + 20px;
+        px: root.absolute-position.x + ta.mouse-x;
+        py: root.absolute-position.y + ta.mouse-y;
     }
 }
 
@@ -1080,6 +1121,8 @@ export component WinColorSwatch inherits Rectangle {
         hover: ta.has-hover;
         ax: root.absolute-position.x;
         ay: root.absolute-position.y + root.height + 4px;
+        px: root.absolute-position.x + ta.mouse-x;
+        py: root.absolute-position.y + ta.mouse-y;
     }
 }
 
