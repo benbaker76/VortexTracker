@@ -103,7 +103,8 @@ ctest --test-dir build                               # libvt and the golden chec
   `build-win\app\VortexTracker.exe`.
 * **Linux** needs the SDL and ALSA development packages. See
   `.github/workflows/build.yml` for the list.
-* **macOS** builds a universal app bundle.
+* **macOS** builds an app bundle for the Mac it is built on (Apple Silicon
+  or Intel). CI makes one of each.
 * **`cpack`** in the build folder makes a zip, tar.gz or dmg.
 
 ### Web

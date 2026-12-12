@@ -1,11 +1,11 @@
 cmake_minimum_required(VERSION 3.24)
 
-# A macOS build runs back to Big Sur; universal unless told otherwise.
+# A macOS build runs back to Big Sur. It is for the building Mac's own
+# architecture: Slint's Rust half is built by Corrosion, which makes one
+# target only, so a universal build (CMAKE_OSX_ARCHITECTURES "arm64;x86_64")
+# needs a prebuilt universal Slint (CMAKE_PREFIX_PATH).
 if(CMAKE_HOST_APPLE AND NOT CMAKE_SYSTEM_NAME AND NOT CMAKE_OSX_DEPLOYMENT_TARGET)
     set(CMAKE_OSX_DEPLOYMENT_TARGET 11.0 CACHE STRING "Minimum macOS")
-endif()
-if(CMAKE_HOST_APPLE AND NOT CMAKE_SYSTEM_NAME AND NOT CMAKE_OSX_ARCHITECTURES)
-    set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "macOS architectures")
 endif()
 
 project(VortexTracker VERSION 3.0.0 LANGUAGES C CXX)
