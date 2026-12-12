@@ -3500,6 +3500,15 @@ int main(int argc, char** argv)
     app.context = SDL_GL_CreateContext(app.window);
     if (!app.context) {
         SDL_Log("SDL_GL_CreateContext: %s", SDL_GetError());
+#ifdef __EMSCRIPTEN__
+        // say so on the page, not only in the console (it stayed blank)
+        web::SetStatus("WebGL 2 is not available: Vortex Tracker can't draw.", true);
+        web::Message("This browser couldn't create a WebGL 2 context, which Vortex Tracker draws with. "
+                     "This happens without a usable GPU, e.g. over Remote Desktop. Try: hardware "
+                     "acceleration on in the browser's settings; in Firefox, about:config webgl.force-enabled = "
+                     "true; Chrome / Edge started with --enable-unsafe-swiftshader; or the browser on the "
+                     "computer itself.");
+#endif
         return 1;
     }
     SDL_GL_MakeCurrent(app.window, app.context);
