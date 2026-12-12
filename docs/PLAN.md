@@ -195,10 +195,11 @@ Status as of 2026-12-11.
 5. **MIDI and serial** — done in code: YM2149Fx3 register stream and
    notes mode, serial ports, MIDI input to the editors' note entry. The
    device clock is the firmware's 2 MHz (Options' Device Clock, for a board
-   with another oscillator). Needs, outside this repository: the firmware
-   change that leaves R13 alone when byte 15 bit 0 says the player didn't
-   write it (otherwise every packet restarts the envelope), then a test on
-   the board.
+   with another oscillator). The firmware's serial player now leaves R13
+   alone when byte 15 bit 0 says the player didn't write it (otherwise every
+   packet restarted the envelope): YM2149F-Pi3 src/YMPlayerSerial.cpp,
+   uncommitted there. Still to do: build that firmware and try both modes
+   on the board.
 6. **Plugins** — done: `vt_plugin.h` (built in and native libraries),
    OrGen and a logger built in, panels described by the plugin and built
    by the host, previews.
