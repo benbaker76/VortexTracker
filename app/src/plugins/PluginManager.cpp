@@ -189,6 +189,7 @@ PluginManager::PluginManager(PluginHostServices services, NativeLoader loader)
     host_.ui_changed = hUiChanged;
     host_.get_setting = hGetSetting;
     host_.set_setting = hSetSetting;
+    host_.command = hCommand;
 }
 
 PluginManager::~PluginManager()
@@ -449,8 +450,10 @@ bool PluginManager::Describe(int index, PluginUi& out)
         for (uint32_t i = 0; i < ui.param_count; ++i) {
             const VtParam& s = ui.params[i];
             UiParam d;
-            d.kind = s.kind <= VT_PARAM_TEXT ? static_cast<VtParamKind>(s.kind) : VT_PARAM_LABEL;
+            d.kind = s.kind <= VT_PARAM_GRID ? static_cast<VtParamKind>(s.kind) : VT_PARAM_LABEL;
             d.enabled = (s.flags & VT_PARAM_DISABLED) == 0;
+            d.side = (s.flags & VT_PARAM_SIDE) != 0;
+            d.separator = (s.flags & VT_PARAM_SEPARATOR) != 0;
             d.label = str(s.label);
             d.min = s.min;
             d.max = s.max;
@@ -806,6 +809,12 @@ int32_t PluginManager::hGetSetting(const VtHost* host, VtInstance* instance, con
         out[n] = '\0';
     }
     return static_cast<int32_t>(value.size());
+}
+
+int32_t PluginManager::hCommand(const VtHost* host, const char* name, int32_t chip)
+{
+    auto& m = self(host);
+    return name && m.services_.command && m.services_.command(name, chip) ? 1 : 0;
 }
 
 void PluginManager::hSetSetting(const VtHost* host, VtInstance* instance, const char* key, const char* value)

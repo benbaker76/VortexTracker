@@ -194,10 +194,34 @@ typedef enum VtParamKind {
     VT_PARAM_CHOICE = 3, /* value = index into options */
     VT_PARAM_TOGGLE = 4, /* value 0 / 1 */
     VT_PARAM_BUTTON = 5, /* label is the caption; on_button(index) */
-    VT_PARAM_TEXT = 6    /* an editable line, in `text` */
+    VT_PARAM_TEXT = 6,   /* an editable line, in `text` */
+    /* Added after version 1 (a host from before shows them as labels):
+       TOOL     a button in a toolbar across the top of the panel. `text` names
+                an icon of the host's set (see below); `label` is its tooltip.
+                on_button(index). Without a known icon it shows `label`.
+       KEYBOARD a piano: keys `min`..`max` (0 = C-1, a semitone each; whole
+                octaves look best). `options` marks keys, one per line:
+                "<key> <colour>", or "held <colour>" for the key under the
+                pressed left button. on_param_changed(index, key, "left") when
+                the left button is released on a key, (index, key, "right")
+                when the right button is pressed on one.
+       GRID     cells of text, `step` columns, row by row. `options` holds a
+                cell a line: "<text>" or "<text>\t<style>".
+                on_param_changed(index, cell) on a click.
+       Colours: "#RRGGBB", or a style the host draws in its theme: "hi" (a
+       highlighted cell, e.g. a loop), "mark" (a marked one, e.g. the next
+       step). A LABEL's `options` may hold one: a swatch before its text.
+       Icon names: back, clear, open, save, previous, play, next, stop, new,
+       undo, redo, loop, options. */
+    VT_PARAM_TOOL = 7,
+    VT_PARAM_KEYBOARD = 8,
+    VT_PARAM_GRID = 9
 } VtParamKind;
 
-#define VT_PARAM_DISABLED 1u /* greyed out */
+#define VT_PARAM_DISABLED 1u  /* greyed out */
+/* Added after version 1: */
+#define VT_PARAM_SIDE 2u      /* in a column right of the others (a legend) */
+#define VT_PARAM_SEPARATOR 4u /* a TOOL: a separator before it */
 
 typedef struct VtParam {
     uint32_t kind;  /* VtParamKind */
@@ -280,6 +304,14 @@ struct VtHost {
     int32_t(VT_PLUGIN_CALL* get_setting)(const VtHost* host, VtInstance* instance, const char* key, char* out,
                                          uint32_t size);
     void(VT_PLUGIN_CALL* set_setting)(const VtHost* host, VtInstance* instance, const char* key, const char* value);
+
+    /* Added after version 1 (VT_HOST_HAS). Runs one of the tracker's own
+       commands on chip `chip`: "ornament-load" / "ornament-save" and
+       "sample-load" / "sample-save" (the editors' Load / Save of the current
+       ornament or sample, with the tracker's file dialog; the plugin hears of
+       the change when its panel is described again). Returns 0 if there is
+       no such command. */
+    int32_t(VT_PLUGIN_CALL* command)(const VtHost* host, const char* name, int32_t chip);
 };
 
 /* The size of a version 1 host table: what every host has. Check

@@ -40,6 +40,10 @@ ICONS = {
     "copy": "copy",
     "paste": "clipboard",
     "copy-to": "file-export",
+    # plugin tools (vt_plugin.h's icon names)
+    "clear": "trash",
+    "previous": "player-skip-back",
+    "next": "player-skip-forward",
 }
 LIGHT, DARK = "#333333", "#D0D0D0"  # Win.glyph of the Light and Dark themes
 

@@ -66,6 +66,8 @@ struct PluginHostServices {
     // isn't set; set with value null removes it.
     std::function<bool(const std::string& plugin, const std::string& key, std::string& value)> getSetting;
     std::function<void(const std::string& plugin, const std::string& key, const char* value)> setSetting;
+    // VtHost.command: false if there's no such command
+    std::function<bool(const std::string& name, int chip)> command;
 };
 
 // Shared libraries. open returns null on failure (error set).
@@ -86,10 +88,12 @@ const char* NativeExtension();
 struct UiParam {
     VtParamKind kind = VT_PARAM_LABEL;
     bool enabled = true;
+    bool side = false;       // VT_PARAM_SIDE
+    bool separator = false;  // VT_PARAM_SEPARATOR
     std::string label;
     double min = 0, max = 0, step = 1, value = 0;
     std::string text;
-    std::vector<std::string> options;  // CHOICE
+    std::vector<std::string> options;  // CHOICE; KEYBOARD marks; GRID cells; LABEL swatch
 
     bool operator==(const UiParam&) const = default;
 };
@@ -220,6 +224,7 @@ private:
     static void VT_PLUGIN_CALL hUiChanged(const VtHost*, VtInstance*);
     static int32_t VT_PLUGIN_CALL hGetSetting(const VtHost*, VtInstance*, const char*, char*, uint32_t);
     static void VT_PLUGIN_CALL hSetSetting(const VtHost*, VtInstance*, const char*, const char*);
+    static int32_t VT_PLUGIN_CALL hCommand(const VtHost*, const char*, int32_t);
 
     PluginHostServices services_;
     NativeLoader loader_;

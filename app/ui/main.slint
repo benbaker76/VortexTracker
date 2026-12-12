@@ -21,10 +21,10 @@ import { UnloopWindow, UnloopForm } from "dialogs/unloop.slint";
 import { InputQueryWindow, InputQueryForm } from "dialogs/input_query.slint";
 import { FxmParamsWindow, FxmParamsForm } from "dialogs/fxm_params.slint";
 import { ProgressBarWindow, ProgressBarForm } from "dialogs/progress.slint";
-import { PluginPanel, PluginParam, PluginManagerDialog, PluginEntry } from "plugin_panel.slint";
+import { PluginPanel, PluginParam, PluginMark, PluginCell, PluginManagerDialog, PluginEntry } from "plugin_panel.slint";
 
 export { Theme, GlView, GlInput, PositionCell, PatternsTab, BrowserItem, SamOrnTab, SongOptions, SongInfo, ChipView, SongWindows }
-export { PluginParam, PluginEntry, ToolTip, WinListRow, ContextMenu, MenuEntry, Win }
+export { PluginParam, PluginMark, PluginCell, PluginEntry, ToolTip, WinListRow, ContextMenu, MenuEntry, Win }
 export { OptionsForm, AboutForm, TrackInfoForm, TracksManagerForm, TurboSoundForm, ExportWavOptionsForm, ExportZXForm,
          GlobalTransForm, ToggleSamplesForm, UnloopForm, FxmParamsForm, ProgressBarForm, InputQueryForm }
 
@@ -155,6 +155,8 @@ export component MainWindow inherits Window {
     in property <string> plugin-title;
     in property <[PluginParam]> plugin-params;
     in property <string> plugin-preview;
+    in property <bool> plugin-has-tools;
+    in property <length> plugin-wide-width;
 
     callback action(string);               // a menu item or toolbar button, by name
     // the toolbar's bars (C# PopupMenu3: File, Play, Track Tools)
@@ -420,6 +422,8 @@ export component MainWindow inherits Window {
         title: root.plugin-title;
         params: root.plugin-params;
         preview: root.plugin-preview;
+        has-tools: root.plugin-has-tools;
+        wide-width: root.plugin-wide-width;
         param-changed(i, v, t) => { root.plugin-param-changed(i, v, t); }
         button(i) => { root.plugin-button(i); }
         closed => { root.plugin-panel-closed(); }

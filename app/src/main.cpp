@@ -1367,12 +1367,33 @@ dialogs::DialogHost MakeDialogHost(App& app)
 
 // ---- plugins --------------------------------------------------------------
 
+// A plugin's colour or style (vt_plugin.h): "hi" 1, "mark" 2, "#RRGGBB" 3
+// (with the colour), anything else 0.
+int PluginStyle(const std::string& s, slint::Color& color)
+{
+    if (s == "hi")
+        return 1;
+    if (s == "mark")
+        return 2;
+    if (s.size() == 7 && s[0] == '#') {
+        char* end = nullptr;
+        const unsigned long rgb = std::strtoul(s.c_str() + 1, &end, 16);
+        if (end && *end == '\0') {
+            color = slint::Color::from_rgb_uint8((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
+            return 3;
+        }
+    }
+    return 0;
+}
+
 PluginParam ToSlint(const plugins::UiParam& p)
 {
-    PluginParam s;
+    PluginParam s{};  // Slint's structs have no initialisers: every field set
     s.kind = p.kind;
     s.label = slint::SharedString(p.label);
     s.enabled = p.enabled;
+    s.side = p.side;
+    s.separator = p.separator;
     s.minimum = static_cast<float>(p.min);
     s.maximum = static_cast<float>(p.max);
     s.step = static_cast<float>(p.step);
@@ -1382,6 +1403,38 @@ PluginParam ToSlint(const plugins::UiParam& p)
     for (const auto& o : p.options)
         opts->push_back(slint::SharedString(o));
     s.options = opts;
+    // a keyboard's marks ("<key> <colour>", "held <colour>"), a grid's cells
+    // ("<text>\t<style>"), a label's swatch
+    auto marks = std::make_shared<slint::VectorModel<PluginMark>>();
+    auto cells = std::make_shared<slint::VectorModel<PluginCell>>();
+    s.held = slint::Color::from_rgb_uint8(0x00, 0xFF, 0x00);
+    if (p.kind == VT_PARAM_KEYBOARD) {
+        for (const auto& o : p.options) {
+            const size_t sp = o.find(' ');
+            if (sp == std::string::npos)
+                continue;
+            slint::Color c;
+            if (PluginStyle(o.substr(sp + 1), c) != 3)
+                continue;
+            if (o.compare(0, sp, "held") == 0)
+                s.held = c;
+            else
+                marks->push_back(PluginMark{std::atoi(o.c_str()), c});
+        }
+    } else if (p.kind == VT_PARAM_GRID) {
+        for (const auto& o : p.options) {
+            const size_t tab = o.find('\t');
+            slint::Color c;
+            const int style = tab == std::string::npos ? 0 : PluginStyle(o.substr(tab + 1), c);
+            cells->push_back(PluginCell{slint::SharedString(o.substr(0, tab)), style, c});
+        }
+    } else if (p.kind == VT_PARAM_LABEL && !p.options.empty()) {
+        slint::Color c;
+        s.swatch_style = PluginStyle(p.options.front(), c);
+        s.swatch = c;
+    }
+    s.marks = marks;
+    s.cells = cells;
     return s;
 }
 
@@ -1396,6 +1449,17 @@ void RefreshPluginPanel(App& app)
     MainWindow& w = **app.ui;
     w.set_plugin_title(slint::SharedString(ui.title));
     w.set_plugin_preview(slint::SharedString(ui.preview));
+    bool tools = false;
+    float wide = 0;
+    for (const auto& p : ui.params) {
+        tools = tools || p.kind == VT_PARAM_TOOL;
+        if (p.kind == VT_PARAM_KEYBOARD) {
+            const int octaves = std::max(1, (static_cast<int>(p.max - p.min) + 12) / 12);
+            wide = std::max(wide, octaves * 7 * 16.0f);
+        }
+    }
+    w.set_plugin_has_tools(tools);
+    w.set_plugin_wide_width(wide);
     // rows are updated in place, so a slider being dragged isn't reset
     if (!app.pluginParams || app.pluginLastUi.size() != ui.params.size()) {
         app.pluginParams = std::make_shared<slint::VectorModel<PluginParam>>();
@@ -1421,6 +1485,53 @@ void RefreshPluginList(App& app)
                                     app.plugins->HasPanel(i)});
     }
     (*app.ui)->set_plugin_entries(rows);
+}
+
+// C# Load/Save Sample / Ornament buttons (and the plugins' "ornament-load" etc.)
+void LoadSamOrn(App& app, int chip, bool orn)
+{
+    app.editors.SetCurrentChip(chip);
+    PickOpen(app,
+             {{orn ? "Ornament Files" : "Sample Files", orn ? "vto" : "vts"}, {"Text Files", "txt"}, {"All Files", "*"}},
+             [&app, chip, orn](const std::string& path) {
+                 app.editors.SetCurrentChip(chip);
+                 std::string error;
+                 if (!app.editors.LoadFile(orn, path, error))
+                     SetStatus(app, error);
+                 FieldsChanged(app);
+                 if (app.pluginPanel >= 0)
+                     RefreshPluginPanel(app);  // a plugin showing it (OrGen)
+             });
+}
+
+void SaveSamOrn(App& app, int chip, bool orn)
+{
+    app.editors.SetCurrentChip(chip);
+    const int n = orn ? app.editors.Ornaments(chip).OrnamentIndex() : app.editors.Samples(chip).SampleIndex();
+    PickSave(app,
+             {{orn ? "Ornament Files" : "Sample Files", orn ? "vto" : "vts"}, {"Text Files", "txt"}, {"All Files", "*"}},
+             (orn ? "Ornament " : "Sample ") + std::to_string(n) + (orn ? ".vto" : ".vts"),
+             [&app, chip, orn, n](const std::string& path, std::string& error) {
+                 const vt::VTM* m = app.song.Module(chip);
+                 std::ofstream out(path, std::ios::binary | std::ios::trunc);
+                 if (!m || !out) {
+                     error = "Can't write " + path;
+                     return false;
+                 }
+                 out << (orn ? "[Ornament]\r\n" : "[Sample]\r\n");
+                 if (orn)
+                     vt::VTM::SaveOrnament(out, *m, n);
+                 else
+                     vt::VTM::SaveSample(out, *m, n);
+                 // into the shown browser folder: list it again
+                 for (int k = 0; k < 2; k++)
+                     if (std::filesystem::path(path).parent_path() ==
+                         std::filesystem::path(app.browsers[static_cast<size_t>(k)].currentDir)) {
+                         app.browsers[static_cast<size_t>(k)].InitDir();
+                         RefreshBrowser(app, k);
+                     }
+                 return static_cast<bool>(out);
+             });
 }
 
 plugins::PluginHostServices PluginServices(App& app)
@@ -1556,6 +1667,17 @@ plugins::PluginHostServices PluginServices(App& app)
         else
             section.erase(key);
         app.settings.Save();
+    };
+    s.command = [&app](const std::string& name, int chip) {
+        if (chip < 0 || chip >= app.song.ChipCount())
+            chip = app.editors.CurrentChip();
+        if (name == "ornament-load" || name == "sample-load")
+            LoadSamOrn(app, chip, name[0] == 'o');
+        else if (name == "ornament-save" || name == "sample-save")
+            SaveSamOrn(app, chip, name[0] == 'o');
+        else
+            return false;
+        return true;
     };
     return s;
 }
@@ -2841,49 +2963,8 @@ void WireUi(App& app)
         if (i >= 0 && i < static_cast<int>(app.demoSongs.size()))
             OpenFile(app, app.demoSongs[static_cast<size_t>(i)]);
     });
-    // C# Load/Save Sample / Ornament buttons
-    st.on_load([&app](int chip, int kind) {
-        app.editors.SetCurrentChip(chip);
-        const bool orn = kind == 1;
-        PickOpen(app,
-                 {{orn ? "Ornament Files" : "Sample Files", orn ? "vto" : "vts"}, {"Text Files", "txt"}, {"All Files", "*"}},
-                 [&app, chip, orn](const std::string& path) {
-                     app.editors.SetCurrentChip(chip);
-                     std::string error;
-                     if (!app.editors.LoadFile(orn, path, error))
-                         SetStatus(app, error);
-                     FieldsChanged(app);
-                 });
-    });
-    st.on_save([&app](int chip, int kind) {
-        app.editors.SetCurrentChip(chip);
-        const bool orn = kind == 1;
-        const int n = orn ? app.editors.Ornaments(chip).OrnamentIndex() : app.editors.Samples(chip).SampleIndex();
-        PickSave(app,
-                 {{orn ? "Ornament Files" : "Sample Files", orn ? "vto" : "vts"}, {"Text Files", "txt"}, {"All Files", "*"}},
-                 (orn ? "Ornament " : "Sample ") + std::to_string(n) + (orn ? ".vto" : ".vts"),
-                 [&app, chip, orn, n](const std::string& path, std::string& error) {
-                     const vt::VTM* m = app.song.Module(chip);
-                     std::ofstream out(path, std::ios::binary | std::ios::trunc);
-                     if (!m || !out) {
-                         error = "Can't write " + path;
-                         return false;
-                     }
-                     out << (orn ? "[Ornament]\r\n" : "[Sample]\r\n");
-                     if (orn)
-                         vt::VTM::SaveOrnament(out, *m, n);
-                     else
-                         vt::VTM::SaveSample(out, *m, n);
-                     // into the shown browser folder: list it again
-                     for (int k = 0; k < 2; k++)
-                         if (std::filesystem::path(path).parent_path() ==
-                             std::filesystem::path(app.browsers[static_cast<size_t>(k)].currentDir)) {
-                             app.browsers[static_cast<size_t>(k)].InitDir();
-                             RefreshBrowser(app, k);
-                         }
-                     return static_cast<bool>(out);
-                 });
-    });
+    st.on_load([&app](int chip, int kind) { LoadSamOrn(app, chip, kind == 1); });
+    st.on_save([&app](int chip, int kind) { SaveSamOrn(app, chip, kind == 1); });
     st.on_recalc_tones([&app](int chip, bool on) {
         app.editors.Samples(chip).recalcTones = on;
         app.chipViews[static_cast<size_t>(chip)].recalc_tones = on;

@@ -1148,7 +1148,7 @@ Source: `AboutForm.Designer.cs:23-129`, `AboutForm.cs:30-63`, `AboutForm.resx` (
       \t- Version 1.5 - 2.6
       - (c) Dexus (Volutar) 2022-2026
       \t- Version 2.6.1
-      - (c) Ben Baker (Rusty Pixels) 2020-2026
+      - (c) Ben Baker (Baker76) 2020-2026
       \t- C# Port: Version 3.0+
       - Thanks to Richard Faulkner for updates and code fixes
       - Thanks to Zingot for the new logo

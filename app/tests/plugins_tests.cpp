@@ -331,6 +331,32 @@ void TestHostTable()
     CHECK(sel.chip_count == 1 && sel.ornament == 1);
 }
 
+int KindIndex(const PluginUi& ui, VtParamKind kind)
+{
+    for (size_t i = 0; i < ui.params.size(); ++i)
+        if (ui.params[i].kind == kind)
+            return static_cast<int>(i);
+    return -1;
+}
+
+// OrGen's grid cell of step i (8 x 8, column by column)
+std::string GridCell(const PluginUi& ui, int step)
+{
+    const int g = KindIndex(ui, VT_PARAM_GRID);
+    const size_t cell = static_cast<size_t>((step % 8) * 8 + step / 8);
+    return g < 0 || cell >= ui.params[static_cast<size_t>(g)].options.size()
+               ? std::string()
+               : ui.params[static_cast<size_t>(g)].options[cell];
+}
+
+std::string SideText(const PluginUi& ui, const std::string& prefix)
+{
+    for (const auto& p : ui.params)
+        if (p.side && p.text.rfind(prefix, 0) == 0)
+            return p.text;
+    return {};
+}
+
 void TestOrGen()
 {
     FakeTracker t;
@@ -352,75 +378,79 @@ void TestOrGen()
 
     PluginUi ui;
     CHECK(pm.Describe(g, ui));
-    CHECK(ui.title.find("ornament 3") != std::string::npos);
-    const int base = ParamIndex(ui, "Base key");
-    const int to = ParamIndex(ui, "Offset to");
-    const int loop = ParamIndex(ui, "Loop");
-    const int add = ParamIndex(ui, "Add step");
-    const int back = ParamIndex(ui, "Back");
-    const int clear = ParamIndex(ui, "Clear");
-    const int next = ParamIndex(ui, "Next >");
-    const int prev = ParamIndex(ui, "< Prev");
-    const int play = ParamIndex(ui, "Play");
-    const int apply = ParamIndex(ui, "Apply");
-    CHECK(base >= 0 && to >= 0 && loop >= 0 && add >= 0 && back >= 0 && clear >= 0);
-    CHECK(next >= 0 && prev >= 0 && play >= 0 && apply >= 0);
-    CHECK(ui.params[static_cast<size_t>(base)].kind == VT_PARAM_CHOICE);
-    CHECK(ui.params[static_cast<size_t>(base)].options.size() == 60);
-    CHECK(ui.params[static_cast<size_t>(base)].options[24] == "C-3");
-    CHECK(ui.params[static_cast<size_t>(base)].value == 24);
-    CHECK(ui.params[static_cast<size_t>(add)].kind == VT_PARAM_BUTTON);
-    // the loaded ornament in the grid: step 1 is +12, in the loop
-    CHECK(ui.preview.find("00|+00*") != std::string::npos);
-    CHECK(ui.preview.find("01|+12*") != std::string::npos);
-    CHECK(ui.preview.find("02|<-") != std::string::npos);
+    CHECK(ui.title.find("Ornament 3") != std::string::npos);
+    CHECK(ui.preview.empty());
+    // the C# toolbar: Back, Clear | Load, Save | Previous, Play, Next
+    const int back = ParamIndex(ui, "Back"), clear = ParamIndex(ui, "Clear");
+    const int load = ParamIndex(ui, "Load Ornament"), save = ParamIndex(ui, "Save Ornament");
+    const int prev = ParamIndex(ui, "Previous Ornament"), play = ParamIndex(ui, "Play Ornament");
+    const int next = ParamIndex(ui, "Next Ornament");
+    CHECK(back >= 0 && clear >= 0 && load >= 0 && save >= 0 && prev >= 0 && play >= 0 && next >= 0);
+    CHECK(ui.params[static_cast<size_t>(back)].kind == VT_PARAM_TOOL && ui.params[static_cast<size_t>(back)].text == "back");
+    CHECK(ui.params[static_cast<size_t>(load)].separator && ui.params[static_cast<size_t>(prev)].separator);
+    const int keys = KindIndex(ui, VT_PARAM_KEYBOARD);
+    CHECK(keys >= 0 && ui.params[static_cast<size_t>(keys)].min == 0 && ui.params[static_cast<size_t>(keys)].max == 59);
+    // C-3 is the base key: a cyan mark
+    CHECK(std::find(ui.params[static_cast<size_t>(keys)].options.begin(), ui.params[static_cast<size_t>(keys)].options.end(),
+                    "24 #00FFFF") != ui.params[static_cast<size_t>(keys)].options.end());
+    const int grid = KindIndex(ui, VT_PARAM_GRID);
+    CHECK(grid >= 0 && ui.params[static_cast<size_t>(grid)].options.size() == 64 && ui.params[static_cast<size_t>(grid)].step == 8);
+    // the loaded ornament: both steps in the loop, step 2 the next one
+    CHECK(GridCell(ui, 0) == "00|+00\thi");
+    CHECK(GridCell(ui, 1) == "01|+12\thi");
+    CHECK(GridCell(ui, 2) == "02|+00\tmark");
+    CHECK(GridCell(ui, 3) == "03|+00");
+    CHECK(SideText(ui, "Base key") == "Base key: C-3");
+    CHECK(SideText(ui, "Length") == "Length: #02 Loop: #00");
 
-    // Clear, then a major arpeggio from C-3: C, E, G
+    // Clear: written at once (one step of +00 in the module), one undo step
     pm.Button(g, clear);
     pm.Describe(g, ui);
-    CHECK(ui.preview.find("00|<-") != std::string::npos);
+    CHECK(GridCell(ui, 0) == "00|+00\tmark");
     CHECK(!ui.params[static_cast<size_t>(back)].enabled);
-    pm.Button(g, add);  // +00
-    pm.ParamChanged(g, to, 28);  // E-3
-    pm.Describe(g, ui);
-    CHECK(ui.params[static_cast<size_t>(ParamIndex(ui, "Offset"))].text == "+04");
-    pm.Button(g, add);
-    pm.ParamChanged(g, to, 31);  // G-3
-    pm.Button(g, add);
-    pm.ParamChanged(g, to, 13);  // C#2: below the base
-    pm.Button(g, add);
-    pm.Button(g, back);          // ... taken off again
-    pm.ParamChanged(g, loop, 1);
-    pm.Describe(g, ui);
-    CHECK(ui.preview.find("00|+00 ") != std::string::npos);  // before the loop
-    CHECK(ui.preview.find("01|+04*") != std::string::npos);
-    CHECK(ui.preview.find("02|+07*") != std::string::npos);
-    CHECK(ui.preview.find("03|<-") != std::string::npos);
-    CHECK(ui.params[static_cast<size_t>(ParamIndex(ui, "Length"))].text == "#03  Loop: #01");
-    CHECK(ui.params[static_cast<size_t>(loop)].max == 2);
-
-    // the module is untouched until Apply, which is one undo step
-    CHECK(t.ornaments[{0, 3}].Offsets[1] == 12);
-    CHECK(t.undoableWrites.empty());
-    pm.Button(g, apply);
     CHECK(t.undoableWrites.size() == 1 && t.undoableWrites[0]);
+    CHECK(t.ornaments[{0, 3}].Length == 1 && t.ornaments[{0, 3}].Offsets[0] == 0);
+
+    // a major arpeggio from C-3 with the left button: C, E, G
+    pm.ParamChanged(g, keys, 24, "left");
+    pm.ParamChanged(g, keys, 28, "left");
+    pm.ParamChanged(g, keys, 31, "left");
+    pm.ParamChanged(g, keys, 13, "left");  // C#2: below the base
+    pm.Describe(g, ui);
+    CHECK(GridCell(ui, 3) == "03|-11\thi");
+    CHECK(SideText(ui, "Offset to") == "Offset to: C#2");
+    pm.Button(g, back);                    // ... taken off again
+    pm.ParamChanged(g, grid, 8);           // the cell of step 1: the loop
+    pm.Describe(g, ui);
+    CHECK(GridCell(ui, 0) == "00|+00");    // before the loop
+    CHECK(GridCell(ui, 1) == "01|+04\thi");
+    CHECK(GridCell(ui, 2) == "02|+07\thi");
+    CHECK(GridCell(ui, 3) == "03|+00\tmark");
+    CHECK(SideText(ui, "Length") == "Length: #03 Loop: #01");
+    // each change was written, an undo step each
     const vt::Ornament& w = t.ornaments[{0, 3}];
     CHECK(w.Length == 3 && w.Loop == 1);
     CHECK(w.Offsets[0] == 0 && w.Offsets[1] == 4 && w.Offsets[2] == 7);
-    CHECK(!t.statuses.empty() && t.statuses.back().find("written") != std::string::npos);
+    CHECK(t.undoableWrites.size() == 7);  // Clear, 4 keys, Back, the loop
 
-    // a step below the base
-    pm.ParamChanged(g, base, 36);  // C-4
-    pm.ParamChanged(g, to, 29);    // F-3
-    pm.Button(g, add);
+    // the right button sets the base key: a step below it
+    pm.ParamChanged(g, keys, 36, "right");
+    pm.ParamChanged(g, keys, 29, "left");  // F-3
     pm.Describe(g, ui);
-    CHECK(ui.preview.find("03|-07*") != std::string::npos);
+    CHECK(SideText(ui, "Base key") == "Base key: C-4");
+    CHECK(GridCell(ui, 3) == "03|-07\thi");
 
-    // Play previews the copy on the base key
+    // Play previews it on the base key
     pm.Button(g, play);
     CHECK(t.previews == 1);
     CHECK(t.previewNote == 36);
     CHECK(t.previewed.Length == 4 && t.previewed.Offsets[3] == -7);
+
+    // the module's ornament changed elsewhere (undo, a file): followed
+    t.ornaments[{0, 3}].Length = 1;
+    t.ornaments[{0, 3}].Offsets[0] = 9;
+    pm.Describe(g, ui);
+    CHECK(GridCell(ui, 0) == "00|+09\thi" && GridCell(ui, 1) == "01|+00\tmark");
 
     // Next / Previous show the module's ornaments
     t.ornaments[{0, 4}].Length = 1;
@@ -428,28 +458,22 @@ void TestOrGen()
     pm.Button(g, next);
     CHECK(t.sel.ornament == 4);
     pm.Describe(g, ui);
-    CHECK(ui.title.find("ornament 4") != std::string::npos);
-    CHECK(ui.preview.find("00|+05*") != std::string::npos);
+    CHECK(ui.title.find("Ornament 4") != std::string::npos);
+    CHECK(GridCell(ui, 0) == "00|+05\thi");
     pm.Button(g, prev);
     CHECK(t.sel.ornament == 3);
-    pm.Describe(g, ui);
-    CHECK(ui.preview.find("01|+04*") != std::string::npos);  // what Apply wrote
 
-    // Clear, then Apply: an empty ornament is written as one step of 0
-    pm.Button(g, clear);
-    pm.Button(g, apply);
-    CHECK(t.ornaments[{0, 3}].Length == 1 && t.ornaments[{0, 3}].Offsets[0] == 0);
-
-    // 64 steps at most (the C# grid)
+    // 64 steps at most (the C# grid); the C# shows the length as #3F then
     for (int i = 0; i < 70; ++i)
-        pm.Button(g, add);
+        pm.ParamChanged(g, keys, 24, "left");
     pm.Describe(g, ui);
-    CHECK(ui.params[static_cast<size_t>(ParamIndex(ui, "Length"))].text.rfind("#40", 0) == 0);
+    CHECK(SideText(ui, "Length").rfind("Length: #3F", 0) == 0);
+    CHECK(t.ornaments[{0, 3}].Length == 64);
 
     pm.ClosePanel(g);
     CHECK(!pm.Info(g).panelOpen);
     const size_t changes = t.uiChanges.size();
-    pm.ParamChanged(g, base, 10);  // no refresh for a closed panel
+    pm.ParamChanged(g, keys, 10, "right");  // no refresh for a closed panel
     CHECK(t.uiChanges.size() == changes);
 }
 

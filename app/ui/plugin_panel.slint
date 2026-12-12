@@ -6,20 +6,215 @@
 
 import "../resources/fonts/Liberation Mono.ttf";
 import { Win, WinDialog, WinButton, WinCheckBox, WinComboBox, WinLabel, WinTextArea,
-         WinTextBox, WinTrackBar, WinUpDown } from "win.slint";
+         WinTextBox, WinTrackBar, WinUpDown, ToolButton, ToolSeparator } from "win.slint";
+
+// A keyboard's marked key, and a grid's cell (C++ decodes the plugin's
+// "<key> <colour>" / "<text>\t<style>" lines). style: 0 none / normal,
+// 1 "hi", 2 "mark", 3 the colour given.
+export struct PluginMark { key: int, color: color }
+export struct PluginCell { text: string, style: int, color: color }
 
 // One described control. kind is VtParamKind: 0 label, 1 slider, 2 spin
-// box, 3 choice, 4 toggle, 5 button, 6 text line.
+// box, 3 choice, 4 toggle, 5 button, 6 text line, 7 tool, 8 keyboard, 9 grid.
 export struct PluginParam {
     kind: int,
     label: string,
     enabled: bool,
+    side: bool,
+    separator: bool,
     minimum: float,
     maximum: float,
     step: float,
     value: float,
     text: string,
     options: [string],
+    marks: [PluginMark],
+    held: color,          // KEYBOARD: the key under the pressed left button
+    cells: [PluginCell],
+    swatch-style: int,    // LABEL: a swatch before the text
+    swatch: color,
+}
+
+// The styles a plugin names ("hi", "mark") in the window theme, and the
+// icons it may name for its tools.
+global PluginLook {
+    public pure function back(style: int, c: color) -> color {
+        if style == 1 { return Win.dark ? #6a4a72 : #dda0dd; }  // the original's Plum
+        if style == 2 { return Win.dark ? #5a5a5a : #a9a9a9; }  // DarkGray
+        if style == 3 { return c; }
+        return Win.dark ? #333333 : #d3d3d3;                    // LightGray
+    }
+    public pure function fore(style: int) -> color {
+        return Win.dark ? Win.text : #000000;
+    }
+    out property <image> none;
+    public pure function icon(name: string) -> image {
+        if name == "back" || name == "undo" { return @image-url("icons/undo.svg"); }
+        if name == "redo" { return @image-url("icons/redo.svg"); }
+        if name == "clear" { return @image-url("icons/clear.svg"); }
+        if name == "open" { return @image-url("icons/open.svg"); }
+        if name == "save" { return @image-url("icons/save.svg"); }
+        if name == "previous" { return @image-url("icons/previous.svg"); }
+        if name == "play" { return @image-url("icons/play.svg"); }
+        if name == "next" { return @image-url("icons/next.svg"); }
+        if name == "stop" { return @image-url("icons/stop.svg"); }
+        if name == "new" { return @image-url("icons/new.svg"); }
+        if name == "loop" { return @image-url("icons/loop.svg"); }
+        if name == "options" { return @image-url("icons/options.svg"); }
+        return root.none;
+    }
+}
+
+// A piano (KEYBOARD): white keys 16 x 80 px as the original OrGen's, the
+// black ones over them; marks as small squares (the original's). The left
+// button holds a key (shown pressed, in the `held` colour) and reports it on
+// release; the right button reports at once.
+component PluginKeyboard inherits Rectangle {
+    in property <int> first;     // a C
+    in property <int> last;
+    in property <[PluginMark]> marks;
+    in property <color> held-color;
+    in property <bool> enabled: true;
+    callback picked(int, bool);  // key, right button
+    property <int> octaves: max(1, ceil((root.last - root.first + 1) / 12));
+    property <int> held: -1;
+    property <[int]> white-semis: [0, 2, 4, 5, 7, 9, 11];
+    property <[int]> black-semis: [1, 3, 6, 8, 10];
+    property <[length]> black-x: [10px, 28px, 58px, 76px, 94px];
+    width: root.octaves * 7 * 16px;
+    height: 80px;
+    pure function key-at(x: length, y: length) -> int {
+        let oct = floor(x / 112px);
+        let xo = x - oct * 112px;
+        if y < 50px {
+            if xo >= 10px && xo < 20px { return root.first + oct * 12 + 1; }
+            if xo >= 28px && xo < 38px { return root.first + oct * 12 + 3; }
+            if xo >= 58px && xo < 68px { return root.first + oct * 12 + 6; }
+            if xo >= 76px && xo < 86px { return root.first + oct * 12 + 8; }
+            if xo >= 94px && xo < 104px { return root.first + oct * 12 + 10; }
+        }
+        let w = clamp(floor(xo / 16px), 0, 6);
+        return root.first + oct * 12 + root.white-semis[w];
+    }
+    for k in root.octaves * 7: Rectangle {
+        property <int> key: root.first + floor(k / 7) * 12 + root.white-semis[mod(k, 7)];
+        x: k * 16px;
+        width: 16px;
+        height: 80px;
+        background: key == root.held ? #d0d0d0 : #ffffff;
+        border-width: 1px;
+        border-color: #404040;
+        border-bottom-left-radius: 2px;
+        border-bottom-right-radius: 2px;
+        for m in root.marks: Rectangle {
+            visible: m.key == key;
+            x: 5px; y: 66px; width: 6px; height: 6px;
+            background: m.color;
+        }
+        if key == root.held: Rectangle {
+            x: 5px; y: 56px; width: 6px; height: 6px;
+            background: root.held-color;
+        }
+    }
+    for b in root.octaves * 5: Rectangle {
+        property <int> key: root.first + floor(b / 5) * 12 + root.black-semis[mod(b, 5)];
+        x: floor(b / 5) * 112px + root.black-x[mod(b, 5)];
+        width: 10px;
+        height: 50px;
+        background: key == root.held ? #505050 : #1a1a1a;
+        border-bottom-left-radius: 2px;
+        border-bottom-right-radius: 2px;
+        for m in root.marks: Rectangle {
+            visible: m.key == key;
+            x: 2px; y: 38px; width: 6px; height: 6px;
+            background: m.color;
+        }
+        if key == root.held: Rectangle {
+            x: 2px; y: 30px; width: 6px; height: 6px;
+            background: root.held-color;
+        }
+    }
+    TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                root.picked(root.key-at(self.mouse-x, self.mouse-y), true);
+            }
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                root.held = root.key-at(self.mouse-x, self.mouse-y);
+            }
+            if e.kind == PointerEventKind.up && e.button == PointerEventButton.left && root.held >= 0 {
+                root.held = -1;
+                if self.mouse-x >= 0 && self.mouse-x < self.width && self.mouse-y >= 0 && self.mouse-y < self.height {
+                    root.picked(root.key-at(self.mouse-x, self.mouse-y), false);
+                }
+            }
+        }
+        moved => {
+            if root.held >= 0 && self.mouse-x >= 0 && self.mouse-x < self.width && self.mouse-y >= 0 && self.mouse-y < self.height {
+                root.held = root.key-at(self.mouse-x, self.mouse-y);
+            }
+        }
+    }
+}
+
+// Cells of text (GRID), `columns` across, row by row.
+component PluginGrid inherits Rectangle {
+    in property <[PluginCell]> cells;
+    in property <int> columns: 8;
+    in property <bool> enabled: true;
+    callback clicked(int);
+    property <length> cell-w: 50px;
+    property <length> cell-h: 18px;
+    width: root.columns * root.cell-w;
+    height: ceil(root.cells.length / max(1, root.columns)) * root.cell-h;
+    for c[i] in root.cells: Rectangle {
+        x: mod(i, max(1, root.columns)) * root.cell-w;
+        y: floor(i / max(1, root.columns)) * root.cell-h;
+        width: root.cell-w - 2px;
+        height: root.cell-h - 2px;
+        border-radius: 2px;
+        background: cta.has-hover && root.enabled ? Win.item-hover : PluginLook.back(c.style, c.color);
+        Text {
+            text: c.text;
+            font-family: "Liberation Mono";
+            font-size: 10.5px;
+            font-weight: 700;
+            color: cta.has-hover && root.enabled ? Win.text : PluginLook.fore(c.style);
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        cta := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: pointer;
+            clicked => { root.clicked(i); }
+        }
+    }
+}
+
+// A LABEL in the side column: an optional swatch, then the text.
+component PluginNote inherits Rectangle {
+    in property <PluginParam> param;
+    height: 22px;
+    min-width: label.x + label.preferred-width;
+    Rectangle {
+        visible: root.param.swatch-style > 0;
+        x: 0;
+        y: (root.height - 12px) / 2;
+        width: 12px;
+        height: 12px;
+        border-width: 1px;
+        border-color: Win.frame;
+        background: PluginLook.back(root.param.swatch-style, root.param.swatch);
+    }
+    label := WinLabel {
+        x: root.param.swatch-style > 0 ? 18px : 0px;
+        y: 0;
+        height: root.height;
+        text: root.param.label == "" ? root.param.text : root.param.text == "" ? root.param.label : root.param.label + " " + root.param.text;
+        color: root.param.enabled ? Win.text : Win.disabled-text;
+    }
 }
 
 // One row of the plugin manager.
@@ -105,10 +300,34 @@ component ParamText inherits WinTextBox {
 component ParamRow inherits Rectangle {
     in property <PluginParam> param;
     callback edited(float, string);
-    height: 26px;
+    height: root.param.kind == 8 ? 86px
+          : root.param.kind == 9 ? ceil(root.param.cells.length / max(1, round(root.param.step))) * 18px + 6px
+          : 26px;
+    // a grid or keyboard: as wide as it is (the side column goes beside it)
+    min-width: root.param.kind == 9 ? (root.wide ? 0px : root.field-x) + max(1, round(root.param.step)) * 50px
+             : root.param.kind == 8 ? (root.wide ? 0px : root.field-x) + max(1, ceil((root.param.maximum - root.param.minimum + 1) / 12)) * 112px
+             : 0px;
     property <length> field-x: 120px;
-    // a toggle carries its label itself
-    if root.param.kind != 4: WinLabel {
+    // a toggle carries its label itself; a grid or keyboard without a
+    // label takes the whole row
+    property <bool> wide: (root.param.kind == 8 || root.param.kind == 9) && root.param.label == "";
+    if root.param.kind == 9: PluginGrid {
+        x: root.wide ? 0 : root.field-x;
+        cells: root.param.cells;
+        columns: max(1, round(root.param.step));
+        enabled: root.param.enabled;
+        clicked(c) => { root.edited(c, ""); }
+    }
+    if root.param.kind == 8: PluginKeyboard {
+        x: root.wide ? 0 : root.field-x;
+        first: round(root.param.minimum);
+        last: round(root.param.maximum);
+        marks: root.param.marks;
+        held-color: root.param.held;
+        enabled: root.param.enabled;
+        picked(k, right) => { root.edited(k, right ? "right" : "left"); }
+    }
+    if root.param.kind != 4 && !root.wide: WinLabel {
         x: 0;
         width: root.field-x - 8px;
         height: parent.height;
@@ -175,7 +394,10 @@ component ParamRow inherits Rectangle {
 export component PluginPanel inherits WinDialog {
     in property <[PluginParam]> params;
     in property <string> preview;
-    in property <length> panel-width: root.preview != "" ? 720px : 400px;
+    in property <bool> has-tools;   // a TOOL among the params
+    in property <length> wide-width; // a keyboard's width, 0 without one
+    in property <length> panel-width: root.wide-width > 0 ? max(400px, root.wide-width + 24px)
+                                    : root.preview != "" ? 720px : 400px;
     in property <length> panel-height: 560px;
     // index into params; value for slider/spin/choice/toggle, text for a text line
     callback param-changed(int, float, string);
@@ -192,14 +414,57 @@ export component PluginPanel inherits WinDialog {
 
     body := VerticalLayout {
         padding: 12px;
+        padding-top: root.has-tools ? 4px : 12px;
         spacing: 8px;
-        // controls, one per row (a layout with nothing in it takes no room)
+        // the tools, a toolbar across the top
+        if root.has-tools: HorizontalLayout {
+            spacing: 0px;
+            alignment: start;
+            for p[i] in root.params: HorizontalLayout {
+                if p.kind == 7 && p.separator: ToolSeparator { }
+                if p.kind == 7: ToolButton {
+                    icon: PluginLook.icon(p.text);
+                    text: PluginLook.icon(p.text).width > 0 ? "" : p.label;
+                    tooltip: p.label;
+                    enabled: p.enabled;
+                    clicked => { root.button(i); }
+                }
+            }
+        }
+        // keyboards, across the panel
         VerticalLayout {
             spacing: 0px;
             for p[i] in root.params: VerticalLayout {
-                if p.kind != 5: ParamRow {
+                if p.kind == 8: ParamRow {
                     param: p;
                     edited(v, t) => { root.param-changed(i, v, t); }
+                }
+            }
+        }
+        // the controls, one per row, and the side column (a legend) beside
+        // them (a layout with nothing in it takes no room)
+        HorizontalLayout {
+            spacing: 16px;
+            VerticalLayout {
+                spacing: 0px;
+                alignment: start;
+                for p[i] in root.params: VerticalLayout {
+                    if p.kind != 5 && p.kind != 7 && p.kind != 8 && !p.side: ParamRow {
+                        param: p;
+                        edited(v, t) => { root.param-changed(i, v, t); }
+                    }
+                }
+            }
+            VerticalLayout {
+                spacing: 0px;
+                alignment: start;
+                horizontal-stretch: 0;
+                for p[i] in root.params: VerticalLayout {
+                    if p.side && p.kind == 0: PluginNote { param: p; }
+                    if p.side && p.kind != 0 && p.kind != 5 && p.kind != 7 && p.kind != 8: ParamRow {
+                        param: p;
+                        edited(v, t) => { root.param-changed(i, v, t); }
+                    }
                 }
             }
         }
@@ -227,7 +492,9 @@ export component PluginPanel inherits WinDialog {
             font-size: 12px;
             text: root.preview;
         }
-        HorizontalLayout {
+        // OK; a panel with its own toolbar is a tool window of its own (the
+        // original OrGen had none)
+        if !root.has-tools: HorizontalLayout {
             alignment: center;
             WinButton {
                 width: 110px;
