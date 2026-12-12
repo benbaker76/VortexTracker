@@ -588,9 +588,10 @@ void testModuleRegisterStream(const std::string& dir)
     for (size_t i = 0; i < lead; i++)
         CHECK(rec.serial[i].bytes[0] == chips + i && rec.serial[i].bytes[8] == 0x3F);
 
-    // every register frame, in order, rescaled from AYFreq to 500 kHz
+    // every register frame, in order, rescaled from AYFreq to the default device clock
     const int clock = vt::AY::AYFreq;
-    std::printf("module chip clock %d Hz -> device 500000 Hz\n", clock);
+    const int device = hw::HardwareConfig{}.deviceClockHz;
+    std::printf("module chip clock %d Hz -> device %d Hz\n", clock, device);
     size_t mismatched = 0;
     std::map<int, int> usedVolumes;
     int envWrites = 0;
@@ -600,15 +601,17 @@ void testModuleRegisterStream(const std::string& dir)
         auto period = [&](int lo) { return r[static_cast<size_t>(lo)] | ((r[static_cast<size_t>(lo + 1)] & 0x0F) << 8); };
         bool ok = s.bytes[0] == raw[j].chip;
         for (int k = 0; k < 3; k++) {
-            const int want = hw::RescalePeriod(period(2 * k), clock, 500000, 4095);
+            const int want = hw::RescalePeriod(period(2 * k), clock, device, 4095);
             ok &= (s.bytes[static_cast<size_t>(1 + 2 * k)] | (s.bytes[static_cast<size_t>(2 + 2 * k)] << 8)) == want;
             if (period(2 * k) > 0)
-                ok &= std::abs(want - period(2 * k) * 500000.0 / clock) <= 0.5 + 1e-9 || want == 1;
+                // (1 and 4095: clamped to the 12-bit range, a note below the device's lowest)
+                ok &= std::abs(want - period(2 * k) * static_cast<double>(device) / clock) <= 0.5 + 1e-9 || want == 1 ||
+                      want == 4095;
         }
-        ok &= s.bytes[7] == hw::RescalePeriod(r[6] & 0x1F, clock, 500000, 31);
+        ok &= s.bytes[7] == hw::RescalePeriod(r[6] & 0x1F, clock, device, 31);
         ok &= s.bytes[8] == (r[7] & 0x3F);
         ok &= s.bytes[9] == (r[8] & 0x1F) && s.bytes[10] == (r[9] & 0x1F) && s.bytes[11] == (r[10] & 0x1F);
-        ok &= (s.bytes[12] | (s.bytes[13] << 8)) == hw::RescalePeriod(r[11] | (r[12] << 8), clock, 500000, 0xFFFF);
+        ok &= (s.bytes[12] | (s.bytes[13] << 8)) == hw::RescalePeriod(r[11] | (r[12] << 8), clock, device, 0xFFFF);
         ok &= s.bytes[14] == (r[13] & 0x0F);
         ok &= (s.bytes[15] == 0) == raw[j].envWritten;
         envWrites += raw[j].envWritten;
