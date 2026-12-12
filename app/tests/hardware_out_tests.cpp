@@ -524,6 +524,8 @@ struct Raw {
     int chip;
     std::array<uint8_t, 14> regs;
     bool envWritten;
+    int64_t playAtUs;
+    int slotUs;
 };
 
 // Plays `seconds` of a module through Render in SDL-sized pieces, with the
@@ -535,8 +537,7 @@ std::vector<Raw> play(Player& p, hw::HardwareOut& out, Recorder& rec, double sec
     {
         auto lock = vt::WaveOutAPI::LockAudio();
         vt::AY::RegisterEvent = [&](const vt::RegisterEventArgs& e) {
-            const auto& r = vt::AY::SoundChip[static_cast<size_t>(e.ChipIndex)]->AYRegisters;
-            raw.push_back({e.ChipIndex, e.Registers, r.GetEnvType() != 0xFF});
+            raw.push_back({e.ChipIndex, e.Registers, e.EnvWritten, e.PlayAtUs, e.SlotUs});
             out.Capture(e);
         };
     }
@@ -723,6 +724,39 @@ void testModuleEnvelope(const std::string& dir)
     CHECK_EQ(written0, written);
 }
 
+// RegisterEventArgs.PlayAtUs on a Turbo Sound song: the chips of one
+// interrupt share a time, the times step one interrupt at a time, and a new
+// play counts from 0 again. (The C# stepped once per chip, so two chips ran
+// twice as fast, and never restarted the count.)
+void testModulePlayClock(const std::string& dir)
+{
+    const std::string path = dir + "/Turbo-Sound/DncDick.pt3";
+    Player p;
+    if (!std::filesystem::exists(path) || !p.Load(path) || p.modules.size() != 2) {
+        std::printf("SKIP play clock: %s not found (or not two chips)\n", path.c_str());
+        return;
+    }
+    for (int run = 0; run < 2; run++) {
+        initEngine();
+        Recorder rec;
+        hw::HardwareOut out(rec);
+        const auto raw = play(p, out, rec, 2);
+        CHECK(raw.size() > 100);
+        if (raw.size() < 4)
+            return;
+        CHECK(raw[0].chip == 0 && raw[1].chip == 1);
+        CHECK(raw[0].playAtUs < 1000000);  // from this play's start, not the last one's
+        bool pairs = true, steps = true;
+        for (size_t i = 0; i + 1 < raw.size(); i += 2) {
+            pairs = pairs && raw[i].chip == 0 && raw[i + 1].chip == 1 && raw[i].playAtUs == raw[i + 1].playAtUs;
+            if (i >= 2)
+                steps = steps && raw[i].playAtUs - raw[i - 2].playAtUs == raw[i].slotUs;
+        }
+        CHECK(pairs);
+        CHECK(steps);
+    }
+}
+
 void testModuleNotes(const std::string& dir)
 {
     const std::string path = dir + "/Vortex Tracker II/Kristina.pt3";
@@ -872,6 +906,7 @@ int main(int argc, char** argv)
         testModuleRegisterStream(dir);
         testModuleEnvelope(dir);
         testModuleNotes(dir);
+        testModulePlayClock(dir);
     } else {
         std::printf("SKIP module tests: no modules directory\n");
     }

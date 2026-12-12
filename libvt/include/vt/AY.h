@@ -31,9 +31,14 @@ public:
     std::array<uint8_t, 14> Registers;
     int SlotUs;
     int64_t PlayAtUs; // absolute target time in µs (on AY::SongClock)
+    // The player wrote the envelope shape this interrupt (Registers[13]), which
+    // restarts the envelope on a real chip. When false Registers[13] is only the
+    // current shape: a chip must not be sent it again.
+    bool EnvWritten;
 
-    RegisterEventArgs(int chipIndex, const std::array<uint8_t, 14>& registers, int slotUs, int64_t playAtUs)
-        : ChipIndex(chipIndex), Registers(registers), SlotUs(slotUs), PlayAtUs(playAtUs)
+    RegisterEventArgs(int chipIndex, const std::array<uint8_t, 14>& registers, int slotUs, int64_t playAtUs,
+                      bool envWritten = false)
+        : ChipIndex(chipIndex), Registers(registers), SlotUs(slotUs), PlayAtUs(playAtUs), EnvWritten(envWritten)
     {
     }
 
@@ -146,6 +151,12 @@ public:
     // timestamps (PlayAtUs) count from it.
     inline static std::chrono::steady_clock::time_point SongClock = std::chrono::steady_clock::now();
     inline static int SlotUs = 0;
+    // Restarts SongClock and the PlayAtUs count with it (playback start).
+    static void RestartSongClock()
+    {
+        SongClock = std::chrono::steady_clock::now();
+        _nextPlayUs = 0;
+    }
 
     // Raised from MakeBuffer, i.e. on the thread that calls
     // WaveOutAPI::Render (the audio callback), once per chip and interrupt,

@@ -854,6 +854,17 @@ void AY::MakeBuffer(uint8_t* buf)
     while (!RealEndAll && WaveOutAPI::BufferPosition < WaveOutAPI::BufferLength) {
         RealEndAll = true;
 
+        // One interrupt: every chip's registers are for the same moment. (The
+        // C# stepped the clock once per chip, so with two or three chips the
+        // times ran two or three times too fast and the chips' frames of one
+        // interrupt got different times.)
+        if (_nextPlayUs == 0) // first time
+            _nextPlayUs = std::chrono::duration_cast<std::chrono::microseconds>(
+                              std::chrono::steady_clock::now() - SongClock)
+                              .count();
+        const int64_t playAtUs = _nextPlayUs;
+        _nextPlayUs += SlotUs; // step for the next interrupt
+
         for (int i = 0; i < ChipCount; i++) {
             if (!PlayingModule[i])
                 continue;
@@ -863,23 +874,17 @@ void AY::MakeBuffer(uint8_t* buf)
             Get_Registers();
 
             if (RegisterEvent) {
-                std::array<uint8_t, 14> regs = SoundChip[VTModule::ChipIndex]->AYRegisters.Bytes();
+                AYRegisters& ayRegs = SoundChip[VTModule::ChipIndex]->AYRegisters;
+                std::array<uint8_t, 14> regs = ayRegs.Bytes();
+                // AYRegisters keeps "no shape written since the last read" as
+                // EnvType 0xFF. The Ayumi engine (2) reads and clears it when it
+                // synthesizes this interrupt; engines 0 and 1 never read it, so
+                // it is cleared here for them (nothing else reads it).
+                const bool envWritten = ayRegs.GetEnvType() != 0xFF;
+                if (envWritten && RenderEngine != 2)
+                    ayRegs.SetEnvType(0xFF);
 
-                if (_nextPlayUs == 0) // first time
-                    _nextPlayUs = std::chrono::duration_cast<std::chrono::microseconds>(
-                                      std::chrono::steady_clock::now() - SongClock)
-                                      .count();
-                int64_t playAtUs = _nextPlayUs;
-                _nextPlayUs += SlotUs; // step for **next** frame
-
-                RegisterEvent(RegisterEventArgs(VTModule::ChipIndex, regs, SlotUs, playAtUs));
-            } else {
-                // (C# advanced the clock whether or not anyone listened.)
-                if (_nextPlayUs == 0)
-                    _nextPlayUs = std::chrono::duration_cast<std::chrono::microseconds>(
-                                      std::chrono::steady_clock::now() - SongClock)
-                                      .count();
-                _nextPlayUs += SlotUs;
+                RegisterEvent(RegisterEventArgs(VTModule::ChipIndex, regs, SlotUs, playAtUs, envWritten));
             }
 
             UpdateSpec();

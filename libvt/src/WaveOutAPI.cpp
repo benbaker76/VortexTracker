@@ -306,7 +306,9 @@ void WaveOutAPI::StartWOThreadInternal()
     IsPlaying = true;
     HasReset = false;
 
-    AY::SongClock = std::chrono::steady_clock::now();
+    // PlayAtUs counts from the new SongClock too (the C# never reset it: from
+    // the second play on, the times ran on from the previous play's)
+    AY::RestartSongClock();
 
     // The WO thread started with ResetOpenALBuffers.
     ResetStreamBuffers();

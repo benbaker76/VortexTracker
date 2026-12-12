@@ -484,17 +484,9 @@ void HardwareOut::Capture(const vt::RegisterEventArgs& e)
     if (chip < 0 || chip > 2)
         return;
 
-    // Which of the ENVELOPE writes are new: AYRegisters keeps "no write
-    // since the last read" as EnvType 0xFF. The Ayumi engine (2) reads and
-    // clears it after this event; engines 0 and 1 never do, so clear it here
-    // for them (nothing else reads it). Done even while not capturing, so the
-    // flag is fresh when capture starts.
-    bool envWritten = false;
-    if (SoundChip* sc = AY::SoundChip[static_cast<size_t>(chip)].get()) {
-        envWritten = sc->AYRegisters.GetEnvType() != 0xFF;
-        if (envWritten && AY::RenderEngine != 2)
-            sc->AYRegisters.SetEnvType(0xFF);
-    }
+    // Which of the ENVELOPE writes are new: libvt works it out as it raises
+    // the event (AY::MakeBuffer), for everyone listening.
+    const bool envWritten = e.EnvWritten;
 
     // Rows: a line was interpreted this interrupt if the player's line moved
     // or its delay counter was just reloaded.
