@@ -5,6 +5,7 @@
 #include "vt/Helpers.h"
 
 #include <charconv>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -233,10 +234,24 @@ std::optional<double> IniFile::ParseDouble(std::string_view s)
 
 std::string IniFile::DoubleToString(double value)
 {
-    // Shortest round-trip form, as .NET Core's double.ToString().
+    // Shortest round-trip form, as .NET Core's double.ToString(): the fewest
+    // significant digits that read back as the same double. (Not
+    // std::to_chars: its floating-point overloads need macOS 13.3.)
     char buf[64];
-    const auto [end, ec] = std::to_chars(buf, buf + sizeof buf, value);
-    return ec == std::errc() ? std::string(buf, end) : std::string();
+    if (value == std::trunc(value) && std::fabs(value) < 1e15) {  // 1750000, not 1.75e+06
+        std::snprintf(buf, sizeof buf, "%.0f", value);
+        return buf;
+    }
+    for (int precision = 1; precision <= 17; precision++) {
+        std::snprintf(buf, sizeof buf, "%.*g", precision, value);
+        if (std::strtod(buf, nullptr) == value)
+            break;
+    }
+    std::string s(buf);
+    for (char& c : s)
+        if (c == ',')  // a C locale with a decimal comma
+            c = '.';
+    return s;
 }
 
 std::string IniFile::Trim(std::string_view s)
