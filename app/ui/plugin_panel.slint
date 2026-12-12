@@ -99,6 +99,7 @@ component PluginKeyboard inherits Rectangle {
     for k in root.octaves * 7: Rectangle {
         property <int> key: root.first + floor(k / 7) * 12 + root.white-semis[mod(k, 7)];
         x: k * 16px;
+        y: 0;
         width: 16px;
         height: 80px;
         background: key == root.held ? #d0d0d0 : #ffffff;
@@ -119,6 +120,7 @@ component PluginKeyboard inherits Rectangle {
     for b in root.octaves * 5: Rectangle {
         property <int> key: root.first + floor(b / 5) * 12 + root.black-semis[mod(b, 5)];
         x: floor(b / 5) * 112px + root.black-x[mod(b, 5)];
+        y: 0;  // from the top (Slint centres a child without a y)
         width: 10px;
         height: 50px;
         background: key == root.held ? #505050 : #1a1a1a;
