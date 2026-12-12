@@ -76,7 +76,7 @@ struct HardwareConfig {
     // Register stream
     std::string serialPort;        // serial::PortInfo::name: "COM5", "/dev/ttyACM0"
     int serialBaud = 2000000;      // the firmware's Serial.begin (ignored by USB CDC)
-    int deviceClockHz = 500000;    // the device's chip clock (YM2149Fx3 README: 500 kHz)
+    int deviceClockHz = 2000000;   // the device's chip clock (the firmware's YM_CLOCK_HZ, YM2149.h)
 
     // Notes
     std::string midiPort;          // midi::MidiService::OutputNames() entry
@@ -152,7 +152,7 @@ private:
     };
     std::array<Voice, 9> voices_{};
     int noiseCC_ = -1, envFreqCC_ = -1;
-    int deviceClockHz_ = 500000;
+    int deviceClockHz_ = 2000000;
     int octaveOffset_ = 0;
     bool setMonoMode_ = true, sendNoise_ = true, sendEnvelope_ = false;
 };

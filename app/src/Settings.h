@@ -39,7 +39,7 @@ struct Settings {
     // [Hardware]
     int hardwareMode = 0;             // 0 off, 1 register stream (serial), 2 notes (MIDI)
     std::string serialPort;
-    int deviceClock = 500000;
+    int deviceClock = 2000000;        // the device's chip clock: the firmware's YM_CLOCK_HZ (YM2149.h; its README's 500 kHz is stale)
 
     // [Interface] (Options > Main)
     bool decLines = false;            // line numbers in decimal: vt::Main::DecBaseLinesOn

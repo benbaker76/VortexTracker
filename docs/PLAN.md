@@ -101,7 +101,8 @@ ported; the old Teensy Ym2149Synth CC map is dropped.
   17-byte packets, `chip, R0..R13, 2 spare`, at 2 Mbaud over USB CDC. Each
   interrupt the player's registers for every chip go out as one packet, so
   the hardware plays the module exactly as the emulation does. The device's
-  chips run at 500 kHz, so tone, noise and envelope periods are rescaled from
+  chips run at 2 MHz (the firmware's YM_CLOCK_HZ; its README's 500 kHz is
+  out of date), so tone, noise and envelope periods are rescaled from
   the module's chip clock (usually 1.75 MHz). This replaces the C#
   `SerialOut` (Spectrum Next) mode as well: same idea, one packet format,
   and a per-device clock setting.
@@ -191,11 +192,13 @@ Status as of 2026-12-11.
    and ornament (.vto) Load / Save, Export WAV (on a thread, with
    progress), YM, PSG, SNDH, ZX (player + module), unsaved-changes
    prompts, file associations (Windows).
-5. **MIDI and serial** — done in code, not yet tried on hardware:
-   YM2149Fx3 register stream and notes mode, serial ports. Needs the
-   firmware's R13 patch for envelope-correct register streaming, and
-   the device clock confirmed (README 500 kHz vs YM2149.h 2 MHz). MIDI
-   input drives the editors' note entry.
+5. **MIDI and serial** — done in code: YM2149Fx3 register stream and
+   notes mode, serial ports, MIDI input to the editors' note entry. The
+   device clock is the firmware's 2 MHz (Options' Device Clock, for a board
+   with another oscillator). Needs, outside this repository: the firmware
+   change that leaves R13 alone when byte 15 bit 0 says the player didn't
+   write it (otherwise every packet restarts the envelope), then a test on
+   the board.
 6. **Plugins** — done: `vt_plugin.h` (built in and native libraries),
    OrGen and a logger built in, panels described by the plugin and built
    by the host, previews.
