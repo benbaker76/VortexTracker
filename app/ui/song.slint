@@ -821,7 +821,7 @@ export component SamOrnPage inherits Rectangle {
             toggled => { SamOrnTab.tone-shift-toggled(root.chip, root.kind, !self.checked); }
         }
         if root.data.so-tone-shift[root.kind]: Rectangle {
-            x: 130px; y: 9px; width: 1px; height: 20px; background: #c5c5c5;
+            x: 130px; y: 9px; width: 1px; height: 20px; background: Win.line;
         }
         if root.data.so-tone-shift[root.kind]: WinLabel { x: 135px; y: 13px; text: "Editor Octave:"; }
         if root.data.so-tone-shift[root.kind]: WinNumUpDown {

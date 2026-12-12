@@ -4,6 +4,7 @@
 // Menu items and toolbar buttons go through MainWindow.action(name); the
 // song window's controls through the globals in song.slint.
 
+import { Palette } from "std-widgets.slint";
 import { Win, ToolTip, ToolButton, ToolSeparator, WinButton, ToolTipLayer, WinListRow, ContextMenu, ContextMenuLayer, MenuEntry } from "win.slint";
 import { Theme, GlView, GlInput, PositionCell, PatternsTab, BrowserItem, SamOrnTab, SongOptions, SongInfo, ChipView, SongWindows,
          PatternsPage, SamOrnPage, OptionsPage, InfoPage } from "song.slint";
@@ -36,9 +37,9 @@ component SongTab inherits Rectangle {
     y: root.active ? 0px : 2px;
     height: root.active ? 24px : 22px;
     width: layout.preferred-width + 12px;
-    background: root.active ? Win.window : ta.has-hover ? #e5f1fb : Win.face;
+    background: root.active ? Win.window : ta.has-hover ? Win.item-hover : Win.face;
     border-width: 1px;
-    border-color: #d9d9d9;
+    border-color: Win.line;
     layout := HorizontalLayout {
         padding-left: 6px;
         padding-right: 6px;
@@ -87,7 +88,7 @@ component SongWindow inherits Rectangle {
         y: 23px;
         height: parent.height - 23px;
         border-width: 1px;
-        border-color: #d9d9d9;
+        border-color: Win.line;
         background: Win.face;
         page := Rectangle {
             x: 3px;
@@ -104,6 +105,12 @@ component SongWindow inherits Rectangle {
 }
 
 export component MainWindow inherits Window {
+    // Options' Window Theme, resolved (System follows the desktop): the
+    // style's palette (menu bar, default text) follows it; Win's colours are
+    // set from C++
+    in property <bool> dark;
+    changed dark => { Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
+    init => { Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
     title: "Vortex Tracker " + root.version + (root.song-name != "" ? " - [" + root.song-name + "]" : "");
     icon: @image-url("images/app-icon.png");
     // the song window's natural width: the pattern editor's (C++ sets it)
@@ -297,15 +304,15 @@ export component MainWindow inherits Window {
                     width: 160px;
                     height: 22px;
                     property <float> frac: root.volume / 64;
-                    Rectangle { x: 6px; y: 10px; width: parent.width - 12px; height: 3px; background: #c4c4c4; border-radius: 1px; }
-                    Rectangle { x: 6px; y: 10px; width: (parent.width - 12px) * parent.frac; height: 3px; background: #0078d7; border-radius: 1px; }
+                    Rectangle { x: 6px; y: 10px; width: parent.width - 12px; height: 3px; background: Win.track; border-radius: 1px; }
+                    Rectangle { x: 6px; y: 10px; width: (parent.width - 12px) * parent.frac; height: 3px; background: Win.accent; border-radius: 1px; }
                     Rectangle {
                         x: 6px + (parent.width - 12px) * parent.frac - 4px;
                         y: 3px;
                         width: 8px;
                         height: 16px;
                         border-radius: 4px;
-                        background: vta.pressed ? #005499 : #0078d7;
+                        background: vta.pressed ? Win.accent-pressed : Win.accent;
                     }
                     vta := TouchArea {
                         moved => {
@@ -357,7 +364,7 @@ export component MainWindow inherits Window {
                 Rectangle {
                     horizontal-stretch: 1;
                     border-width: 1px;
-                    border-color: #d0d0d0;
+                    border-color: Win.line;
                     Text {
                         x: 4px;
                         text: ToolTip.hint != "" ? ToolTip.hint : root.status;
@@ -372,20 +379,20 @@ export component MainWindow inherits Window {
                 Rectangle {
                     width: ints.preferred-width + 10px;
                     border-width: 1px;
-                    border-color: #d0d0d0;
+                    border-color: Win.line;
                     ints := Text { text: root.status-ints; font-size: Win.ui-font-size; color: Win.text; horizontal-alignment: center; vertical-alignment: center; }
                     TouchArea { double-clicked => { root.status-copied(); } }
                 }
                 Rectangle {
                     width: tm.preferred-width + 10px;
                     border-width: 1px;
-                    border-color: #d0d0d0;
+                    border-color: Win.line;
                     tm := Text { text: root.status-time; font-size: Win.ui-font-size; color: Win.text; horizontal-alignment: center; vertical-alignment: center; }
                 }
                 Rectangle {
                     width: 48px;
                     border-width: 1px;
-                    border-color: #d0d0d0;
+                    border-color: Win.line;
                     Text { text: root.status-perf; font-size: Win.ui-font-size; color: Win.text; horizontal-alignment: center; vertical-alignment: center; }
                 }
             }

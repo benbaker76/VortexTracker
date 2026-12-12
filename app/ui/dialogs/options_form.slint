@@ -329,13 +329,13 @@ export component OptionsWindow inherits WinDialog {
                 // the row stripes
                 for k in 10: Rectangle {
                     x: 9px; y: 56px + k * 24px; width: 504px; height: 25px;
-                    background: mod(k, 2) == 0 ? #ebebeb : #e0e0e0;
+                    background: mod(k, 2) == 0 ? Win.stripe-a : Win.stripe-b;
                 }
-                Rectangle { x: 8px; y: 304px; width: 505px; height: 25px; background: #ebebeb; }
+                Rectangle { x: 8px; y: 304px; width: 505px; height: 25px; background: Win.stripe-a; }
                 // the column dividers
-                for sx in [137px, 140px, 264px, 387px]: Rectangle { x: sx; y: 51px; width: 1px; height: 251px; background: #c8c8c8; }
-                for sx in [137px, 140px, 264px, 387px]: Rectangle { x: sx; y: 27px; width: 1px; height: 19px; background: #c8c8c8; }
-                for sx in [166px, 264px, 387px]: Rectangle { x: sx; y: 307px; width: 1px; height: 19px; background: #c8c8c8; }
+                for sx in [137px, 140px, 264px, 387px]: Rectangle { x: sx; y: 51px; width: 1px; height: 251px; background: Win.line; }
+                for sx in [137px, 140px, 264px, 387px]: Rectangle { x: sx; y: 27px; width: 1px; height: 19px; background: Win.line; }
+                for sx in [166px, 264px, 387px]: Rectangle { x: sx; y: 307px; width: 1px; height: 19px; background: Win.line; }
                 WinLabel { x: 20px; y: 30px; height: 13px; text: "Definition"; }
                 WinLabel { x: 154px; y: 30px; height: 13px; text: "Current Pattern"; }
                 WinLabel { x: 278px; y: 30px; height: 13px; text: "Next/Prev Pattern"; }
@@ -392,7 +392,7 @@ export component OptionsWindow inherits WinDialog {
                 BoldLabel { x: 288px; y: 310px; width: 99px; text: "Window Theme:"; }
                 WinComboBox {
                     x: 394px; y: 306px; width: 113px;
-                    model: ["Default", "Crystaline", "Yellow", "Soft", "Relief", "Flatlines", "Light"];
+                    model: ["System", "Dark", "Light"];
                     current-index <=> OptionsForm.window-theme;
                     selected => { OptionsForm.changed(); }
                 }
@@ -577,7 +577,7 @@ export component OptionsWindow inherits WinDialog {
                     x: 16px; y: 28px; width: 217px; height: 20px;
                     background: Win.face;
                     border-width: 1px;
-                    border-color: #cccccc;
+                    border-color: Win.disabled-border;
                     WinLabel { x: 3px; width: parent.width - 6px; height: parent.height; text: OptionsForm.midi-device; color: Win.disabled-text; }
                 }
                 WinButton { x: 16px; y: 64px; width: 105px; height: 25px; text: "< Previous Device"; clicked => { OptionsForm.midi-device-step(-1); } }

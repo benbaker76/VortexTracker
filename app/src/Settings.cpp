@@ -71,7 +71,8 @@ void Settings::Load()
         priority = std::clamp(ini.GetValue<int>("Interface", "Priority", priority), 0, 1);
         fontBold = ini.GetValue<bool>("Appearance", "FontBold", fontBold);
         positionSize = std::clamp(ini.GetValue<int>("Appearance", "PositionSize", positionSize), 0, 5);
-        windowTheme = std::clamp(ini.GetValue<int>("Appearance", "WindowTheme", windowTheme), 0, 6);
+        // (a key of its own: the C#'s WindowTheme was six recolourings)
+        windowTheme = std::clamp(ini.GetValue<int>("Appearance", "WindowScheme", windowTheme), 0, 2);
         panA = std::clamp(ini.GetValue<int>("Chip", "PanA", panA), 0, 255);
         panB = std::clamp(ini.GetValue<int>("Chip", "PanB", panB), 0, 255);
         panC = std::clamp(ini.GetValue<int>("Chip", "PanC", panC), 0, 255);
@@ -134,7 +135,7 @@ void Settings::Save() const
         ini.SetValue("Interface", "Priority", priority);
         ini.SetValue("Appearance", "FontBold", fontBold);
         ini.SetValue("Appearance", "PositionSize", positionSize);
-        ini.SetValue("Appearance", "WindowTheme", windowTheme);
+        ini.SetValue("Appearance", "WindowScheme", windowTheme);
         ini.SetValue("Chip", "PanA", panA);
         ini.SetValue("Chip", "PanB", panB);
         ini.SetValue("Chip", "PanC", panC);

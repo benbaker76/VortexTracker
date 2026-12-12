@@ -136,77 +136,85 @@ struct App {
     int frameCount = 0;
 };
 
-// Options' Window Theme (C# ColorThemes.WinColorThemes / SetWindowColors):
-// the original recoloured Windows' system colours; here they are the Win
-// global's. 0 "Default" keeps the Windows 10 look the widgets are drawn in.
-void ApplyWindowTheme(App& app, int theme)
+// Options' Window Theme: System (the desktop's light or dark, followed as
+// it changes), Dark or Light. The Win global's colours (the widgets drawn
+// here) and the style's palette (menu bar, default text) together.
+bool WindowDark(const Settings& s)
 {
-    // C# WinColors order: SCROLLBAR, MENU, MENUTEXT, MENUHILIGHT, MENUBAR,
-    // WINDOW, WINDOWFRAME, WINDOWTEXT, ACTIVEBORDER, INACTIVEBORDER,
-    // APPWORKSPACE, HIGHLIGHT, HIGHLIGHTTEXT, BTNFACE, BTNSHADOW, BTNTEXT,
-    // BTNHIGHLIGHT, 3DLIGHT, GRAYTEXT, 3DDKSHADOW, HOTLIGHT, INFOTEXT, INFOBK;
-    // Delphi BGR values, as the table was written
-    static const uint32_t table[6][23] = {
-        {0xC8D0D4, 0xE6E3E1, 0x2D2319, 0x7D5F3C, 0xE6E3E1, 0xF0F0F0, 0x000000, 0x2D2319, 0x321900, 0x321900, 0x808080, 0x735532,
-         0xFFF5EB, 0xE6E3E1, 0xD2CFCD, 0x000000, 0xFAF7F5, 0xF5EBE1, 0xAAA096, 0xC8C5C3, 0x7D5F3C, 0x000000, 0xE1FFFF},
-        {0xC8D0D4, 0xE5EDF0, 0x000000, 0x958370, 0xE5EDF0, 0xFBFBFB, 0x000000, 0x000000, 0xC8D0D4, 0xC8D0D4, 0x808080, 0x958370,
-         0xF5F5F5, 0xE5EDF0, 0xC2CDD4, 0x000000, 0xFAFAFA, 0xE9E9E9, 0x969696, 0xC2CDD4, 0x64C8C0, 0x000000, 0xE0EDEE},
-        {0xC8D0D4, 0xE8E8E8, 0x000000, 0x967A55, 0xE8E8E8, 0xFFFFFF, 0x000000, 0x000000, 0xC8D0D4, 0xC8D0D4, 0x808080, 0x967A55,
-         0xFFFFFF, 0xE8E8E8, 0xC8C8C8, 0x000000, 0xE8E8E8, 0xEBEBEB, 0xC8C8C8, 0xA0A0A0, 0xB7B7B7, 0x000000, 0xE8E8E8},
-        {0xC8D0D4, 0xFFFFFF, 0x4B4B4B, 0xEA9A3B, 0xF3EFEF, 0xFFFFFF, 0x000000, 0x000000, 0xC8D0D4, 0xC8D0D4, 0x808080, 0xDD7E26,
-         0xFFFFFF, 0xF3EFEF, 0xACA899, 0x000000, 0xFFFFFF, 0xE2EFF1, 0x99A8AC, 0xC8C5C3, 0x800000, 0x000000, 0xE8E8E8},
-        {0xC8D0D4, 0xDCDCDC, 0x000000, 0x926836, 0xDCDCDC, 0xFFFFFF, 0x000000, 0x000000, 0xC8D0D4, 0xC8D0D4, 0x808080, 0x926836,
-         0xFFFFFF, 0xDCDCDC, 0xB4B4B4, 0x000000, 0xDCDCDC, 0xEBEBEB, 0xB4B4B4, 0xA0A0A0, 0xB7B7B7, 0x000000, 0xDCDCDC},
-        {0xD0D0D0, 0xFFFFFF, 0x000000, 0x9A785C, 0xFFFFFF, 0xFFFFFF, 0x000000, 0x000000, 0xD0D0D0, 0xD0D0D0, 0x808080, 0x99705E,
-         0xFFFFFF, 0xFFFFFF, 0xC2CDD4, 0x000000, 0xFFFFFF, 0xE2EFF1, 0x99A8AC, 0xC2CDD4, 0x800000, 0x000000, 0xFFFFFF},
+    if (s.windowTheme == 1)
+        return true;
+    if (s.windowTheme == 2)
+        return false;
+    return SDL_GetSystemTheme() == SDL_SYSTEM_THEME_DARK;
+}
+
+void ApplyWindowTheme(App& app)
+{
+    const bool dark = WindowDark(app.settings);
+    auto c = [](uint32_t rgb) { return slint::Color::from_rgb_uint8((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF); };
+    auto ca = [](uint32_t rgb, uint8_t a) {
+        return slint::Color::from_argb_uint8(a, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
     };
-    auto rgb = [](uint32_t bgr) {
-        return slint::Color::from_rgb_uint8(bgr & 0xFF, (bgr >> 8) & 0xFF, (bgr >> 16) & 0xFF);
+    // light: Windows 10/11's (WinForms with visual styles); dark: Windows 11's dark mode
+    struct Palette {
+        uint32_t face, window, text, disabledText, button, buttonBorder, hover, hoverBorder, pressed, pressedBorder,
+            fieldBorder, highlight, etchDark, etchLight, infoBack, infoText, glyph, line, itemHover, itemSelected,
+            header, frame, disabledBorder, menuBack, menuBorder, menuHover, menuHoverBorder, track, trackBack, thumb,
+            thumbHover, arrow, link, stripeA, stripeB, accent, accentPressed;
+        uint8_t shadow, backdrop;
     };
-    auto hex = [](uint32_t c) {
-        return slint::Color::from_rgb_uint8((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF);
-    };
+    static const Palette light = {
+        0xF0F0F0, 0xFFFFFF, 0x000000, 0xA0A0A0, 0xE1E1E1, 0xADADAD, 0xE5F1FB, 0x0078D7, 0xCCE4F7, 0x005499,
+        0x7A7A7A, 0x0078D7, 0xD5DFE5, 0xFFFFFF, 0xFFFFE1, 0x000000, 0x333333, 0xD9D9D9, 0xE5F3FF, 0xCCE8FF,
+        0xF0F0F0, 0x828790, 0xBCBCBC, 0xF2F2F2, 0xA0A0A0, 0x91C9F7, 0x6CB2EC, 0xC4C4C4, 0xE7EAEA, 0xCDCDCD,
+        0xA6A6A6, 0x606060, 0x0046D5, 0xEBEBEB, 0xE0E0E0, 0x0078D7, 0x005499, 0x40, 0x28};
+    static const Palette darkP = {
+        0x202020, 0x2B2B2B, 0xF0F0F0, 0x7A7A7A, 0x2D2D2D, 0x4A4A4A, 0x343F4A, 0x4CC2FF, 0x2A4A66, 0x2A8BD4,
+        0x6A6A6A, 0x0078D7, 0x3A3A3A, 0x2B2B2B, 0x2B2B2B, 0xE6E6E6, 0xD0D0D0, 0x3A3A3A, 0x2D3A46, 0x1F4E7A,
+        0x2B2B2B, 0x5A5A5A, 0x444444, 0x2C2C2C, 0x454545, 0x3D4C5C, 0x4C6A88, 0x505050, 0x383838, 0x5A5A5A,
+        0x7A7A7A, 0xA0A0A0, 0x6CB8FF, 0x262626, 0x2E2E2E, 0x4CC2FF, 0x2A8BD4, 0x80, 0x60};
+    const Palette& p = dark ? darkP : light;
     const Win& w = (*app.ui)->global<Win>();
-    if (theme < 1 || theme > 6) {
-        // the widgets' own Windows 10 colours
-        w.set_face(hex(0xF0F0F0));
-        w.set_window(hex(0xFFFFFF));
-        w.set_text(hex(0x000000));
-        w.set_disabled_text(hex(0xA0A0A0));
-        w.set_button(hex(0xE1E1E1));
-        w.set_button_border(hex(0xADADAD));
-        w.set_hover(hex(0xE5F1FB));
-        w.set_hover_border(hex(0x0078D7));
-        w.set_pressed(hex(0xCCE4F7));
-        w.set_pressed_border(hex(0x005499));
-        w.set_field_border(hex(0x7A7A7A));
-        w.set_highlight(hex(0x0078D7));
-        w.set_etch_dark(hex(0xD5DFE5));
-        w.set_etch_light(hex(0xFFFFFF));
-        w.set_info_back(hex(0xFFFFE1));
-        w.set_info_text(hex(0x000000));
-    } else {
-        const uint32_t* t = table[theme - 1];
-        enum { Menu = 1, Window = 5, WindowText = 7, Highlight = 11, BtnFace = 13, BtnShadow = 14, BtnText = 15,
-               BtnHighlight = 16, Light3D = 17, GrayText = 18, DkShadow3D = 19, HotLight = 20, InfoText = 21, InfoBk = 22 };
-        w.set_face(rgb(t[BtnFace]));
-        w.set_window(rgb(t[Window]));
-        w.set_text(rgb(t[BtnText]));
-        w.set_disabled_text(rgb(t[GrayText]));
-        w.set_button(rgb(t[Light3D]));
-        w.set_button_border(rgb(t[BtnShadow]));
-        w.set_hover(rgb(t[BtnHighlight]));
-        w.set_hover_border(rgb(t[HotLight]));
-        w.set_pressed(rgb(t[Menu]));
-        w.set_pressed_border(rgb(t[Highlight]));
-        w.set_field_border(rgb(t[DkShadow3D]));
-        w.set_highlight(rgb(t[Highlight]));
-        w.set_etch_dark(rgb(t[BtnShadow]));
-        w.set_etch_light(rgb(t[BtnHighlight]));
-        w.set_info_back(rgb(t[InfoBk]));
-        w.set_info_text(rgb(t[InfoText]));
-        (void)WindowText;
-    }
+    w.set_face(c(p.face));
+    w.set_window(c(p.window));
+    w.set_text(c(p.text));
+    w.set_disabled_text(c(p.disabledText));
+    w.set_button(c(p.button));
+    w.set_button_border(c(p.buttonBorder));
+    w.set_hover(c(p.hover));
+    w.set_hover_border(c(p.hoverBorder));
+    w.set_pressed(c(p.pressed));
+    w.set_pressed_border(c(p.pressedBorder));
+    w.set_field_border(c(p.fieldBorder));
+    w.set_highlight(c(p.highlight));
+    w.set_etch_dark(c(p.etchDark));
+    w.set_etch_light(c(p.etchLight));
+    w.set_info_back(c(p.infoBack));
+    w.set_info_text(c(p.infoText));
+    w.set_glyph(c(p.glyph));
+    w.set_line(c(p.line));
+    w.set_item_hover(c(p.itemHover));
+    w.set_item_selected(c(p.itemSelected));
+    w.set_header(c(p.header));
+    w.set_frame(c(p.frame));
+    w.set_disabled_border(c(p.disabledBorder));
+    w.set_menu_back(c(p.menuBack));
+    w.set_menu_border(c(p.menuBorder));
+    w.set_menu_hover(c(p.menuHover));
+    w.set_menu_hover_border(c(p.menuHoverBorder));
+    w.set_track(c(p.track));
+    w.set_track_back(c(p.trackBack));
+    w.set_thumb(c(p.thumb));
+    w.set_thumb_hover(c(p.thumbHover));
+    w.set_arrow(c(p.arrow));
+    w.set_link(c(p.link));
+    w.set_stripe_a(c(p.stripeA));
+    w.set_stripe_b(c(p.stripeB));
+    w.set_accent(c(p.accent));
+    w.set_accent_pressed(c(p.accentPressed));
+    w.set_shadow(ca(0x000000, p.shadow));
+    w.set_backdrop(ca(0x000000, p.backdrop));
+    (*app.ui)->set_dark(dark);
     app.dirty = true;
 }
 
@@ -1221,17 +1229,23 @@ void ConfigureHardware(App& app)
     app.hwOut->SetEnabled(cfg.mode != hw::OutputMode::Off);
 }
 
-// The settings put to work: after a live change in Options, its Cancel, or OK.
-void ApplySettings(App& app)
+// The interface's settings: at start-up and with every other change.
+void ApplyInterfaceSettings(App& app)
 {
     (*app.ui)->set_bar_file(app.settings.toolBars[0]);
     (*app.ui)->set_bar_play(app.settings.toolBars[1]);
     (*app.ui)->set_bar_tools(app.settings.toolBars[2]);
-    ApplyWindowTheme(app, app.settings.windowTheme);
+    ApplyWindowTheme(app);
     platform::ApplyPriority(app.settings.priority);
     if (app.chipModel)
         RefreshChips(app);  // Position Size
     app.editors.Patterns().ctrlClickOpens = !app.settings.disableCtrlClick;
+}
+
+// The settings put to work: after a live change in Options, its Cancel, or OK.
+void ApplySettings(App& app)
+{
+    ApplyInterfaceSettings(app);
     Settings& s = app.settings;
     s.ApplyToEngine();
     ApplyTheme(app);
@@ -2446,6 +2460,7 @@ void WireUi(App& app)
     }
     ui.set_volume(app.settings.globalVolume);
     ApplyTheme(app);
+    ApplyInterfaceSettings(app);
     InitBrowsers(app);
 
     ui.on_action([&app](const slint::SharedString& a) { Action(app, std::string(a)); });
@@ -3188,6 +3203,8 @@ void HandleSdlEvent(App& app, const SDL_Event& event)
         app.platform->HandleEvent(event);
     if (event.type == SDL_EVENT_WINDOW_RESIZED || event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED)
         app.dirty = true;
+    if (event.type == SDL_EVENT_SYSTEM_THEME_CHANGED && app.settings.windowTheme == 0)
+        ApplyWindowTheme(app);  // System: follow the desktop
 }
 
 void Frame(App& app)

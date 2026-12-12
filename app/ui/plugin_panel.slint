@@ -250,7 +250,7 @@ component PluginList inherits Rectangle {
     property <[length]> widths: [134px, 60px, 88px, 247px];
     background: Win.window;
     border-width: 1px;
-    border-color: #828790;
+    border-color: Win.frame;
     clip: true;
     HorizontalLayout {
         x: 1px;
@@ -261,10 +261,10 @@ component PluginList inherits Rectangle {
         for title[j] in ["Name", "Version", "Author", "Description"]: Rectangle {
             width: root.widths[j];
             WinLabel { x: 6px; width: parent.width - 8px; height: parent.height; font-size: Win.ui-font-size; text: title; overflow: elide; }
-            Rectangle { x: parent.width - 1px; width: 1px; background: #e5e5e5; }
+            Rectangle { x: parent.width - 1px; width: 1px; background: Win.line; }
         }
     }
-    Rectangle { x: 1px; y: root.head-h; width: parent.width - 2px; height: 1px; background: #e5e5e5; }
+    Rectangle { x: 1px; y: root.head-h; width: parent.width - 2px; height: 1px; background: Win.line; }
     body := Flickable {
         x: 1px;
         y: root.head-h + 1px;
@@ -274,7 +274,7 @@ component PluginList inherits Rectangle {
         for k in ceil(body.content-height / root.row-h): Rectangle {
             y: (k + 1) * root.row-h - 1px;
             height: 1px;
-            background: #f0f0f0;
+            background: Win.header;
         }
         HorizontalLayout {
             height: body.content-height;
@@ -282,13 +282,13 @@ component PluginList inherits Rectangle {
             alignment: start;
             for w in root.widths: Rectangle {
                 width: w;
-                Rectangle { x: parent.width - 1px; width: 1px; background: #f0f0f0; }
+                Rectangle { x: parent.width - 1px; width: 1px; background: Win.header; }
             }
         }
         for e[r] in root.plugins: Rectangle {
             y: r * root.row-h;
             height: root.row-h - 1px;
-            background: r == root.current ? #cce8ff : rta.has-hover ? #e5f3ff : transparent;
+            background: r == root.current ? Win.item-selected : rta.has-hover ? Win.item-hover : transparent;
             rta := TouchArea {
                 clicked => { root.current = r; }
                 double-clicked => { root.double-clicked(r); }
@@ -299,8 +299,8 @@ component PluginList inherits Rectangle {
                 width: 13px;
                 height: 13px;
                 border-width: 1px;
-                border-color: cta.has-hover ? Win.hover-border : #333333;
-                background: e.enabled ? #0078d7 : Win.window;
+                border-color: cta.has-hover ? Win.hover-border : Win.glyph;
+                background: e.enabled ? Win.accent : Win.window;
                 Text { visible: e.enabled; text: "✓"; font-size: 11px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
                 // a double click on the row doesn't toggle (MyListView)
                 cta := TouchArea {
@@ -367,7 +367,7 @@ export component PluginManagerDialog inherits WinDialog {
         width: 544px;
         height: 22px;
         background: Win.face;
-        Rectangle { height: 1px; y: 0; background: #d7d7d7; }
+        Rectangle { height: 1px; y: 0; background: Win.line; }
         WinLabel {
             x: 6px;
             width: parent.width - 24px;
@@ -382,16 +382,16 @@ export component PluginManagerDialog inherits WinDialog {
             y: parent.height - 5px;
             width: 2px;
             height: 2px;
-            background: #a0a0a0;
+            background: Win.menu-border;
         }
         for d in 2: Rectangle {
             x: parent.width - 5px - d * 4px;
             y: parent.height - 9px;
             width: 2px;
             height: 2px;
-            background: #a0a0a0;
+            background: Win.menu-border;
         }
-        Rectangle { x: parent.width - 5px; y: parent.height - 13px; width: 2px; height: 2px; background: #a0a0a0; }
+        Rectangle { x: parent.width - 5px; y: parent.height - 13px; width: 2px; height: 2px; background: Win.menu-border; }
     }
     if root.notice != "": WinDialog {
         x: 0;
@@ -401,7 +401,7 @@ export component PluginManagerDialog inherits WinDialog {
         title: "Vortex Tracker";
         client-width: 330px;
         client-height: 96px;
-        client-background: #ffffff;
+        client-background: Win.window;
         close => { root.notice = ""; }
         accepted => { root.notice = ""; }
         cancelled => { root.notice = ""; }

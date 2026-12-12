@@ -59,7 +59,7 @@ struct Settings {
     // [Appearance] (Options > Appearance; face, fontSize and theme are under [Editor])
     bool fontBold = false;
     int positionSize = 2;             // 0..5, the position list's font size step (8..18 pt)
-    int windowTheme = 0;              // Default, Crystaline, Yellow, Soft, Relief, Flatlines, Light
+    int windowTheme = 0;              // 0 System (follows the desktop's light / dark), 1 Dark, 2 Light
 
     // [Chip] (Options > Chip Emulation)
     int panA = 64, panB = 128, panC = 192;  // vt::Main::Panoram, 0..255

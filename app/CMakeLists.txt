@@ -50,7 +50,9 @@ target_compile_definitions(VortexTracker PRIVATE
     VT_VERSION="${PROJECT_VERSION}")
 
 # the light style, as the original (WinForms on Windows): the editors are dark
-set_property(GLOBAL PROPERTY SLINT_STYLE fluent-light)
+# fluent, light or dark as Options' Window Theme says (MainWindow.dark sets
+# Palette.color-scheme): the menu bar and default text follow it
+set_property(GLOBAL PROPERTY SLINT_STYLE fluent)
 slint_target_sources(VortexTracker ui/main.slint)
 
 target_link_libraries(VortexTracker PRIVATE
