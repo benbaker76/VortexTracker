@@ -143,11 +143,13 @@ export component PositionStrip inherits Rectangle {
             property <bool> real: i < root.positions.length;
             property <int> colour: real ? root.positions[i].color : 0;
             property <bool> sel: real && (i == root.selected || (root.sel-from >= 0 && i >= min(root.sel-from, root.sel-to) && i <= max(root.sel-from, root.sel-to)));
-            property <color> fg: sel ? white : (colour == 0 || colour > 8 ? black : white);
+            // a plain cell takes the window theme's field colours (the original's
+            // white grid); the colours given to positions stay as they are
+            property <color> fg: sel ? white : colour == 0 ? Win.text : (colour > 8 ? black : white);
             x: i * root.cell-w;
             width: root.cell-w;
             height: root.row-h;
-            background: sel ? (keys.has-focus ? #062142 : #3c5a80) : Grid.color(colour);
+            background: sel ? (keys.has-focus ? #062142 : #3c5a80) : colour == 0 ? Win.window : Grid.color(colour);
             Text {
                 visible: real;
                 text: real ? root.positions[i].pattern : "";
@@ -163,9 +165,9 @@ export component PositionStrip inherits Rectangle {
                 y: parent.height - 12px;
                 height: 2px;
                 spacing: 4px;
-                Rectangle { width: 2px; height: 2px; background: #000000; }
-                Rectangle { width: 2px; height: 2px; background: #000000; }
-                Rectangle { width: 2px; height: 2px; background: #000000; }
+                Rectangle { width: 2px; height: 2px; background: Win.text; }
+                Rectangle { width: 2px; height: 2px; background: Win.text; }
+                Rectangle { width: 2px; height: 2px; background: Win.text; }
             }
             // the loop (▼ at the top) and the play position (▲ at the bottom),
             // from the Arrows font as the original
@@ -174,7 +176,7 @@ export component PositionStrip inherits Rectangle {
                 text: "4";
                 font-family: "Arrows";
                 font-size: 11px;
-                color: (colour == 0 || colour > 8) && !sel ? #a40d0d : fg;
+                color: (colour == 0 || colour > 8) && !sel ? (Win.dark && colour == 0 ? #ff6060 : #a40d0d) : fg;
                 horizontal-alignment: center;
                 width: parent.width;
             }
@@ -188,8 +190,8 @@ export component PositionStrip inherits Rectangle {
                 width: parent.width;
             }
             // grid lines, right and bottom
-            Rectangle { x: parent.width - 1px; width: 1px; background: #c0c0c0; }
-            Rectangle { y: parent.height - 1px; height: 1px; background: #c0c0c0; }
+            Rectangle { x: parent.width - 1px; width: 1px; background: Win.dark ? Win.line : #c0c0c0; }
+            Rectangle { y: parent.height - 1px; height: 1px; background: Win.dark ? Win.line : #c0c0c0; }
             // the drop marker: the cell a drag would land on
             if root.dragging && i == root.drag-target: Rectangle {
                 x: 0;
@@ -248,7 +250,7 @@ export component PositionStrip inherits Rectangle {
             width: max(20px, parent.track * parent.frac);
             height: 4px;
             border-radius: 2px;
-            background: #858585;
+            background: Win.dark ? Win.thumb-hover : #858585;
         }
     }
 }

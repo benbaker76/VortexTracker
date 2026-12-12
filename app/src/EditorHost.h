@@ -59,6 +59,8 @@ public:
     // The colours of all three editors (the sample/ornament editors take
     // theirs from the pattern editor's roles).
     void SetTheme(const editor::PatternTheme& theme, const editor::SamOrnTheme& samOrn);
+    // The window theme's colours in the strips (StripView::SetChrome).
+    void SetChrome(uint32_t control, uint32_t gridLine, uint32_t labelText, uint32_t thumb);
     uint32_t Ground() const { return patternViews_[0].Theme().ground; }
     void Draw(gfx::MsdfText& text, float seconds);
 

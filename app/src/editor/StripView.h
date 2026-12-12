@@ -30,6 +30,15 @@ public:
         background_ = background;
         selBackground_ = selBackground;
     }
+    // The window theme's parts of it: the label band and scrollbar track
+    // (SystemColors.Control), grid lines, label text, the scrollbar thumb.
+    void SetChrome(uint32_t control, uint32_t gridLine, uint32_t labelText, uint32_t thumb)
+    {
+        control_ = control;
+        gridLine_ = gridLine;
+        labelText_ = labelText;
+        thumb_ = thumb;
+    }
 
     // `selected` 1..; `used[i]` whether the song uses sample/ornament i.
     void Draw(gfx::MsdfText& text, const vt::VTM* vtm, int selected, const std::array<bool, 32>& used);
@@ -53,6 +62,10 @@ private:
     float scroll_ = 0;  // pixels
     uint32_t background_ = 0x34444E;
     uint32_t selBackground_ = 0x526878;
+    uint32_t control_ = 0xF0F0F0;
+    uint32_t gridLine_ = 0xC0C0C0;
+    uint32_t labelText_ = 0x000000;
+    uint32_t thumb_ = 0xC1C1C1;
 };
 
 } // namespace editor

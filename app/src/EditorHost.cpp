@@ -109,6 +109,16 @@ void EditorHost::SetTheme(const editor::PatternTheme& t, const editor::SamOrnThe
         onRedraw();
 }
 
+void EditorHost::SetChrome(uint32_t control, uint32_t gridLine, uint32_t labelText, uint32_t thumb)
+{
+    for (int c = 0; c < Chips; c++) {
+        sampleStrips_[static_cast<size_t>(c)].SetChrome(control, gridLine, labelText, thumb);
+        ornamentStrips_[static_cast<size_t>(c)].SetChrome(control, gridLine, labelText, thumb);
+    }
+    if (onRedraw)
+        onRedraw();
+}
+
 void EditorHost::SetArea(int chip, View view, const gfx::Rect& rect)
 {
     areas_[static_cast<size_t>(chip)][static_cast<size_t>(view)] = rect;

@@ -18,8 +18,6 @@ constexpr uint32_t NoteCol[2][12] = {
 constexpr uint32_t OctCol[2][9] = {
     {0xA0A0A0, 0x507090, 0x406080, 0x304050, 0x000000, 0x504030, 0x806040, 0x907050, 0xA0A0A0},
     {0x404040, 0xA09060, 0xC0A080, 0xD0C0B0, 0x000000, 0xB0C0D0, 0x80A0C0, 0x6090A0, 0x404040}};
-constexpr uint32_t Control = 0xF0F0F0;  // SystemColors.Control
-constexpr uint32_t GridLine = 0xC0C0C0;
 
 const char* Label(int i)
 {
@@ -72,7 +70,7 @@ void StripView::Draw(gfx::MsdfText& text, const vt::VTM* vtm, int selected, cons
 
     // the strip's ground, and the scrollbar track under it
     text.FillRect({rect_.x, rect_.y, rect_.w, ch}, gfx::Color::Rgb(background_));
-    text.FillRect({rect_.x, rect_.y + ch, rect_.w, rect_.h - ch}, gfx::Color::Rgb(Control));
+    text.FillRect({rect_.x, rect_.y + ch, rect_.w, rect_.h - ch}, gfx::Color::Rgb(control_));
 
     std::vector<gfx::MsdfText::Cell> labels;
     const float labelH = 15 * s;
@@ -83,7 +81,7 @@ void StripView::Draw(gfx::MsdfText& text, const vt::VTM* vtm, int selected, cons
         const float y1 = rect_.y;
         const bool sel = i == selected;
         // the label band
-        text.FillRect({x1, y1 + 33 * s, cw, labelH}, gfx::Color::Rgb(sel ? selBackground_ : Control));
+        text.FillRect({x1, y1 + 33 * s, cw, labelH}, gfx::Color::Rgb(sel ? selBackground_ : control_));
 
         if (kind_ == Kind::Samples) {
             const vt::Sample* smp = vtm ? vtm->Samples[static_cast<size_t>(i)].get() : nullptr;
@@ -150,10 +148,10 @@ void StripView::Draw(gfx::MsdfText& text, const vt::VTM* vtm, int selected, cons
         if (used[static_cast<size_t>(i)])
             px(x1 + cw - 6 * s, y1 + 36 * s, 3, 3, 0xFF0000);
         // grid lines: under the picture, the right edge, the bottom
-        text.FillRect({x1, y1 + 33 * s, cw, s}, gfx::Color::Rgb(GridLine));
-        text.FillRect({x1 + cw - s, y1, s, ch}, gfx::Color::Rgb(GridLine));
-        text.FillRect({x1, y1 + ch - s, cw, s}, gfx::Color::Rgb(GridLine));
-        labels.push_back({0, 0, static_cast<unsigned char>(Label(i)[0]), gfx::Color::Rgb(sel ? 0xFFFFFF : 0x000000)});
+        text.FillRect({x1, y1 + 33 * s, cw, s}, gfx::Color::Rgb(gridLine_));
+        text.FillRect({x1 + cw - s, y1, s, ch}, gfx::Color::Rgb(gridLine_));
+        text.FillRect({x1, y1 + ch - s, cw, s}, gfx::Color::Rgb(gridLine_));
+        labels.push_back({0, 0, static_cast<unsigned char>(Label(i)[0]), gfx::Color::Rgb(sel ? 0xFFFFFF : labelText_)});
         // one cell per label: draw each at its own origin
         text.Cells(&labels.back(), 1, x1, y1 + 34 * s, cw, labelH - 2 * s);
     }
@@ -164,7 +162,7 @@ void StripView::Draw(gfx::MsdfText& text, const vt::VTM* vtm, int selected, cons
         const float frac = rect_.w / content;
         const float tw = std::max(20 * s, rect_.w * frac);
         const float tx = rect_.x + (scroll_ / (content - rect_.w)) * (rect_.w - tw);
-        text.FillRect({tx, rect_.y + ch + 4 * s, tw, rect_.h - ch - 8 * s}, gfx::Color::Rgb(0xC1C1C1));
+        text.FillRect({tx, rect_.y + ch + 4 * s, tw, rect_.h - ch - 8 * s}, gfx::Color::Rgb(thumb_));
     }
 }
 

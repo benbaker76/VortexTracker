@@ -214,7 +214,13 @@ void ApplyWindowTheme(App& app)
     w.set_accent_pressed(c(p.accentPressed));
     w.set_shadow(ca(0x000000, p.shadow));
     w.set_backdrop(ca(0x000000, p.backdrop));
+    w.set_dark(dark);
     (*app.ui)->set_dark(dark);
+    // the sample / ornament strips (GL): light keeps the original's greys
+    if (dark)
+        app.editors.SetChrome(p.face, p.line, p.text, p.thumb);
+    else
+        app.editors.SetChrome(0xF0F0F0, 0xC0C0C0, 0x000000, 0xC1C1C1);
     app.dirty = true;
 }
 
