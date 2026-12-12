@@ -840,12 +840,12 @@ export component WinDialog inherits Rectangle {
                     width: root.tool-window ? 30px : 46px;
                     height: parent.height;
                     background: cta.pressed ? #f1707a : cta.has-hover ? #c42b1c : transparent;
-                    Text {
-                        text: "✕";
-                        font-size: root.tool-window ? 10px : 12px;
-                        color: cta.has-hover ? #ffffff : Win.text;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
+                    // an SVG: the UI font may have no "✕" (it drew nothing)
+                    Image {
+                        width: root.tool-window ? 9px : 10px;
+                        height: self.width;
+                        source: @image-url("images/close-x.svg");
+                        colorize: cta.has-hover ? #ffffff : Win.text;
                     }
                     cta := TouchArea { clicked => { root.close(); } }
                 }
