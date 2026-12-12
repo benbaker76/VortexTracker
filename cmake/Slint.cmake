@@ -28,6 +28,8 @@ else()
         GIT_REPOSITORY https://github.com/slint-ui/slint.git
         GIT_TAG v${VT_SLINT_VERSION}
         GIT_SHALLOW TRUE
+        PATCH_COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_LIST_DIR}/SlintPatch.cmake
+        UPDATE_DISCONNECTED TRUE
         SOURCE_SUBDIR api/cpp)
     FetchContent_MakeAvailable(Slint)
 endif()
