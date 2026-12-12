@@ -236,6 +236,19 @@ void testNotes()
         return b ? (*b)[1] | ((*b)[2] << 7) : -1;
     };
 
+    // the device's volume curve (the firmwares' velocityVolume table, CC 7 at 127)
+    CHECK_EQ(hw::NotesMapper::DeviceVolume(0, 127), 2);
+    CHECK_EQ(hw::NotesMapper::DeviceVolume(1, 127), 8);
+    CHECK_EQ(hw::NotesMapper::DeviceVolume(97, 127), 14);
+    CHECK_EQ(hw::NotesMapper::DeviceVolume(98, 127), 15);
+    CHECK_EQ(hw::NotesMapper::DeviceVolume(127, 0), 11);  // CC 7 takes off 30%
+    CHECK_EQ(hw::NotesMapper::DeviceVolume(1, 0), 6);
+    for (int level = 6; level <= 15; level++) {
+        const auto l = hw::NotesMapper::LoudnessFor(level);
+        CHECK_EQ(hw::NotesMapper::DeviceVolume(l.velocity, l.expression), level);
+    }
+    CHECK(hw::NotesMapper::LoudnessFor(15).velocity == 127 && hw::NotesMapper::LoudnessFor(15).expression == 127);
+
     // A-4 at volume 15, triggered: note on 69, velocity 127, the bend for
     // the period's few cents off before it
     hw::ChipFrame a4 = toneFrame(69.0, 15, true);
@@ -260,9 +273,24 @@ void testNotes()
     CHECK_EQ(bendSent(), bendFor(up, 69));
     CHECK(std::abs(bendSent() - (8192 + 2048)) < 150);
 
-    // volume 15 -> 5: CC 7 = 127 * 5 / 15 = 42
+    // volume 15 -> 12: CC 7 alone reaches it from velocity 127
+    r.run(toneFrame(69.5, 12));
+    CHECK(r.out.size() == 1 && r.out[0][0] == 0xB0 && r.out[0][1] == 7);
+    if (r.out.size() == 1)
+        CHECK_EQ(hw::NotesMapper::DeviceVolume(127, r.out[0][2]), 12);
+
+    // volume 12 -> 5: below what CC 7 can take off: the note again at a low
+    // velocity, the nearest the device has (6)
     r.run(toneFrame(69.5, 5));
-    CHECK(r.out.size() == 1 && r.out[0] == (Bytes{0xB0, 7, 42}));
+    {
+        const Bytes* on = r.find(0x90);
+        const Bytes* cc7 = r.find(0xB0);
+        CHECK(on != nullptr && (*on)[1] == 69);
+        CHECK_EQ(r.count(0x80), 0);
+        const int vel = on ? (*on)[2] : 127;
+        const int expr = cc7 ? (*cc7)[2] : 127;
+        CHECK_EQ(hw::NotesMapper::DeviceVolume(vel, expr), 6);
+    }
 
     // +4 semitones (an ornament step): out of reach, legato to 73: on 73 then off 69
     r.run(toneFrame(73.0, 5));
@@ -734,7 +762,7 @@ void testModuleNotes(const std::string& dir)
     lastBend.fill(8192);
     lastExpr.fill(127);
     int ons = 0, offs = 0, bends = 0, ccs = 0, redundant = 0, badOff = 0, maxBendDev = 0;
-    int lowest = 127, highest = 0;
+    int lowest = 127, highest = 0, restrikes = 0;
     std::map<int, int> perChannel;
     for (const auto& m : rec.midi) {
         const auto& b = m.bytes;
@@ -745,7 +773,10 @@ void testModuleNotes(const std::string& dir)
             continue;
         }
         CHECK(ch < 9);
-        if (type == 0x90) {
+        if (type == 0x90 && held[static_cast<size_t>(ch)] == b[1]) {
+            restrikes++;  // the held note again: a new volume (MONO)
+            CHECK(b[2] > 0);
+        } else if (type == 0x90) {
             ons++;
             perChannel[ch]++;
             held[static_cast<size_t>(ch)] = b[1];
@@ -771,8 +802,9 @@ void testModuleNotes(const std::string& dir)
         }
     }
     (void)badOff;
-    std::printf("notes: %d on, %d off, %d bends (max %+.2f semitones), %d CCs, notes %d..%d, %zu channels used\n", ons,
-                offs, bends, maxBendDev / 4096.0, ccs, lowest, highest, perChannel.size());
+    std::printf("notes: %d on, %d off, %d volume restrikes, %d bends (max %+.2f semitones), %d CCs, notes %d..%d, %zu "
+                "channels used\n",
+                ons, offs, restrikes, bends, maxBendDev / 4096.0, ccs, lowest, highest, perChannel.size());
     CHECK(ons > 50);
     CHECK(offs >= ons - 9);  // every note ended (the stop sends offs for what was held)
     CHECK_EQ(redundant, 0);

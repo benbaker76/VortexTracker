@@ -112,6 +112,39 @@ std::array<uint8_t, PacketSize> MutePacket(int chip)
 // ===========================================================================
 // Notes
 
+int NotesMapper::DeviceVolume(int velocity, int expression)
+{
+    // voice_manager.cpp noteOn(): velocityMin 2 + pow(vel / 127, 0.15) * 13;
+    // updatePitchMod(): expr' = 127 - (127 - expr) * 0.3, vol * expr' / 127
+    const double curve = std::pow(std::clamp(velocity, 0, 127) / 127.0, 0.15);
+    const int volume = static_cast<int>(2.0 + curve * 13.0 + 0.5);
+    const int effective = 127 - static_cast<int>((127 - std::clamp(expression, 0, 127)) * 0.3f);
+    return (volume * effective + 63) / 127;
+}
+
+NotesMapper::Loudness NotesMapper::LoudnessFor(int level)
+{
+    static const std::array<Loudness, 16> table = [] {
+        std::array<Loudness, 16> t{};
+        for (int l = 0; l < 16; l++) {
+            Loudness best{127, 127};
+            int bestErr = 99;
+            // CC 7 as high as possible, then the highest velocity: 15 is 127 / 127
+            for (int e = 127; e >= 0; e--)
+                for (int v = 127; v >= 1; v--) {
+                    const int err = std::abs(DeviceVolume(v, e) - l);
+                    if (err < bestErr) {
+                        bestErr = err;
+                        best = {v, e};
+                    }
+                }
+            t[static_cast<size_t>(l)] = best;
+        }
+        return t;
+    }();
+    return table[static_cast<size_t>(std::clamp(level, 0, 15))];
+}
+
 double NotesMapper::PitchOf(int period, int clockHz)
 {
     const double hz = static_cast<double>(clockHz) / (16.0 * std::max(period, 1));
@@ -248,24 +281,42 @@ void NotesMapper::Process(const ChipFrame& f, const Send& send)
 
         if (v.note >= 0 && inReach && !f.trigger[k]) {
             bendTo(ch, v, pitch, v.note);
-            exprTo(ch, v, clampInt(std::llround(127.0 * level / v.onLevel), 0, 127));
+            if (DeviceVolume(v.velocity, v.expr) != level) {
+                // CC 7 if it reaches the volume from this velocity (it only
+                // takes off up to 30%), else the note again at a new velocity:
+                // in MONO a Note On on the held note just sets its volume
+                int expr = -1;
+                for (int e = 127; e >= 0 && expr < 0; e--)
+                    if (DeviceVolume(v.velocity, e) == level)
+                        expr = e;
+                if (expr >= 0) {
+                    exprTo(ch, v, expr);
+                } else {
+                    const Loudness l = LoudnessFor(level);
+                    exprTo(ch, v, l.expression);
+                    if (l.velocity != v.velocity) {
+                        noteOn(ch, v.note, l.velocity);
+                        v.velocity = l.velocity;
+                    }
+                }
+            }
             continue;
         }
 
         const int note = clampInt(std::llround(pitch), 0, 127);
-        const int velocity = (level * 127 + 7) / 15;
+        const Loudness loud = LoudnessFor(level);
         if (v.note >= 0 && f.trigger[k]) {
             // a new note on the row: restart it
             noteOff(ch, v.note);
             v.note = -1;
         }
         bendTo(ch, v, pitch, note);
-        exprTo(ch, v, 127);
-        noteOn(ch, note, velocity);
+        exprTo(ch, v, loud.expression);
+        noteOn(ch, note, loud.velocity);
+        v.velocity = loud.velocity;
         if (v.note >= 0 && v.note != note)
             noteOff(ch, v.note);  // out of bend reach: legato to the new note (MONO: the off is ignored)
         v.note = note;
-        v.onLevel = level;
     }
 
     const int base = f.chip * 3;

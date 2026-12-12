@@ -27,8 +27,10 @@
 //   Note On/Off (exact pitch from the tone period, so ornaments, slides and
 //   any note table come out right), Pitch Bend (+-2 semitones, the device's
 //   fixed range) for whatever is within reach of the held note, a new note
-//   beyond it (legato) or on a new row note; CC 7 for the volume relative to
-//   the note's velocity; CC 17 noise period (optional CC 74/75 envelope);
+//   beyond it (legato) or on a new row note; velocity and CC 7 chosen from
+//   the firmware's volume curve to give the module's volume (DeviceVolume;
+//   1..5 play as 6), the note sent again when CC 7 can't reach a new
+//   volume; CC 17 noise period (optional CC 74/75 envelope);
 //   Start/Stop and CC 123. Nothing is sent that the device already has.
 //
 // TIMING. libvt renders ahead of what is heard (SDL's queue plus up to one
@@ -146,11 +148,22 @@ public:
     int HeldNote(int channel) const { return voices_[static_cast<size_t>(channel)].note; }
 
     static double PitchOf(int period, int clockHz);  // MIDI note number (fractional) of a tone period
+    // The device's YM volume (0..15) for a note's velocity and CC 7: the
+    // YM2149F-Pi3's noteOn velocity curve (gamma 0.15, volume 2..15) and its
+    // expression (CC 7 takes off at most 30%), the TS-x3 firmware's the same.
+    // Volumes 1..5 can't be reached (velocity 1, CC 7 0 is 6).
+    static int DeviceVolume(int velocity, int expression);
+    struct Loudness {
+        int velocity, expression;
+    };
+    // The velocity and CC 7 that give `level` (or the nearest volume),
+    // CC 7 as high as possible.
+    static Loudness LoudnessFor(int level);
 
 private:
     struct Voice {
         int note = -1;      // held MIDI note, -1 none
-        int onLevel = 15;   // volume (1..15) the note started with
+        int velocity = 127; // the held note's velocity
         int bend = 8192;    // last pitch bend sent
         int expr = 127;     // last CC 7 sent
     };
