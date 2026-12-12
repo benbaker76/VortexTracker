@@ -26,10 +26,15 @@
 // * YM2149F-TS-x3 (Ym2149Synth/YMPlayerSerial.cpp, built with YMPLAYER, on
 //   by default): bytes 15 and 16 are the YM format's R14 / R15, the timer
 //   counts of its special effects (SID voice, DigiDrum), started by flags in
-//   R1 / R3 bits 4-5; we send none (0 there, 12-bit periods). Chips at
-//   500 kHz (YM2149.h YM_CLOCK_HZ).
+//   R1 / R3 bits 4-5; we send none (0 there, 12-bit periods).
 // * YM2149F-Pi3 (src/YMPlayerSerial.cpp, USE_YMPLAYER_SERIAL): bytes 15 and
-//   16 ignored. Chips at 2 MHz (YM_CLOCK_HZ; its README's 500 kHz is stale).
+//   16 ignored.
+//
+// The clock: 2 MHz on both. The board maker's TS-x3 MIDI firmware
+// (Chiptune-Anamnesis/ym2149f-turbo-sound-x3) computes its notes with
+// "YM_CLOCK_HZ = 2000000.0f; // 2 MHz crystal", as the Pi3's YM2149.h does;
+// the 500 kHz in their READMEs and in a YM2149.h of the TS-x3's that nothing
+// calls is stale. A setting, for other boards.
 //
 // Writing R13 restarts the envelope on a real YM2149, so the YM file format
 // marks a frame that leaves the shape alone with R13 = 0xFF, and so do we.
