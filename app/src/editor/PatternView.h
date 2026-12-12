@@ -94,6 +94,16 @@ public:
     // over the upper half of the tracks. Levels 0..1.
     void DrawBars(gfx::MsdfText& text, const PatternEditor& editor, const float* spectrum, int bands,
                   const float* vu);
+    // Options' Visualizations tab
+    struct BarsOptions {
+        bool spectrum = true;
+        bool vu = true;
+        float opacity = 0.5f;     // the spectrum's (the original's half transparent)
+        bool fullHeight = false;  // all of the tracks above the cursor line, not the upper half
+        bool themeColour = false; // the theme's note parameter colour, not the rainbow
+    };
+    void SetBars(const BarsOptions& b) { bars_ = b; }
+    const BarsOptions& Bars() const { return bars_; }
     void Draw(gfx::MsdfText& text, const PatternEditor& editor, int chip = -1, int playLine = -1,
               bool caretOn = true);
 
@@ -114,6 +124,7 @@ public:
     static std::string LineText(const vt::Pattern& pattern, int line);
 
 private:
+    BarsOptions bars_;
     struct Frame;  // what one Draw needs
     void drawFrame(gfx::MsdfText& text, const Frame& f);
 

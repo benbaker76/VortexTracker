@@ -30,6 +30,19 @@ struct Settings {
     std::string theme = "FruityLoops";  // a colour theme by name (the original's screenshots' one)
     themes::ThemeList themeList;        // [ColorThemes]: the built-in ones and the user's
     hotkeys::Table hotKeys;             // [HotKeys]: the reassignable shortcuts
+    // [Visualizations]: the pattern bars (C# Tracks.DrawBars) and the
+    // text effects of the GL editors (MsdfText::TextFx)
+    bool barsSpectrum = true;         // the spectrum analyzer
+    bool barsVu = true;               // the channels' VU meters
+    int barsOpacity = 50;             // the spectrum's, % (the original's half transparent)
+    int barsHeight = 0;               // 0 the upper half above the cursor line (original), 1 all of it
+    int barsColours = 0;              // 0 rainbow (original), 1 the colour theme's
+    int textEffect = 0;               // 0 none, 1 rainbow, 2 breathing glow
+    int textGlow = 0;                 // %, 0 off
+    int textGlowWidth = 35;           // % of the letter's reach, 10..50
+    bool textGlowStroke = false;      // a stroke round the letters, not a soft halo
+    int rainbowSpeed = 8;             // 1..50
+
     // [Plugins]
     std::string plugins = "OrGen";    // the enabled ones, "a;b"
     // [Plugin.<name>]: each plugin's own settings (VtHost get/set_setting)

@@ -59,6 +59,8 @@ public:
     // The colours of all three editors (the sample/ornament editors take
     // theirs from the pattern editor's roles).
     void SetTheme(const editor::PatternTheme& theme, const editor::SamOrnTheme& samOrn);
+    // Options' Visualizations: the pattern bars (all chips).
+    void SetBars(const editor::PatternView::BarsOptions& bars);
     // The window theme's colours in the strips (StripView::SetChrome) and the
     // test lines (a text field: `field` behind `fieldText`).
     void SetChrome(uint32_t control, uint32_t gridLine, uint32_t labelText, uint32_t thumb, uint32_t field,

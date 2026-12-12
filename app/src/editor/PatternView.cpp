@@ -284,22 +284,25 @@ void PatternView::DrawBars(gfx::MsdfText& text, const PatternEditor& ed, const f
     const int center = ed.CenterLineIndex();
     // C#: specRect = (CharWidth * (11 + Shift), CharHeight * CenterLineIndex / 2, 42 chars, the same height)
     const float x0 = PatternLeft() + cw * static_cast<float>(11 + shift);
-    const float h = cellH_ * static_cast<float>(center) / 2;
-    const float y0 = rect_.y + h;
+    // the original: the upper half's lower half (CenterLineIndex / 2 lines,
+    // ending half way to the cursor line); full: all the lines above it
+    const float h = cellH_ * static_cast<float>(center) / (bars_.fullHeight ? 1 : 2);
+    const float y0 = bars_.fullHeight ? rect_.y : rect_.y + h;
     const float bottom = y0 + h;
     const float barW = std::round(42 * cw / static_cast<float>(bands));
-    for (int i = 0; i < bands; i++) {
+    for (int i = 0; i < bands && bars_.spectrum; i++) {
         const float level = std::clamp(spectrum[i], 0.0f, 1.0f);
         if (level <= 0)
             continue;
         const float hue = 360.0f * (1.0f - static_cast<float>(i) / static_cast<float>(bands - 1));
         // DrawBar centres the bar on x
         const float x = x0 + static_cast<float>(i) * barW - barW / 2;
-        text.FillRect({x, bottom - h * level, barW, h * level}, gfx::Color::Rgb(Hue(hue), 0.5f));
+        text.FillRect({x, bottom - h * level, barW, h * level},
+                      gfx::Color::Rgb(bars_.themeColour ? theme_.noteParams : Hue(hue), bars_.opacity));
     }
     // the VU bars: 3 characters wide, 6 in from each channel, Bar1's gradient
     const float vuW = 3 * cw;
-    for (int c = 0; c < 3; c++) {
+    for (int c = 0; c < 3 && bars_.vu; c++) {
         const float level = std::clamp(vu[c], 0.0f, 1.0f);
         if (level <= 0)
             continue;

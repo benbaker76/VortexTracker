@@ -91,6 +91,18 @@ export global OptionsForm {
     in-out property <int> save-header: 2;        // VT II header where possible, PT 3.x always, detect
     in-out property <int> features-level: 3;     // PT 3.5, VT II (PT 3.6), PT 3.7, detect
 
+    // ---- Visualizations (not in the original)
+    in-out property <bool> bars-spectrum: true;
+    in-out property <bool> bars-vu: true;
+    in-out property <int> bars-opacity: 50;      // %
+    in-out property <int> bars-height;           // upper half (original), all of it
+    in-out property <int> bars-colours;          // rainbow (original), the colour theme's
+    in-out property <int> text-effect;           // none, rainbow, breathing glow
+    in-out property <int> text-glow;             // %
+    in-out property <int> text-glow-width: 35;   // %
+    in-out property <bool> text-glow-stroke;
+    in-out property <int> rainbow-speed: 8;
+
     // something that applies live changed: C++ reads every value
     callback changed();
     callback accepted();
@@ -196,7 +208,7 @@ export component OptionsWindow inherits WinDialog {
 
     tabs := WinTabControl {
         x: 0; y: 0; width: 546px; height: 529px;
-        tabs: ["Main", "Appearance", "Chip Emulation", "Audio", "HotKeys", "Compatibility"];
+        tabs: ["Main", "Appearance", "Chip Emulation", "Audio", "HotKeys", "Compatibility", "Visualizations"];
         current <=> OptionsForm.tab;
 
         // ---- Main (CurWinds) ---------------------------------------------------
@@ -673,6 +685,88 @@ export component OptionsWindow inherits WinDialog {
                 items: ["Pro Tracker 3.5", "Vortex Tracker II (PT 3.6)", "Pro Tracker 3.7", "Try to Detect"];
                 selected <=> OptionsForm.features-level;
                 changed-selection => { OptionsForm.changed(); }
+            }
+        }
+
+        // ---- Visualizations (not in the original): the pattern bars of the
+        // C# Tracks.DrawBars, and the editors' text effects
+        if OptionsForm.tab == 6: Rectangle {
+            WinGroupFrame {
+                x: 8px; y: 8px; width: 521px; height: 200px;
+                caption: " Pattern Bars (While Playing) ";
+                WinCheckBox { x: 12px; y: 27px; text: "Show the Spectrum Analyzer"; checked <=> OptionsForm.bars-spectrum; toggled => { OptionsForm.changed(); } }
+                WinCheckBox { x: 12px; y: 52px; text: "Show the Channels' VU Meters"; checked <=> OptionsForm.bars-vu; toggled => { OptionsForm.changed(); } }
+                WinLabel { x: 12px; y: 85px; height: 13px; text: "Spectrum Opacity:"; }
+                WinTrackBar {
+                    x: 150px; y: 78px; width: 300px; height: 26px;
+                    minimum: 10; maximum: 100; tick-frequency: 10;
+                    enabled: OptionsForm.bars-spectrum;
+                    value <=> OptionsForm.bars-opacity;
+                    changed-value => { OptionsForm.changed(); }
+                }
+                WinLabel { x: 460px; y: 85px; height: 13px; text: OptionsForm.bars-opacity + "%"; }
+                WinLabel { x: 12px; y: 124px; height: 13px; text: "Height:"; }
+                WinComboBox {
+                    x: 150px; y: 120px; width: 300px;
+                    model: ["Half Way to the Cursor Line (Original)", "Up to the Cursor Line"];
+                    current-index <=> OptionsForm.bars-height;
+                    selected => { OptionsForm.changed(); }
+                }
+                WinLabel { x: 12px; y: 158px; height: 13px; text: "Spectrum Colours:"; }
+                WinComboBox {
+                    x: 150px; y: 154px; width: 300px;
+                    model: ["Rainbow (Original)", "The Colour Theme's"];
+                    current-index <=> OptionsForm.bars-colours;
+                    selected => { OptionsForm.changed(); }
+                }
+            }
+            WinGroupFrame {
+                x: 8px; y: 220px; width: 521px; height: 232px;
+                caption: " Text Effects (Pattern, Sample and Ornament Editors) ";
+                WinLabel { x: 12px; y: 31px; height: 13px; text: "Effect:"; }
+                WinComboBox {
+                    x: 150px; y: 27px; width: 300px;
+                    model: ["None", "Rainbow", "Breathing Glow"];
+                    current-index <=> OptionsForm.text-effect;
+                    selected => { OptionsForm.changed(); }
+                }
+                WinLabel { x: 12px; y: 69px; height: 13px; text: "Glow:"; }
+                WinTrackBar {
+                    x: 150px; y: 62px; width: 300px; height: 26px;
+                    minimum: 0; maximum: 100; tick-frequency: 10;
+                    value <=> OptionsForm.text-glow;
+                    changed-value => { OptionsForm.changed(); }
+                }
+                WinLabel { x: 460px; y: 69px; height: 13px; text: OptionsForm.text-glow == 0 ? "Off" : OptionsForm.text-glow + "%"; }
+                WinLabel { x: 12px; y: 107px; height: 13px; text: "Glow Width:"; }
+                WinTrackBar {
+                    x: 150px; y: 100px; width: 300px; height: 26px;
+                    minimum: 10; maximum: 50; tick-frequency: 5;
+                    enabled: OptionsForm.text-glow > 0;
+                    value <=> OptionsForm.text-glow-width;
+                    changed-value => { OptionsForm.changed(); }
+                }
+                WinLabel { x: 460px; y: 107px; height: 13px; text: OptionsForm.text-glow-width + "%"; }
+                WinCheckBox {
+                    x: 12px; y: 138px; text: "Glow as a Stroke Round the Letters (Not a Soft Halo)";
+                    enabled: OptionsForm.text-glow > 0;
+                    checked <=> OptionsForm.text-glow-stroke;
+                    toggled => { OptionsForm.changed(); }
+                }
+                WinLabel { x: 12px; y: 175px; height: 13px; text: "Rainbow Speed:"; }
+                WinTrackBar {
+                    x: 150px; y: 168px; width: 300px; height: 26px;
+                    minimum: 1; maximum: 50; tick-frequency: 5;
+                    enabled: OptionsForm.text-effect == 1;
+                    value <=> OptionsForm.rainbow-speed;
+                    changed-value => { OptionsForm.changed(); }
+                }
+                WinLabel { x: 460px; y: 175px; height: 13px; text: OptionsForm.rainbow-speed; }
+                WinLabel {
+                    x: 12px; y: 204px; height: 13px;
+                    text: "The Breathing Glow needs some Glow; the colour is each letter's own.";
+                    color: Win.disabled-text;
+                }
             }
         }
     }

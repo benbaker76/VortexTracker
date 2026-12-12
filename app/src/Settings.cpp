@@ -35,6 +35,16 @@ void Settings::Load()
     try {
         vt::IniFile ini(path);
         themeList.Read(ini);
+        barsSpectrum = ini.GetValue<bool>("Visualizations", "Spectrum", barsSpectrum);
+        barsVu = ini.GetValue<bool>("Visualizations", "VuMeters", barsVu);
+        barsOpacity = std::clamp(ini.GetValue<int>("Visualizations", "SpectrumOpacity", barsOpacity), 10, 100);
+        barsHeight = std::clamp(ini.GetValue<int>("Visualizations", "BarsHeight", barsHeight), 0, 1);
+        barsColours = std::clamp(ini.GetValue<int>("Visualizations", "SpectrumColours", barsColours), 0, 1);
+        textEffect = std::clamp(ini.GetValue<int>("Visualizations", "TextEffect", textEffect), 0, 2);
+        textGlow = std::clamp(ini.GetValue<int>("Visualizations", "Glow", textGlow), 0, 100);
+        textGlowWidth = std::clamp(ini.GetValue<int>("Visualizations", "GlowWidth", textGlowWidth), 10, 50);
+        textGlowStroke = ini.GetValue<bool>("Visualizations", "GlowStroke", textGlowStroke);
+        rainbowSpeed = std::clamp(ini.GetValue<int>("Visualizations", "RainbowSpeed", rainbowSpeed), 1, 50);
         for (const std::string& section : ini.EnumerateSections()) {
             if (section.rfind("Plugin.", 0) != 0 || section.size() <= 7)
                 continue;
@@ -163,6 +173,16 @@ void Settings::Save() const
         for (size_t i = 0; i < recentFiles.size(); i++)
             ini.SetValue("Files", "Recent" + std::to_string(i), recentFiles[i]);
         themeList.Write(ini);
+        ini.SetValue("Visualizations", "Spectrum", barsSpectrum);
+        ini.SetValue("Visualizations", "VuMeters", barsVu);
+        ini.SetValue("Visualizations", "SpectrumOpacity", barsOpacity);
+        ini.SetValue("Visualizations", "BarsHeight", barsHeight);
+        ini.SetValue("Visualizations", "SpectrumColours", barsColours);
+        ini.SetValue("Visualizations", "TextEffect", textEffect);
+        ini.SetValue("Visualizations", "Glow", textGlow);
+        ini.SetValue("Visualizations", "GlowWidth", textGlowWidth);
+        ini.SetValue("Visualizations", "GlowStroke", textGlowStroke);
+        ini.SetValue("Visualizations", "RainbowSpeed", rainbowSpeed);
         for (const auto& [plugin, values] : pluginSettings)
             for (const auto& [key, value] : values)
                 ini.SetValue("Plugin." + plugin, key, value);

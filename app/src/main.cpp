@@ -109,6 +109,7 @@ struct App {
     std::function<void(const std::string&)> menuHandler;
     bool running = true;
     bool dirty = true;          // the GL scene needs drawing again
+    bool animatedText = false;  // a text effect that moves: draw every frame
     Uint64 start = 0;
     std::thread::id uiThread;
     // While a file loads, libvt's warnings are collected for the status bar
@@ -1249,9 +1250,34 @@ void ApplyInterfaceSettings(App& app)
 }
 
 // The settings put to work: after a live change in Options, its Cancel, or OK.
+// Options' Visualizations: the pattern bars and the editors' text effects.
+void ApplyVisualizations(App& app)
+{
+    const Settings& s = app.settings;
+    editor::PatternView::BarsOptions bars;
+    bars.spectrum = s.barsSpectrum;
+    bars.vu = s.barsVu;
+    bars.opacity = std::clamp(s.barsOpacity, 10, 100) / 100.0f;
+    bars.fullHeight = s.barsHeight == 1;
+    bars.themeColour = s.barsColours == 1;
+    app.editors.SetBars(bars);
+
+    gfx::MsdfText::TextFx fx;
+    fx.effect = std::clamp(s.textEffect, 0, 2);
+    fx.glowStrength = std::clamp(s.textGlow, 0, 100) / 100.0f;
+    fx.glowWidth = std::clamp(s.textGlowWidth, 10, 50) / 100.0f;
+    fx.glowHard = s.textGlowStroke ? 1.0f : 0.0f;
+    fx.rainbowRate = std::clamp(s.rainbowSpeed, 1, 50) / 100.0f;
+    app.text.SetEffects(fx);
+    // the rainbow moves; the breathing glow moves when there is a glow
+    app.animatedText = fx.effect == 1 || (fx.effect == 2 && fx.glowStrength > 0);
+    app.dirty = true;
+}
+
 void ApplySettings(App& app)
 {
     ApplyInterfaceSettings(app);
+    ApplyVisualizations(app);
     Settings& s = app.settings;
     s.ApplyToEngine();
     ApplyTheme(app);
@@ -3318,7 +3344,7 @@ void Frame(App& app)
     SDL_Event event;
     auto* adapter = app.platform->Adapter();
 #ifndef __EMSCRIPTEN__
-    const bool busy = app.dirty || app.song.Playing() || (adapter && adapter->NeedsRedraw()) ||
+    const bool busy = app.dirty || app.animatedText || app.song.Playing() || (adapter && adapter->NeedsRedraw()) ||
                       !app.screenshot.empty();
     if (!busy && SDL_WaitEventTimeout(&event, 16))
         HandleSdlEvent(app, event);
@@ -3375,7 +3401,7 @@ void Frame(App& app)
     if (app.dirty)
         UpdateTimes(app);
     const bool slintChanged = adapter->RenderIfNeeded();
-    if (!slintChanged && !app.dirty && app.screenshot.empty())
+    if (!slintChanged && !app.dirty && !app.animatedText && app.screenshot.empty())
         return;
     app.dirty = false;
 
@@ -3529,6 +3555,7 @@ int main(int argc, char** argv)
     if (!app.text.Init(EditorFace(app.settings).c_str()))
         SDL_Log("MSDF text: no shader or atlas; the pattern editor will be blank");
     app.appliedFace = EditorFace(app.settings);
+    ApplyVisualizations(app);
 
     try {
         app.midi = std::make_unique<midi::MidiService>();

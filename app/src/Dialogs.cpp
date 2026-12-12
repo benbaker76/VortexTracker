@@ -220,6 +220,17 @@ void ReadOptions()
     s.backupMinutes = o.get_backup_minutes();
     s.defaultTable = o.get_default_table();
     s.priority = o.get_priority();
+    // Visualizations
+    s.barsSpectrum = o.get_bars_spectrum();
+    s.barsVu = o.get_bars_vu();
+    s.barsOpacity = o.get_bars_opacity();
+    s.barsHeight = o.get_bars_height();
+    s.barsColours = o.get_bars_colours();
+    s.textEffect = o.get_text_effect();
+    s.textGlow = o.get_text_glow();
+    s.textGlowWidth = o.get_text_glow_width();
+    s.textGlowStroke = o.get_text_glow_stroke();
+    s.rainbowSpeed = o.get_rainbow_speed();
     // Appearance
     const int theme = o.get_theme();
     if (theme >= 0 && theme < static_cast<int>(g_themes.size()) && g_themes[static_cast<size_t>(theme)] != s.theme) {
@@ -405,6 +416,17 @@ void FillOptions()
     o.set_file_associations(g_fileAssoc);
     o.set_save_header(s.saveHeader);
     o.set_features_level(s.featuresLevel);
+    // Visualizations
+    o.set_bars_spectrum(s.barsSpectrum);
+    o.set_bars_vu(s.barsVu);
+    o.set_bars_opacity(std::clamp(s.barsOpacity, 10, 100));
+    o.set_bars_height(s.barsHeight);
+    o.set_bars_colours(s.barsColours);
+    o.set_text_effect(s.textEffect);
+    o.set_text_glow(s.textGlow);
+    o.set_text_glow_width(std::clamp(s.textGlowWidth, 10, 50));
+    o.set_text_glow_stroke(s.textGlowStroke);
+    o.set_rainbow_speed(std::clamp(s.rainbowSpeed, 1, 50));
 }
 
 void WireOptions()

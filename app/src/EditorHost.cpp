@@ -109,6 +109,14 @@ void EditorHost::SetTheme(const editor::PatternTheme& t, const editor::SamOrnThe
         onRedraw();
 }
 
+void EditorHost::SetBars(const editor::PatternView::BarsOptions& bars)
+{
+    for (auto& v : patternViews_)
+        v.SetBars(bars);
+    if (onRedraw)
+        onRedraw();
+}
+
 void EditorHost::SetChrome(uint32_t control, uint32_t gridLine, uint32_t labelText, uint32_t thumb, uint32_t field,
                            uint32_t fieldText)
 {

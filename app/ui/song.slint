@@ -944,7 +944,8 @@ export component InfoPage inherits Rectangle {
         y: 48px;
         width: root.width - 16px;
         height: root.height - 56px;
-        background: #fffbf0;
+        // the original's cream RichTextBox; the window theme's field in Dark
+        background: Win.dark ? Win.window : #fffbf0;
         border-width: 1px;
         border-color: Win.field-border;
         clip: true;
