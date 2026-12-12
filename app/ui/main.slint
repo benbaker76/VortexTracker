@@ -45,7 +45,7 @@ component SongTab inherits Rectangle {
         padding-right: 6px;
         spacing: 3px;
         alignment: center;
-        Image { source: root.icon; width: 16px; height: 16px; y: (parent.height - 16px) / 2; }
+        Image { source: root.icon; width: 16px; height: 16px; y: (parent.height - 16px) / 2; colorize: Win.glyph; }
         Text { text: root.text; font-size: Win.font-size; color: Win.text; vertical-alignment: center; }
     }
     ta := TouchArea { clicked => { root.clicked(); } }
@@ -64,11 +64,11 @@ component SongWindow inherits Rectangle {
             padding-left: 2px;
             spacing: 0;
             alignment: start;
-            SongTab { text: "Patterns"; icon: @image-url("images/tab-patterns.png"); active: root.data.tab == 0; clicked => { SongWindows.tab-selected(root.chip, 0); } }
-            SongTab { text: "Samples"; icon: @image-url("images/tab-samples.png"); active: root.data.tab == 1; clicked => { SongWindows.tab-selected(root.chip, 1); } }
-            SongTab { text: "Ornaments"; icon: @image-url("images/tab-ornaments.png"); active: root.data.tab == 2; clicked => { SongWindows.tab-selected(root.chip, 2); } }
-            SongTab { text: "Options"; icon: @image-url("images/toolbar-options.png"); active: root.data.tab == 3; clicked => { SongWindows.tab-selected(root.chip, 3); } }
-            SongTab { text: "Info"; icon: @image-url("images/tab-info.png"); active: root.data.tab == 4; clicked => { SongWindows.tab-selected(root.chip, 4); } }
+            SongTab { text: "Patterns"; icon: @image-url("icons/patterns.svg"); active: root.data.tab == 0; clicked => { SongWindows.tab-selected(root.chip, 0); } }
+            SongTab { text: "Samples"; icon: @image-url("icons/samples.svg"); active: root.data.tab == 1; clicked => { SongWindows.tab-selected(root.chip, 1); } }
+            SongTab { text: "Ornaments"; icon: @image-url("icons/ornaments.svg"); active: root.data.tab == 2; clicked => { SongWindows.tab-selected(root.chip, 2); } }
+            SongTab { text: "Options"; icon: @image-url("icons/options.svg"); active: root.data.tab == 3; clicked => { SongWindows.tab-selected(root.chip, 3); } }
+            SongTab { text: "Info"; icon: @image-url("icons/info.svg"); active: root.data.tab == 4; clicked => { SongWindows.tab-selected(root.chip, 4); } }
         }
         WinButton {
             x: parent.width - 2 * 45px - 16px; y: 2px; width: 45px; height: 20px;
@@ -176,17 +176,17 @@ export component MainWindow inherits Window {
     MenuBar {
         Menu {
             title: "File";
-            MenuItem { title: "New"; icon: @image-url("images/toolbar-new.png"); shortcut: @keys(Control + N); activated => { root.action("new"); } }
-            MenuItem { title: "New Turbo Sound"; icon: @image-url("images/toolbar-new.png"); shortcut: @keys(Control + Shift + N); activated => { root.action("new-ts"); } }
-            MenuItem { title: "New Turbo Sound 3"; icon: @image-url("images/toolbar-new.png"); activated => { root.action("new-ts3"); } }
+            MenuItem { title: "New"; icon: (Win.dark ? @image-url("icons/dark/new.svg") : @image-url("icons/new.svg")); shortcut: @keys(Control + N); activated => { root.action("new"); } }
+            MenuItem { title: "New Turbo Sound"; icon: (Win.dark ? @image-url("icons/dark/new.svg") : @image-url("icons/new.svg")); shortcut: @keys(Control + Shift + N); activated => { root.action("new-ts"); } }
+            MenuItem { title: "New Turbo Sound 3"; icon: (Win.dark ? @image-url("icons/dark/new.svg") : @image-url("icons/new.svg")); activated => { root.action("new-ts3"); } }
             MenuItem { title: "Join Tracks..."; enabled: false; activated => { root.action("join"); } }
-            MenuItem { title: "Open"; icon: @image-url("images/toolbar-open.png"); shortcut: @keys(Control + O); activated => { root.action("open"); } }
+            MenuItem { title: "Open"; icon: (Win.dark ? @image-url("icons/dark/open.svg") : @image-url("icons/open.svg")); shortcut: @keys(Control + O); activated => { root.action("open"); } }
             Menu {
                 title: "Open Demo Song";
                 for s[i] in root.demo-songs: MenuItem { title: s; activated => { root.open-demo(i); } }
             }
             MenuItem { title: "Close"; shortcut: @keys(Control + W); activated => { root.action("close"); } }
-            MenuItem { title: "Save"; icon: @image-url("images/toolbar-save.png"); shortcut: @keys(Control + S); activated => { root.action("save"); } }
+            MenuItem { title: "Save"; icon: (Win.dark ? @image-url("icons/dark/save.svg") : @image-url("icons/save.svg")); shortcut: @keys(Control + S); activated => { root.action("save"); } }
             MenuItem { title: "Save As..."; activated => { root.action("save-as"); } }
             if root.save-as-modules-visible: MenuItem { title: root.save-as-modules-text; activated => { root.action("save-as-modules"); } }
             MenuItem { title: "Save as Template"; activated => { root.action("save-template"); } }
@@ -200,7 +200,7 @@ export component MainWindow inherits Window {
                 MenuItem { title: "Save With ZX Spectrum Player"; activated => { root.action("export-zx"); } }
             }
             MenuSeparator {}
-            MenuItem { title: "Options"; icon: @image-url("images/toolbar-options.png"); shortcut: @keys(Control + Shift + O); activated => { root.action("options"); } }
+            MenuItem { title: "Options"; icon: (Win.dark ? @image-url("icons/dark/options.svg") : @image-url("icons/options.svg")); shortcut: @keys(Control + Shift + O); activated => { root.action("options"); } }
             MenuSeparator {}
             for f[i] in root.recent-files: MenuItem { title: (i + 1) + ": " + f; activated => { root.open-recent(i); } }
             if root.recent-files.length > 0: MenuSeparator {}
@@ -208,35 +208,35 @@ export component MainWindow inherits Window {
         }
         Menu {
             title: "Play";
-            MenuItem { title: "Play/Stop"; icon: root.playing ? @image-url("images/toolbar-stop.png") : @image-url("images/toolbar-play.png"); shortcut: @keys(Space); activated => { root.action("play-stop"); } }
-            MenuItem { title: "Play From Line"; icon: @image-url("images/toolbar-play.png"); shortcut: @keys(F5); activated => { root.action("play-from-line"); } }
-            MenuItem { title: "Play From Start"; icon: @image-url("images/toolbar-play-from-start.png"); shortcut: @keys(F6); activated => { root.action("play-from-start"); } }
-            MenuItem { title: "Play Pattern"; icon: @image-url("images/toolbar-play-pattern.png"); shortcut: @keys(F7); activated => { root.action("play-pattern"); } }
-            MenuItem { title: "Play Pattern From Start"; icon: @image-url("images/toolbar-play-pattern-from-start.png"); shortcut: @keys(F8); activated => { root.action("play-pattern-from-start"); } }
-            MenuItem { title: "Stop"; icon: @image-url("images/toolbar-stop.png"); shortcut: @keys(Escape); activated => { root.action("stop"); } }
+            MenuItem { title: "Play/Stop"; icon: root.playing ? (Win.dark ? @image-url("icons/dark/stop.svg") : @image-url("icons/stop.svg")) : (Win.dark ? @image-url("icons/dark/play.svg") : @image-url("icons/play.svg")); shortcut: @keys(Space); activated => { root.action("play-stop"); } }
+            MenuItem { title: "Play From Line"; icon: (Win.dark ? @image-url("icons/dark/play.svg") : @image-url("icons/play.svg")); shortcut: @keys(F5); activated => { root.action("play-from-line"); } }
+            MenuItem { title: "Play From Start"; icon: (Win.dark ? @image-url("icons/dark/play-from-start.svg") : @image-url("icons/play-from-start.svg")); shortcut: @keys(F6); activated => { root.action("play-from-start"); } }
+            MenuItem { title: "Play Pattern"; icon: (Win.dark ? @image-url("icons/dark/play-pattern.svg") : @image-url("icons/play-pattern.svg")); shortcut: @keys(F7); activated => { root.action("play-pattern"); } }
+            MenuItem { title: "Play Pattern From Start"; icon: (Win.dark ? @image-url("icons/dark/play-pattern-from-start.svg") : @image-url("icons/play-pattern-from-start.svg")); shortcut: @keys(F8); activated => { root.action("play-pattern-from-start"); } }
+            MenuItem { title: "Stop"; icon: (Win.dark ? @image-url("icons/dark/stop.svg") : @image-url("icons/stop.svg")); shortcut: @keys(Escape); activated => { root.action("stop"); } }
             MenuSeparator {}
-            MenuItem { title: "Toggle Looping"; icon: @image-url("images/toolbar-loop.png"); checkable: true; checked: root.looping; shortcut: @keys(Control + L); activated => { root.action("toggle-looping"); } }
-            MenuItem { title: "Toggle Looping All"; icon: @image-url("images/toolbar-loop-all.png"); checkable: true; checked: root.looping-all; shortcut: @keys(Control + Alt + L); activated => { root.action("toggle-looping-all"); } }
+            MenuItem { title: "Toggle Looping"; icon: (Win.dark ? @image-url("icons/dark/loop.svg") : @image-url("icons/loop.svg")); checkable: true; checked: root.looping; shortcut: @keys(Control + L); activated => { root.action("toggle-looping"); } }
+            MenuItem { title: "Toggle Looping All"; icon: (Win.dark ? @image-url("icons/dark/loop-all.svg") : @image-url("icons/loop-all.svg")); checkable: true; checked: root.looping-all; shortcut: @keys(Control + Alt + L); activated => { root.action("toggle-looping-all"); } }
             MenuSeparator {}
-            MenuItem { title: "Toggle Samples"; icon: @image-url("images/tab-samples.png"); shortcut: @keys(Control + M); activated => { root.action("toggle-samples"); } }
+            MenuItem { title: "Toggle Samples"; icon: (Win.dark ? @image-url("icons/dark/samples.svg") : @image-url("icons/samples.svg")); shortcut: @keys(Control + M); activated => { root.action("toggle-samples"); } }
         }
         Menu {
             title: "Edit";
-            MenuItem { title: "Undo"; icon: @image-url("images/toolbar-undo.png"); enabled: root.can-undo; shortcut: @keys(Control + Z); activated => { root.action("undo"); } }
-            MenuItem { title: "Redo"; icon: @image-url("images/toolbar-redo.png"); enabled: root.can-redo; shortcut: @keys(Control + Shift + Z); activated => { root.action("redo"); } }
+            MenuItem { title: "Undo"; icon: (Win.dark ? @image-url("icons/dark/undo.svg") : @image-url("icons/undo.svg")); enabled: root.can-undo; shortcut: @keys(Control + Z); activated => { root.action("undo"); } }
+            MenuItem { title: "Redo"; icon: (Win.dark ? @image-url("icons/dark/redo.svg") : @image-url("icons/redo.svg")); enabled: root.can-redo; shortcut: @keys(Control + Shift + Z); activated => { root.action("redo"); } }
             MenuSeparator {}
-            MenuItem { title: "Cut"; icon: @image-url("images/menu-cut.png"); shortcut: @keys(Control + X); activated => { root.action("cut"); } }
-            MenuItem { title: "Copy"; icon: @image-url("images/menu-copy.png"); shortcut: @keys(Control + C); activated => { root.action("copy"); } }
-            MenuItem { title: "Paste"; icon: @image-url("images/menu-paste.png"); shortcut: @keys(Control + V); activated => { root.action("paste"); } }
+            MenuItem { title: "Cut"; icon: (Win.dark ? @image-url("icons/dark/cut.svg") : @image-url("icons/cut.svg")); shortcut: @keys(Control + X); activated => { root.action("cut"); } }
+            MenuItem { title: "Copy"; icon: (Win.dark ? @image-url("icons/dark/copy.svg") : @image-url("icons/copy.svg")); shortcut: @keys(Control + C); activated => { root.action("copy"); } }
+            MenuItem { title: "Paste"; icon: (Win.dark ? @image-url("icons/dark/paste.svg") : @image-url("icons/paste.svg")); shortcut: @keys(Control + V); activated => { root.action("paste"); } }
             MenuSeparator {}
-            MenuItem { title: "Copy to OpenMPT"; icon: @image-url("images/menu-copy-to.png"); shortcut: @keys(Control + Shift + M); activated => { root.action("copy-openmpt"); } }
-            MenuItem { title: "Copy to Renoise"; icon: @image-url("images/menu-copy-to.png"); shortcut: @keys(Control + Shift + R); activated => { root.action("copy-renoise"); } }
-            MenuItem { title: "Copy to FamiTracker"; icon: @image-url("images/menu-copy-to.png"); shortcut: @keys(Control + Shift + F); activated => { root.action("copy-famitracker"); } }
+            MenuItem { title: "Copy to OpenMPT"; icon: (Win.dark ? @image-url("icons/dark/copy-to.svg") : @image-url("icons/copy-to.svg")); shortcut: @keys(Control + Shift + M); activated => { root.action("copy-openmpt"); } }
+            MenuItem { title: "Copy to Renoise"; icon: (Win.dark ? @image-url("icons/dark/copy-to.svg") : @image-url("icons/copy-to.svg")); shortcut: @keys(Control + Shift + R); activated => { root.action("copy-renoise"); } }
+            MenuItem { title: "Copy to FamiTracker"; icon: (Win.dark ? @image-url("icons/dark/copy-to.svg") : @image-url("icons/copy-to.svg")); shortcut: @keys(Control + Shift + F); activated => { root.action("copy-famitracker"); } }
             MenuSeparator {}
-            MenuItem { title: "Toggle Samples"; icon: @image-url("images/tab-samples.png"); shortcut: @keys(Control + M); activated => { root.action("toggle-samples"); } }
-            MenuItem { title: "Tracks Manager"; icon: @image-url("images/toolbar-tracks-manager.png"); shortcut: @keys(Control + T); activated => { root.action("tracks-manager"); } }
-            MenuItem { title: "Global Transposition"; icon: @image-url("images/toolbar-global-transposition.png"); activated => { root.action("global-transposition"); } }
-            MenuItem { title: "Plugin Manager"; icon: @image-url("images/toolbar-plugin-manager.png"); activated => { root.action("plugin-manager"); } }
+            MenuItem { title: "Toggle Samples"; icon: (Win.dark ? @image-url("icons/dark/samples.svg") : @image-url("icons/samples.svg")); shortcut: @keys(Control + M); activated => { root.action("toggle-samples"); } }
+            MenuItem { title: "Tracks Manager"; icon: (Win.dark ? @image-url("icons/dark/tracks-manager.svg") : @image-url("icons/tracks-manager.svg")); shortcut: @keys(Control + T); activated => { root.action("tracks-manager"); } }
+            MenuItem { title: "Global Transposition"; icon: (Win.dark ? @image-url("icons/dark/global-transposition.svg") : @image-url("icons/global-transposition.svg")); activated => { root.action("global-transposition"); } }
+            MenuItem { title: "Plugin Manager"; icon: (Win.dark ? @image-url("icons/dark/plugin-manager.svg") : @image-url("icons/plugin-manager.svg")); activated => { root.action("plugin-manager"); } }
         }
         Menu {
             title: "Window";
@@ -270,35 +270,35 @@ export component MainWindow inherits Window {
                 alignment: start;
                 if root.bar-file: HorizontalLayout {
                     spacing: 0;
-                    ToolButton { icon: @image-url("images/toolbar-new.png"); tooltip: "New"; hint: "Create a New File"; clicked => { root.action("new"); } }
-                    ToolButton { icon: @image-url("images/toolbar-open.png"); tooltip: "Open"; hint: "Open an Existing File"; clicked => { root.action("open"); } }
-                    ToolButton { icon: @image-url("images/toolbar-save.png"); tooltip: "Save"; hint: "Save the Current File"; clicked => { root.action("save"); } }
+                    ToolButton { icon: @image-url("icons/new.svg"); tooltip: "New"; hint: "Create a New File"; clicked => { root.action("new"); } }
+                    ToolButton { icon: @image-url("icons/open.svg"); tooltip: "Open"; hint: "Open an Existing File"; clicked => { root.action("open"); } }
+                    ToolButton { icon: @image-url("icons/save.svg"); tooltip: "Save"; hint: "Save the Current File"; clicked => { root.action("save"); } }
                     ToolSeparator {}
                 }
-                ToolButton { icon: @image-url("images/toolbar-undo.png"); tooltip: "Undo"; enabled: root.can-undo; clicked => { root.action("undo"); } }
-                ToolButton { icon: @image-url("images/toolbar-redo.png"); tooltip: "Redo"; enabled: root.can-redo; clicked => { root.action("redo"); } }
+                ToolButton { icon: @image-url("icons/undo.svg"); tooltip: "Undo"; enabled: root.can-undo; clicked => { root.action("undo"); } }
+                ToolButton { icon: @image-url("icons/redo.svg"); tooltip: "Redo"; enabled: root.can-redo; clicked => { root.action("redo"); } }
                 ToolSeparator {}
                 if root.bar-play: HorizontalLayout {
                     spacing: 0;
-                    ToolButton { icon: root.playing ? @image-url("images/toolbar-stop.png") : @image-url("images/toolbar-play.png"); tooltip: "Play/Stop"; clicked => { root.action("play-stop"); } }
-                    ToolButton { icon: @image-url("images/toolbar-play-from-start.png"); tooltip: "Play From Start"; hint: "Play Module From Start"; clicked => { root.action("play-from-start"); } }
-                    ToolButton { icon: @image-url("images/toolbar-play-pattern.png"); tooltip: "Play Pattern"; hint: "Play Current Pattern From Current Line"; clicked => { root.action("play-pattern"); } }
-                    ToolButton { icon: @image-url("images/toolbar-play-pattern-from-start.png"); tooltip: "Play Pattern From Start"; hint: "Play Current Pattern From Start"; clicked => { root.action("play-pattern-from-start"); } }
-                    ToolButton { icon: @image-url("images/toolbar-loop.png"); tooltip: "Loop"; hint: "Toggle Looping"; toggle: true; checked <=> root.looping; clicked => { root.action("toggle-looping"); } }
-                    ToolButton { icon: @image-url("images/toolbar-loop-all.png"); tooltip: "Loop All"; hint: "Toggle Looping Among All Opened Files"; toggle: true; checked <=> root.looping-all; clicked => { root.action("toggle-looping-all"); } }
+                    ToolButton { icon: root.playing ? @image-url("icons/stop.svg") : @image-url("icons/play.svg"); tooltip: "Play/Stop"; clicked => { root.action("play-stop"); } }
+                    ToolButton { icon: @image-url("icons/play-from-start.svg"); tooltip: "Play From Start"; hint: "Play Module From Start"; clicked => { root.action("play-from-start"); } }
+                    ToolButton { icon: @image-url("icons/play-pattern.svg"); tooltip: "Play Pattern"; hint: "Play Current Pattern From Current Line"; clicked => { root.action("play-pattern"); } }
+                    ToolButton { icon: @image-url("icons/play-pattern-from-start.svg"); tooltip: "Play Pattern From Start"; hint: "Play Current Pattern From Start"; clicked => { root.action("play-pattern-from-start"); } }
+                    ToolButton { icon: @image-url("icons/loop.svg"); tooltip: "Loop"; hint: "Toggle Looping"; toggle: true; checked <=> root.looping; clicked => { root.action("toggle-looping"); } }
+                    ToolButton { icon: @image-url("icons/loop-all.svg"); tooltip: "Loop All"; hint: "Toggle Looping Among All Opened Files"; toggle: true; checked <=> root.looping-all; clicked => { root.action("toggle-looping-all"); } }
                     ToolSeparator {}
-                    ToolButton { icon: @image-url("images/tab-samples.png"); tooltip: "Toggle Samples"; hint: "Switch On/Off Standalone Samples"; clicked => { root.action("toggle-samples"); } }
+                    ToolButton { icon: @image-url("icons/samples.svg"); tooltip: "Toggle Samples"; hint: "Switch On/Off Standalone Samples"; clicked => { root.action("toggle-samples"); } }
                 }
                 if root.bar-tools: HorizontalLayout {
                     spacing: 0;
-                    ToolButton { icon: @image-url("images/toolbar-tracks-manager.png"); tooltip: "Tracks Manager"; hint: "Copy/Move/Swap/Transpose Tracks"; clicked => { root.action("tracks-manager"); } }
-                    ToolButton { icon: @image-url("images/toolbar-global-transposition.png"); tooltip: "Global Transposition"; hint: "Transpose Channel/Pattern/Module"; clicked => { root.action("global-transposition"); } }
+                    ToolButton { icon: @image-url("icons/tracks-manager.svg"); tooltip: "Tracks Manager"; hint: "Copy/Move/Swap/Transpose Tracks"; clicked => { root.action("tracks-manager"); } }
+                    ToolButton { icon: @image-url("icons/global-transposition.svg"); tooltip: "Global Transposition"; hint: "Transpose Channel/Pattern/Module"; clicked => { root.action("global-transposition"); } }
                 }
-                ToolButton { icon: @image-url("images/toolbar-plugin-manager.png"); tooltip: "Plugin Manager"; clicked => { root.action("plugin-manager"); } }
+                ToolButton { icon: @image-url("icons/plugin-manager.svg"); tooltip: "Plugin Manager"; clicked => { root.action("plugin-manager"); } }
                 ToolSeparator {}
                 ToolButton { text: root.chip-text; tooltip: "Chip"; hint: "Toggle sound chip"; clicked => { root.action("toggle-chip"); } }
                 ToolButton { text: root.channels-text; tooltip: "Channels"; hint: "Toggle channel allocation"; clicked => { root.action("toggle-channels"); } }
-                ToolButton { icon: @image-url("images/toolbar-options.png"); tooltip: "Options"; clicked => { root.action("options"); } }
+                ToolButton { icon: @image-url("icons/options.svg"); tooltip: "Options"; clicked => { root.action("options"); } }
                 // the global volume (0..64)
                 Rectangle {
                     width: 160px;

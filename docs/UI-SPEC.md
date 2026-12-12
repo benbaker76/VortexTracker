@@ -176,6 +176,11 @@ The toolbar sits at 0,24 and is 611×25. Image buttons are 23×22 with 16×16 ic
 tooltip and the right part in the status bar. The toolbar clicks through on the first click
 (`Controls/MyToolStrip.cs`).
 
+The rewrite has since replaced the "new asset" PNGs below (and the tab, menu and
+Options icons) with symbolic SVGs, `app/ui/icons/<name>.svg`, made from Tabler Icons by
+`app/ui/icons/make_icons.py` (which lists the mapping) and drawn in the window theme's
+glyph colour; the menus use the pre-coloured `icons/dark/` set in the Dark theme.
+
 | # | name | icon | new asset | tooltip / action | toggle |
 |---|---|---|---|---|---|
 | 1 | NewButton | Icons/6 | toolbar-new.png | New — File→New | |

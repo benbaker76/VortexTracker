@@ -183,7 +183,8 @@ export component PluginPanel inherits WinDialog {
     callback closed();
 
     tool-window: false;
-    icon: @image-url("images/toolbar-plugin-manager.png");
+    icon: @image-url("icons/plugin-manager.svg");
+    symbolic-icon: true;
     client-width: root.panel-width;
     client-height: root.preview != "" ? root.panel-height : min(root.panel-height, body.preferred-height);
     close => { root.closed(); }
@@ -339,7 +340,8 @@ export component PluginManagerDialog inherits WinDialog {
     tool-window: false;
     sizable: true;
     modal: false;
-    icon: @image-url("images/toolbar-plugin-manager.png");
+    icon: @image-url("icons/plugin-manager.svg");
+    symbolic-icon: true;
     client-width: 544px;
     client-height: 358px;
     close => { root.closed(); }

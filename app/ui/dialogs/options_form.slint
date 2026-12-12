@@ -621,7 +621,7 @@ export component OptionsWindow inherits WinDialog {
                 background: sta.has-hover ? Win.hover : Win.button;
                 border-width: 1px;
                 border-color: sta.has-hover ? Win.hover-border : Win.button-border;
-                Image { x: 5px; y: 4px; width: 16px; height: 16px; source: @image-url("../images/options-stop.png"); }
+                Image { x: 5px; y: 4px; width: 16px; height: 16px; source: @image-url("../icons/stop.svg"); colorize: Win.glyph; }
                 WinLabel { x: 24px; width: 26px; height: parent.height; text: "Stop"; horizontal-alignment: right; }
                 sta := TouchArea { }
             }

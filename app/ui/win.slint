@@ -131,7 +131,7 @@ export component WinButton inherits Rectangle {
             width: 16px;
             height: 16px;
             y: (parent.height - self.height) / 2;
-            opacity: root.enabled ? 1 : 0.4;
+            colorize: root.enabled ? Win.glyph : Win.disabled-text;
         }
         if root.text != "": Text {
             text: root.text;
@@ -177,11 +177,12 @@ export component ToolButton inherits Rectangle {
     border-color: Win.hover-border;
     background: ta.pressed || root.checked ? Win.pressed : ta.has-hover ? Win.item-hover : transparent;
 
+    // the icons are symbolic (ui/icons): drawn in the theme's glyph colour
     if root.text == "": Image {
         source: root.icon;
         width: 16px;
         height: 16px;
-        opacity: root.enabled ? 1 : 0.35;
+        colorize: root.enabled ? Win.glyph : Win.disabled-text;
     }
     label := Text {
         visible: root.text != "";
@@ -708,6 +709,7 @@ export component WinDialog inherits Rectangle {
     in property <bool> tool-window: true;    // FixedToolWindow: small caption, close box only
     in property <bool> sizable;               // draws the minimise and maximise boxes too
     in property <image> icon;                 // shown in a normal caption
+    in property <bool> symbolic-icon;         // the icon is one of ui/icons: drawn in the theme's glyph colour
     in property <bool> modal: true;           // ShowDialog: takes every click outside the frame
     in property <color> client-background: Win.face;
     // the X (WinForms: FormClosing hides the form)
@@ -769,6 +771,7 @@ export component WinDialog inherits Rectangle {
                     width: 16px;
                     height: 16px;
                     source: root.icon;
+                    colorize: root.symbolic-icon ? Win.glyph : transparent;
                 }
                 Text {
                     x: !root.tool-window && root.icon.width > 0 ? 30px : 8px;
