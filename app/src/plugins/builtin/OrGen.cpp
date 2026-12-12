@@ -315,7 +315,7 @@ const VtPlugin Table = {
 
 extern "C" const VtPlugin* VT_PLUGIN_CALL vt_builtin_orgen_entry(const VtHost* host, uint32_t abi)
 {
-    if (abi < 1 || !host || host->size < sizeof(VtHost))
+    if (abi < 1 || !host || host->size < VT_HOST_SIZE_V1)
         return nullptr;
     return &Table;
 }

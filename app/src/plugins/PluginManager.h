@@ -61,6 +61,11 @@ struct PluginHostServices {
     // Plugin `index` has a new UI: Describe() it again and refresh its panel
     // if it is shown. Called after the plugin call that caused it returns.
     std::function<void(int index)> uiChanged;
+
+    // A plugin's own settings, by plugin name: get returns false if `key`
+    // isn't set; set with value null removes it.
+    std::function<bool(const std::string& plugin, const std::string& key, std::string& value)> getSetting;
+    std::function<void(const std::string& plugin, const std::string& key, const char* value)> setSetting;
 };
 
 // Shared libraries. open returns null on failure (error set).
@@ -125,7 +130,7 @@ public:
     // A built-in: its entry is called now. false if it refused the ABI or
     // its name is taken.
     bool RegisterBuiltin(VtPluginEntryFn entry);
-    // The bundled ones: OrGen and Logger.
+    // The bundled ones: OrGen, Logger and YmPlayer.
     void RegisterBuiltins();
     // Loads every native library in `folder` (not recursive) that exports
     // vt_plugin_entry. Returns how many were added; the failures are in
@@ -213,6 +218,8 @@ private:
     static void VT_PLUGIN_CALL hMidiSend(const VtHost*, const uint8_t*, uint32_t);
     static void VT_PLUGIN_CALL hSetEventMask(const VtHost*, VtInstance*, uint32_t);
     static void VT_PLUGIN_CALL hUiChanged(const VtHost*, VtInstance*);
+    static int32_t VT_PLUGIN_CALL hGetSetting(const VtHost*, VtInstance*, const char*, char*, uint32_t);
+    static void VT_PLUGIN_CALL hSetSetting(const VtHost*, VtInstance*, const char*, const char*);
 
     PluginHostServices services_;
     NativeLoader loader_;
@@ -232,4 +239,5 @@ private:
 extern "C" {
 const VtPlugin* VT_PLUGIN_CALL vt_builtin_orgen_entry(const VtHost* host, uint32_t abi);
 const VtPlugin* VT_PLUGIN_CALL vt_builtin_logger_entry(const VtHost* host, uint32_t abi);
+const VtPlugin* VT_PLUGIN_CALL vt_builtin_ymplayer_entry(const VtHost* host, uint32_t abi);
 }

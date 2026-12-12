@@ -5,6 +5,7 @@
 #include "HotKeys.h"
 #include "Themes.h"
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -31,6 +32,8 @@ struct Settings {
     hotkeys::Table hotKeys;             // [HotKeys]: the reassignable shortcuts
     // [Plugins]
     std::string plugins = "OrGen";    // the enabled ones, "a;b"
+    // [Plugin.<name>]: each plugin's own settings (VtHost get/set_setting)
+    std::map<std::string, std::map<std::string, std::string>> pluginSettings;
 
     // [MIDI]
     std::string midiInput;

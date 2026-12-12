@@ -127,7 +127,7 @@ static const VtPlugin hello_plugin = {
 VT_PLUGIN_EXPORT const VtPlugin* VT_PLUGIN_CALL vt_plugin_entry(const VtHost* host, uint32_t abi)
 {
     /* version 1 is all this needs; refuse a host too old to have it */
-    if (abi < 1 || !host || host->size < sizeof(VtHost))
+    if (abi < 1 || !host || host->size < VT_HOST_SIZE_V1)
         return NULL;
     return &hello_plugin;
 }

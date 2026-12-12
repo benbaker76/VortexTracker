@@ -187,6 +187,8 @@ PluginManager::PluginManager(PluginHostServices services, NativeLoader loader)
     host_.midi_send = hMidiSend;
     host_.set_event_mask = hSetEventMask;
     host_.ui_changed = hUiChanged;
+    host_.get_setting = hGetSetting;
+    host_.set_setting = hSetSetting;
 }
 
 PluginManager::~PluginManager()
@@ -247,6 +249,7 @@ void PluginManager::RegisterBuiltins()
 {
     RegisterBuiltin(vt_builtin_orgen_entry);
     RegisterBuiltin(vt_builtin_logger_entry);
+    RegisterBuiltin(vt_builtin_ymplayer_entry);
 }
 
 bool PluginManager::LoadNative(const std::string& path, std::string& error)
@@ -539,8 +542,10 @@ void PluginManager::PostRegisters(const vt::RegisterEventArgs& a)
     e.type = VT_EVENT_REGISTERS;
     e.u.registers.chip = a.ChipIndex;
     std::copy(a.Registers.begin(), a.Registers.end(), e.u.registers.registers);
+    e.u.registers.env_written = a.EnvWritten ? 1 : 0;
     e.u.registers.slot_us = a.SlotUs;
     e.u.registers.play_at_us = a.PlayAtUs;
+    e.u.registers.clock_hz = vt::AY::AYFreq > 0 ? vt::AY::AYFreq : vt::AY::AYFreqDefault;
     post(e);
 }
 
@@ -783,6 +788,32 @@ void PluginManager::hUiChanged(const VtHost* host, VtInstance* instance)
     auto& m = self(host);
     if (Plugin* p = m.byInstance(instance))
         p->dirty = true;  // flushed after the call into the plugin returns
+}
+
+int32_t PluginManager::hGetSetting(const VtHost* host, VtInstance* instance, const char* key, char* out,
+                                   uint32_t size)
+{
+    auto& m = self(host);
+    if (out && size)
+        out[0] = '\0';
+    Plugin* p = m.byInstance(instance);
+    std::string value;
+    if (!p || !key || !m.services_.getSetting || !m.services_.getSetting(p->info.name, key, value))
+        return -1;
+    if (out && size) {
+        const size_t n = std::min<size_t>(value.size(), size - 1);
+        std::copy(value.begin(), value.begin() + static_cast<std::ptrdiff_t>(n), out);
+        out[n] = '\0';
+    }
+    return static_cast<int32_t>(value.size());
+}
+
+void PluginManager::hSetSetting(const VtHost* host, VtInstance* instance, const char* key, const char* value)
+{
+    auto& m = self(host);
+    Plugin* p = m.byInstance(instance);
+    if (p && key && *key && m.services_.setSetting)
+        m.services_.setSetting(p->info.name, key, value);
 }
 
 } // namespace plugins

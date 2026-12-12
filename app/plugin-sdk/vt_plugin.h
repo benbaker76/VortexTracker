@@ -154,9 +154,19 @@ typedef struct VtPlaybackEvent {
 
 typedef struct VtRegisterEvent {
     int32_t chip;
-    uint8_t registers[14];
+    uint8_t registers[14]; /* R0..R13; R13 is the current envelope shape */
+    /* 1: the player wrote R13 this interrupt (a real chip restarts its
+       envelope when R13 is written); 0: R13 is unchanged and must not be
+       written again (send 0xFF in YM-style streams). In what was padding,
+       so hosts from before it give 0. */
+    uint8_t env_written;
+    uint8_t reserved;
     int32_t slot_us;      /* one interrupt, in microseconds */
     int64_t play_at_us;   /* when a real chip should get them (since play started) */
+    /* Added later (the event grew; plugins only read it through a pointer):
+       the song's chip clock in Hz, e.g. 1773400 for a ZX Spectrum's AY;
+       0 from older hosts. */
+    int32_t clock_hz;
 } VtRegisterEvent;
 
 typedef struct VtMidiEvent {
@@ -260,7 +270,23 @@ struct VtHost {
     /* The instance's UI changed outside a param/button call (e.g. on an
        event): the host calls describe_ui again. */
     void(VT_PLUGIN_CALL* ui_changed)(const VtHost* host, VtInstance* instance);
+
+    /* Added after version 1 (check with VT_HOST_HAS). The plugin's own
+       settings, kept with the tracker's ([Plugin.<name>] in its settings
+       file). get_setting copies the value of `key` (NUL-terminated, cut to
+       fit) into out[size] and returns its full length in bytes, or -1 if the
+       key isn't set (out then holds ""). set_setting stores it; value NULL
+       removes the key. May be called from create(). */
+    int32_t(VT_PLUGIN_CALL* get_setting)(const VtHost* host, VtInstance* instance, const char* key, char* out,
+                                         uint32_t size);
+    void(VT_PLUGIN_CALL* set_setting)(const VtHost* host, VtInstance* instance, const char* key, const char* value);
 };
+
+/* The size of a version 1 host table: what every host has. Check
+   host->size >= VT_HOST_SIZE_V1 in the entry (not sizeof(VtHost), which grows
+   with each addition and would refuse older hosts), and VT_HOST_HAS for
+   anything added later. */
+#define VT_HOST_SIZE_V1 offsetof(VtHost, get_setting)
 
 #define VT_HOST_HAS(host, field) \
     ((host)->size >= offsetof(VtHost, field) + sizeof((host)->field) && (host)->field != NULL)

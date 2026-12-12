@@ -1533,6 +1533,24 @@ plugins::PluginHostServices PluginServices(App& app)
         if (i == app.pluginPanel)
             RefreshPluginPanel(app);
     };
+    s.getSetting = [&app](const std::string& plugin, const std::string& key, std::string& value) {
+        const auto p = app.settings.pluginSettings.find(plugin);
+        if (p == app.settings.pluginSettings.end())
+            return false;
+        const auto k = p->second.find(key);
+        if (k == p->second.end())
+            return false;
+        value = k->second;
+        return true;
+    };
+    s.setSetting = [&app](const std::string& plugin, const std::string& key, const char* value) {
+        auto& section = app.settings.pluginSettings[plugin];
+        if (value)
+            section[key] = value;
+        else
+            section.erase(key);
+        app.settings.Save();
+    };
     return s;
 }
 

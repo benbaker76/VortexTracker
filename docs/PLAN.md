@@ -149,8 +149,12 @@ Proposal:
    can be versioned.
 2. **Delivered two ways, one ABI** (decided: no WebAssembly runtime):
    * *built in* — compiled into the app and registered at start-up. The
-     bundled ones (OrGen, a logger) ship this way, and the web build has
-     only these.
+     bundled ones (OrGen, Logger, YmPlayer) ship this way, and the web build
+     has only these. YmPlayer streams the registers to a YM2149 board over
+     serial alongside the tracker's own audio. It needed SDK additions,
+     all backward compatible: `VtRegisterEvent.env_written` / `clock_hz`, and
+     `VtHost.get_setting` / `set_setting` (`[Plugin.<name>]` in the
+     settings file).
    * *native* — a `.dll`/`.dylib`/`.so` beside the app, loaded with
      `SDL_LoadObject`. On macOS it must be universal and signed.
 3. **UI described, not shipped.** A plugin returns a description of its

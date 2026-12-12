@@ -35,6 +35,13 @@ void Settings::Load()
     try {
         vt::IniFile ini(path);
         themeList.Read(ini);
+        for (const std::string& section : ini.EnumerateSections()) {
+            if (section.rfind("Plugin.", 0) != 0 || section.size() <= 7)
+                continue;
+            auto& values = pluginSettings[section.substr(7)];
+            for (const std::string& key : ini.EnumerateKeys(section))
+                values[key] = ini.GetValue(section, key);
+        }
         samplesUserDir = ini.GetValue("Files", "SamplesUserFolder", samplesUserDir);
         for (int i = 0; i < 3; i++)
             toolBars[i] = ini.GetValue<bool>("Interface", "ToolBar" + std::to_string(i), toolBars[i]);
@@ -156,6 +163,9 @@ void Settings::Save() const
         for (size_t i = 0; i < recentFiles.size(); i++)
             ini.SetValue("Files", "Recent" + std::to_string(i), recentFiles[i]);
         themeList.Write(ini);
+        for (const auto& [plugin, values] : pluginSettings)
+            for (const auto& [key, value] : values)
+                ini.SetValue("Plugin." + plugin, key, value);
         ini.SetValue("Files", "SamplesUserFolder", samplesUserDir);
         for (int i = 0; i < 3; i++)
             ini.SetValue("Interface", "ToolBar" + std::to_string(i), toolBars[i]);

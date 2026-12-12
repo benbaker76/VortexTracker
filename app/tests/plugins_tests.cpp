@@ -1,14 +1,19 @@
-// Tests of the plugin manager, the built-in plugins (OrGen, Logger) and the
+// Tests of the plugin manager, the built-in plugins (OrGen, Logger, YmPlayer) and the
 // C example plugin, with a fake host (no SDL, Slint or GL).
 
 #include "plugins/PluginManager.h"
+#include "plugins/builtin/YmPlayer.h"
 
 #include <vt/AY.h>
 #include <vt/VTModule.h>
 
 #include <algorithm>
 #include <array>
+#include <chrono>
+#include <cstddef>
 #include <cstdio>
+#include <mutex>
+#include <thread>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -51,6 +56,7 @@ struct FakeTracker {
     vt::Ornament previewed;
     int previewNote = -1;
     std::vector<uint8_t> midiOut;
+    std::map<std::string, std::map<std::string, std::string>> settings;
 
     FakeTracker()
     {
@@ -111,6 +117,19 @@ struct FakeTracker {
         s.status = [this](const std::string& m) { statuses.push_back(m); };
         s.midiSend = [this](const uint8_t* b, size_t n) { midiOut.insert(midiOut.end(), b, b + n); };
         s.uiChanged = [this](int i) { uiChanges.push_back(i); };
+        s.getSetting = [this](const std::string& p, const std::string& k, std::string& v) {
+            auto it = settings[p].find(k);
+            if (it == settings[p].end())
+                return false;
+            v = it->second;
+            return true;
+        };
+        s.setSetting = [this](const std::string& p, const std::string& k, const char* v) {
+            if (v)
+                settings[p][k] = v;
+            else
+                settings[p].erase(k);
+        };
         return s;
     }
 };
@@ -128,10 +147,11 @@ void TestRegistry()
     FakeTracker t;
     PluginManager pm(t.Services());
     pm.RegisterBuiltins();
-    CHECK(pm.Count() == 2);
+    CHECK(pm.Count() == 3);
     const int orgen = pm.Find("OrGen");
     CHECK(orgen >= 0);
     CHECK(pm.Find("Logger") >= 0);
+    CHECK(pm.Find("YmPlayer") >= 0);
     CHECK(pm.Find("Nope") == -1);
     CHECK(pm.Info(orgen).builtin);
     CHECK(pm.Info(orgen).type == VT_PLUGIN_ORNAMENT_EDITOR);
@@ -141,7 +161,7 @@ void TestRegistry()
     CHECK(!pm.HasPanel(orgen));  // not without an instance
     // the same name twice
     CHECK(!pm.RegisterBuiltin(vt_builtin_orgen_entry));
-    CHECK(pm.Count() == 2);
+    CHECK(pm.Count() == 3);
 
     // enabled names: kept for plugins that aren't there
     pm.SetEnabledNames({"OrGen", "Missing"});
@@ -614,6 +634,194 @@ void TestNativeReal()
 #endif
 }
 
+// YmPlayer's serial port, faked: every write with its time.
+struct FakeLink : ymplayer::Link {
+    struct Shared {
+        std::mutex m;
+        std::vector<std::pair<std::chrono::steady_clock::time_point, std::vector<uint8_t>>> writes;
+        std::string opened;
+        int baud = 0;
+        bool open = false;
+    };
+    std::shared_ptr<Shared> s;
+    explicit FakeLink(std::shared_ptr<Shared> shared) : s(std::move(shared)) {}
+    std::vector<std::pair<std::string, std::string>> List() override
+    {
+        return {{"COM3", "COM3 (Arduino Micro)"}, {"COM5", "COM5"}};
+    }
+    bool Open(const std::string& name, int baud, std::string& error) override
+    {
+        std::lock_guard<std::mutex> l(s->m);
+        if (name == "COM5") {
+            error = "busy";
+            return false;
+        }
+        s->opened = name;
+        s->baud = baud;
+        s->open = true;
+        return true;
+    }
+    void Close() override
+    {
+        std::lock_guard<std::mutex> l(s->m);
+        s->open = false;
+    }
+    bool Write(const uint8_t* d, size_t n) override
+    {
+        std::lock_guard<std::mutex> l(s->m);
+        s->writes.emplace_back(std::chrono::steady_clock::now(), std::vector<uint8_t>(d, d + n));
+        return true;
+    }
+    std::vector<std::vector<uint8_t>> Packets()
+    {
+        std::lock_guard<std::mutex> l(s->m);
+        std::vector<std::vector<uint8_t>> out;
+        for (auto& w : s->writes)
+            out.push_back(w.second);
+        return out;
+    }
+};
+
+bool IsSilence(const std::vector<uint8_t>& p)
+{
+    return p.size() == 17 && p[8] == 0x3F && p[9] == 0 && p[10] == 0 && p[11] == 0 && p[14] == 0xFF;
+}
+
+void WaitFor(const std::function<bool()>& done, int ms = 2000)
+{
+    for (int i = 0; i < ms && !done(); i++)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+}
+
+void TestYmPlayer()
+{
+    // the SDK: env_written sits in what was padding (the layout didn't move)
+    static_assert(offsetof(VtRegisterEvent, env_written) == 18);
+    static_assert(offsetof(VtRegisterEvent, slot_us) == 20);
+    static_assert(offsetof(VtRegisterEvent, play_at_us) == 24);
+    static_assert(offsetof(VtRegisterEvent, clock_hz) == 32);
+    static_assert(VT_HOST_SIZE_V1 == offsetof(VtHost, ui_changed) + sizeof(void*));
+
+    auto shared = std::make_shared<FakeLink::Shared>();
+    FakeLink probe(shared);
+    ymplayer::SetLinkFactory([shared] { return std::make_unique<FakeLink>(shared); });
+
+    FakeTracker t;
+    {
+        PluginManager pm(t.Services());
+        pm.RegisterBuiltins();
+        const int y = pm.Find("YmPlayer");
+        CHECK(y >= 0);
+        pm.SetEnabled(y, true);
+        CHECK(pm.WantedEvents() == 0);  // not connected
+        pm.OpenPanel(y);
+        PluginUi ui;
+        pm.Describe(y, ui);
+        const int port = ParamIndex(ui, "Port"), baud = ParamIndex(ui, "Baud rate");
+        const int connect = ParamIndex(ui, "Connect"), delay = ParamIndex(ui, "Delay (ms)");
+        CHECK(port >= 0 && baud >= 0 && connect >= 0 && delay >= 0);
+        const auto& portOptions = ui.params[static_cast<size_t>(port)].options;
+        const auto& baudOptions = ui.params[static_cast<size_t>(baud)].options;
+        CHECK(std::find(portOptions.begin(), portOptions.end(), "COM3 (Arduino Micro)") != portOptions.end());
+        CHECK(std::find(baudOptions.begin(), baudOptions.end(), "1200") == baudOptions.end());  // the bootloader rate
+
+        // a port that won't open: a status, no connection
+        pm.ParamChanged(y, port, 1);
+        pm.Button(y, connect);
+        pm.Describe(y, ui);
+        CHECK(!shared->open);
+        CHECK(ui.params[static_cast<size_t>(ParamIndex(ui, "Status"))].text.find("busy") != std::string::npos);
+
+        pm.ParamChanged(y, port, 0);
+        pm.ParamChanged(y, delay, 30);
+        pm.Button(y, connect);
+        CHECK(shared->open && shared->opened == "COM3" && shared->baud == 2000000);
+        CHECK(t.settings["YmPlayer"]["Port"] == "COM3");
+        CHECK(t.settings["YmPlayer"]["Connected"] == "1");
+        CHECK(t.settings["YmPlayer"]["DelayMs"] == "30");
+        CHECK((pm.WantedEvents() & VT_EVENT_BIT(VT_EVENT_REGISTERS)) != 0);
+        WaitFor([&] { return probe.Packets().size() >= 3; });
+        auto pk = probe.Packets();
+        CHECK(pk.size() == 3 && IsSilence(pk[0]) && pk[1][0] == 1 && pk[2][0] == 2);  // silenced on connect
+
+        // two interrupts of a two-chip song at 1.7734 MHz: chip 0 writes
+        // the envelope shape in the first one only
+        vt::AY::AYFreq = 1773400;
+        std::array<uint8_t, 14> a{}, b{};
+        a[0] = 0x1C; a[1] = 0x01;  // tone A 284
+        a[6] = 20; a[7] = 0x38; a[8] = 15; a[11] = 0x00; a[12] = 0x10; a[13] = 0x0A;
+        b = a;
+        b[8] = 14;
+        pm.Post(VT_EVENT_PLAY_STARTED);
+        pm.PostRegisters(vt::RegisterEventArgs(0, a, 20000, 0, true));
+        pm.PostRegisters(vt::RegisterEventArgs(1, b, 20000, 0, false));
+        pm.PostRegisters(vt::RegisterEventArgs(0, b, 20000, 20000, false));
+        pm.PostRegisters(vt::RegisterEventArgs(1, b, 20000, 20000, false));
+        const auto posted = std::chrono::steady_clock::now();
+        pm.Pump();
+        WaitFor([&] { return probe.Packets().size() >= 7; });
+        pk = probe.Packets();
+        CHECK(pk.size() == 7);
+        if (pk.size() == 7) {
+            CHECK(pk[3][0] == 0 && pk[4][0] == 1 && pk[5][0] == 0 && pk[6][0] == 1);
+            CHECK(pk[3][14] == 0x0A);                     // written: sent
+            CHECK(pk[4][14] == 0xFF && pk[5][14] == 0xFF);  // not written: 0xFF
+            // retuned for the 2 MHz board: 284 x 2000000 / 1773400 = 320
+            CHECK((pk[3][1] | pk[3][2] << 8) == 320);
+            CHECK(pk[3][7] == 23);                          // noise 20 -> 22.6
+            CHECK((pk[3][12] | pk[3][13] << 8) == 0x120B);  // envelope 4096 -> 4619
+            CHECK(pk[3][8] == 0x38 && pk[3][9] == 15 && pk[4][9] == 14);
+            CHECK(pk[3][15] == 0 && pk[3][16] == 0);
+            // the times: the first at the delay, the second interrupt 20 ms on
+            std::lock_guard<std::mutex> l(shared->m);
+            const auto& w = shared->writes;
+            const auto t0 = std::chrono::duration<double, std::milli>(w[3].first - posted).count();
+            const auto step = std::chrono::duration<double, std::milli>(w[5].first - w[3].first).count();
+            const auto same = std::chrono::duration<double, std::milli>(w[4].first - w[3].first).count();
+            CHECK(t0 >= 28 && t0 < 45);
+            CHECK(step > 18 && step < 23);
+            std::printf("  YmPlayer timing: first %.1f ms, step %.1f ms, same interrupt %.2f ms\n", t0, step, same);
+            CHECK(same < 2);
+        }
+        // stop: silence at once
+        pm.Post(VT_EVENT_PLAY_STOPPED);
+        pm.Pump();
+        WaitFor([&] { return probe.Packets().size() >= 10; });
+        pk = probe.Packets();
+        CHECK(pk.size() >= 10 && IsSilence(pk[7]) && IsSilence(pk[9]));
+
+        // retune off: periods as they are
+        pm.Describe(y, ui);
+        pm.ParamChanged(y, ParamIndex(ui, "Retune to the board's clock"), 0);
+        const size_t before = probe.Packets().size();
+        pm.Post(VT_EVENT_PLAY_STARTED);
+        pm.PostRegisters(vt::RegisterEventArgs(0, a, 20000, 0, true));
+        pm.Pump();
+        WaitFor([&] { return probe.Packets().size() > before; });
+        pk = probe.Packets();
+        CHECK(pk.size() > before && (pk[before][1] | pk[before][2] << 8) == 284);
+        // the frames stop coming (the song ended): silenced after a while
+        WaitFor([&] { return probe.Packets().size() >= before + 4; });
+        pk = probe.Packets();
+        CHECK(pk.size() >= before + 4 && IsSilence(pk[before + 1]));
+    }  // the plugin goes: the chips silenced, the port closed
+    CHECK(!shared->open);
+    CHECK(IsSilence(probe.Packets().back()));
+
+    // connected last time: connects again on start
+    {
+        const size_t before = probe.Packets().size();
+        PluginManager pm(t.Services());
+        pm.RegisterBuiltins();
+        pm.SetEnabled(pm.Find("YmPlayer"), true);
+        CHECK(shared->open && shared->opened == "COM3");
+        CHECK((pm.WantedEvents() & VT_EVENT_BIT(VT_EVENT_REGISTERS)) != 0);
+        WaitFor([&] { return probe.Packets().size() >= before + 3; });
+    }
+    vt::AY::AYFreq = 0;
+    ymplayer::SetLinkFactory(nullptr);
+}
+
 } // namespace
 
 int main()
@@ -624,6 +832,7 @@ int main()
     TestHostTable();
     TestOrGen();
     TestLoggerEvents();
+    TestYmPlayer();
     TestNativeFake();
     TestNativeReal();
     std::printf("%d checks, %d failed\n", checks, failures);

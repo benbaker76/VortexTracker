@@ -17,6 +17,8 @@ add_executable(plugins_tests
     ${VT_PLUG_SRC}/plugins/PluginManager.cpp
     ${VT_PLUG_SRC}/plugins/builtin/OrGen.cpp
     ${VT_PLUG_SRC}/plugins/builtin/Logger.cpp
+    ${VT_PLUG_SRC}/plugins/builtin/YmPlayer.cpp
+    ${VT_PLUG_SRC}/serial/SerialPort.cpp
     # the example linked in too, behind a fake loader
     ${VT_PLUG_SDK}/examples/hello_plugin.c)
 target_include_directories(plugins_tests PRIVATE ${VT_PLUG_SRC} ${VT_PLUG_SDK})
