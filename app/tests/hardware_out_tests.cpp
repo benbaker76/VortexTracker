@@ -152,16 +152,17 @@ void testPacket()
     CHECK_EQ(p[10], 0x10);
     CHECK_EQ(p[11], 3);
     CHECK_EQ(p[12] | (p[13] << 8), 857);  // 3000 * 2/7 = 857.1
-    CHECK_EQ(p[14], 14);
-    CHECK_EQ(p[15], 0);                   // R13 written
+    CHECK_EQ(p[14], 14);                  // R13 written
+    CHECK_EQ(p[15], 0);
     CHECK_EQ(p[16], 0);
 
     f.envWritten = false;
     p = hw::EncodePacket(f, 500000);
-    CHECK_EQ(p[14], 14);                  // still the shape, for firmware that ignores the flag
-    CHECK_EQ(p[15], hw::PacketFlagSkipEnvShape);
+    CHECK_EQ(p[14], hw::PacketEnvShapeUnchanged);  // not written: leave it (YM format)
+    CHECK_EQ(p[15], 0);
 
     // the same clock: registers through untouched
+    f.envWritten = true;
     p = hw::EncodePacket(f, 1750000);
     for (int i = 0; i < 14; i++)
         CHECK_EQ(p[static_cast<size_t>(i + 1)], f.regs[static_cast<size_t>(i)] & (i == 1 || i == 3 || i == 5 ? 0x0F : 0xFF));
@@ -170,7 +171,7 @@ void testPacket()
     CHECK_EQ(m[0], 2);
     CHECK_EQ(m[8], 0x3F);
     CHECK_EQ(m[9] | m[10] | m[11], 0);
-    CHECK_EQ(m[15], hw::PacketFlagSkipEnvShape);
+    CHECK_EQ(m[14], hw::PacketEnvShapeUnchanged);
 }
 
 void testPitch()
@@ -612,8 +613,8 @@ void testModuleRegisterStream(const std::string& dir)
         ok &= s.bytes[8] == (r[7] & 0x3F);
         ok &= s.bytes[9] == (r[8] & 0x1F) && s.bytes[10] == (r[9] & 0x1F) && s.bytes[11] == (r[10] & 0x1F);
         ok &= (s.bytes[12] | (s.bytes[13] << 8)) == hw::RescalePeriod(r[11] | (r[12] << 8), clock, device, 0xFFFF);
-        ok &= s.bytes[14] == (r[13] & 0x0F);
-        ok &= (s.bytes[15] == 0) == raw[j].envWritten;
+        ok &= s.bytes[14] == (raw[j].envWritten ? (r[13] & 0x0F) : 0xFF);
+        ok &= s.bytes[15] == 0 && s.bytes[16] == 0;
         envWrites += raw[j].envWritten;
         usedVolumes[r[8] & 0x0F]++;
         mismatched += !ok;
@@ -643,7 +644,7 @@ void testModuleRegisterStream(const std::string& dir)
     // the end: 3 mute packets last
     CHECK(rec.serial.size() >= 3);
     for (size_t i = rec.serial.size() - 3; i < rec.serial.size(); i++)
-        CHECK(rec.serial[i].bytes[8] == 0x3F && rec.serial[i].bytes[9] == 0 && rec.serial[i].bytes[15] == 1);
+        CHECK(rec.serial[i].bytes[8] == 0x3F && rec.serial[i].bytes[9] == 0 && rec.serial[i].bytes[14] == 0xFF);
     CHECK_EQ(out.Pending(), size_t{0});
 }
 
@@ -670,7 +671,7 @@ void testModuleEnvelope(const std::string& dir)
     // count the envelope commands in the rows played vs the R13 writes sent
     int written = 0, skipped = 0;
     for (const auto& s : rec.serial) {
-        if (s.bytes[15] == 0)
+        if (s.bytes[14] != 0xFF)
             written++;
         else
             skipped++;
@@ -689,7 +690,7 @@ void testModuleEnvelope(const std::string& dir)
     vt::AY::Set_Engine(2);
     int written0 = 0;
     for (const auto& s : rec0.serial)
-        written0 += s.bytes[15] == 0;
+        written0 += s.bytes[14] != 0xFF;
     std::printf("EnvTest, engine 0: %d packets write R13\n", written0);
     CHECK_EQ(written0, written);
 }

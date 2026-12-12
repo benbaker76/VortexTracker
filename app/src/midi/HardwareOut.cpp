@@ -27,20 +27,21 @@
 // 0xFF, 0x0F). Bytes 15 and 16 are read and ignored. There is no framing:
 // a lost byte shifts every packet after it.
 //
-// Writing R13 restarts the envelope on a real YM2149, and the firmware
-// writes it from every packet, so a module using the hardware envelope has
-// it restarted every interrupt. We set bit 0 of byte 15 when the player did
-// not write R13; the firmware change that honours it (old hosts send 0, so
-// it stays compatible both ways):
+// Writing R13 restarts the envelope on a real YM2149, so the YM file format
+// the player is written for marks a frame that leaves the shape alone with
+// R13 = 0xFF. The firmware wrote it anyway (masked to 0x0F, shape 15), which
+// restarted the envelope every interrupt; the fix, sent upstream:
 //
 //     for (int i = 0; i < 14; ++i) {
-//         if (i == 13 && (buffer[15] & 0x01)) continue;   // R13 not written
+//         if (i == 13 && buffer[14] == 0xFF) continue;   // shape unchanged
 //         Ym.write(chip, i, buffer[i + 1] & regMask[i]);
 //     }
 //
-// NOTE the clock: the README says the chips run at 500 kHz, but the
-// firmware's YM2149.h computes its periods with YM_CLOCK_HZ = 2000000. The
-// device clock is a setting; check which is right on real hardware.
+// We send 0xFF there when the player did not write R13.
+//
+// The clock: the README says the chips run at 500 kHz, but the firmware's
+// note tables use YM2149.h's YM_CLOCK_HZ = 2000000 ("must match actual
+// oscillator"): 2 MHz is the default, the setting is there for other boards.
 
 namespace hw {
 
@@ -88,8 +89,8 @@ std::array<uint8_t, PacketSize> EncodePacket(const ChipFrame& f, int deviceClock
     const int env = RescalePeriod(r[11] | (r[12] << 8), f.moduleClockHz, deviceClockHz, 0xFFFF);
     p[12] = static_cast<uint8_t>(env & 0xFF);
     p[13] = static_cast<uint8_t>(env >> 8);
-    p[14] = static_cast<uint8_t>(r[13] & 0x0F);
-    p[15] = f.envWritten ? 0 : PacketFlagSkipEnvShape;
+    p[14] = f.envWritten ? static_cast<uint8_t>(r[13] & 0x0F) : PacketEnvShapeUnchanged;
+    p[15] = 0;
     p[16] = 0;
     return p;
 }
@@ -99,7 +100,7 @@ std::array<uint8_t, PacketSize> MutePacket(int chip)
     std::array<uint8_t, PacketSize> p{};
     p[0] = static_cast<uint8_t>(chip);
     p[8] = 0x3F;  // tone and noise off on A, B, C; volumes (9..11) 0
-    p[15] = PacketFlagSkipEnvShape;
+    p[14] = PacketEnvShapeUnchanged;
     return p;
 }
 

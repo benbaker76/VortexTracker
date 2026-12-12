@@ -6,16 +6,17 @@
 //   reads it:
 //
 //       [0]      chip 0..2
-//       [1..14]  R0..R13 (the firmware masks each to its field width)
-//       [15]     flags: bit 0 = R13 not written this interrupt, don't touch
-//                it (needs the firmware patch described in HardwareOut.cpp;
-//                the current firmware ignores bytes 15 and 16 and writes R13
-//                from every packet, which restarts the envelope)
-//       [16]     0, reserved
+//       [1..14]  R0..R13 (the firmware masks each to its field width);
+//                R13 = 0xFF when the player didn't write it this interrupt,
+//                the YM file format's "shape unchanged", as writing R13
+//                restarts the envelope (firmware before the fix in
+//                Chiptune-Anamnesis/YM2149F-Pi3's YMPlayerSerial wrote it
+//                anyway, as shape 15)
+//       [15..16] 0, reserved
 //
 //   Tone, noise and envelope periods are rescaled from the emulated chip's
 //   clock (vt::AY::AYFreq, usually 1.75 MHz) to the device's (default
-//   500 kHz) and clamped to their fields; mixer, volumes and shape as is.
+//   2 MHz, the firmware's YM_CLOCK_HZ) and clamped to their fields; mixer, volumes and shape as is.
 //
 // * Notes (expressive, MIDI): the device in MONO mode, MIDI channel
 //   chip*3+voice (0-based: 0..2 chip 0 A/B/C, 3..5 chip 1, 6..8 chip 2).
@@ -119,7 +120,7 @@ struct ChipFrame {
 // --- the two encoders, pure (tested on their own) --------------------------
 
 constexpr size_t PacketSize = 17;
-constexpr uint8_t PacketFlagSkipEnvShape = 0x01;
+constexpr uint8_t PacketEnvShapeUnchanged = 0xFF;  // R13's byte: don't write it (YM format)
 
 int RescalePeriod(int period, int fromClockHz, int toClockHz, int maxValue);
 
