@@ -434,5 +434,5 @@ export component MainWindow inherits Window {
     if AboutForm.shown: AboutWindow { x: 0; y: 0; width: root.width; height: root.height; }
     if ProgressBarForm.shown: ProgressBarWindow { x: 0; y: 0; width: root.width; height: root.height; }
     ContextMenuLayer { x: 0; y: 0; width: root.width; height: root.height; }
-    ToolTipLayer { }
+    ToolTipLayer { width: root.width; height: root.height; }
 }

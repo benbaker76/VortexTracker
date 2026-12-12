@@ -205,11 +205,12 @@ export component ToolButton inherits Rectangle {
             ToolTip.hint = self.has-hover ? root.hint : "";
         }
     }
+    // under the pointer, as Windows puts a tooltip (below the cursor)
     TipTimer {
         tip: root.tooltip;
         hover: ta.has-hover;
-        ax: root.absolute-position.x;
-        ay: root.absolute-position.y + root.height + 4px;
+        ax: root.absolute-position.x + ta.mouse-x;
+        ay: root.absolute-position.y + ta.mouse-y + 20px;
     }
 }
 
@@ -529,21 +530,29 @@ export component WinComboBox inherits Rectangle {
 }
 
 // The tooltip itself; the main window places one over everything.
+// Covers the window (it takes no input). ToolTip.x/y are window
+// coordinates (absolute-position, which counts from the window's top, menu
+// bar included); this layer starts below the menu bar, so its own absolute
+// position comes off them. The tip stays inside the window.
 export component ToolTipLayer inherits Rectangle {
-    visible: ToolTip.visible;
-    x: ToolTip.x;
-    y: ToolTip.y;
-    width: tip.preferred-width + 10px;
-    height: tip.preferred-height + 6px;
-    background: Win.info-back;
-    border-width: 1px;
-    border-color: Win.frame;
-    tip := Text {
-        text: ToolTip.text;
-        font-size: Win.ui-font-size;
-        color: Win.info-text;
-        horizontal-alignment: center;
-        vertical-alignment: center;
+    x: 0;
+    y: 0;
+    tip-box := Rectangle {
+        visible: ToolTip.visible;
+        width: tip.preferred-width + 10px;
+        height: tip.preferred-height + 6px;
+        x: max(0px, min(ToolTip.x - root.absolute-position.x, root.width - self.width - 2px));
+        y: max(0px, min(ToolTip.y - root.absolute-position.y, root.height - self.height - 2px));
+        background: Win.info-back;
+        border-width: 1px;
+        border-color: Win.frame;
+        tip := Text {
+            text: ToolTip.text;
+            font-size: Win.ui-font-size;
+            color: Win.info-text;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
     }
 }
 
@@ -667,9 +676,11 @@ export component ContextMenuLayer inherits Rectangle {
             }
         }
     }
+    // ContextMenu.x/y are window coordinates (from the top of the window,
+    // menu bar included); this layer starts below the menu bar
     main := MenuList {
-        x: min(ContextMenu.x, root.width - self.width - 2px);
-        y: min(ContextMenu.y, root.height - self.height - 2px);
+        x: max(0px, min(ContextMenu.x - root.absolute-position.x, root.width - self.width - 2px));
+        y: max(0px, min(ContextMenu.y - root.absolute-position.y, root.height - self.height - 2px));
         entries: ContextMenu.items;
         list-width: ContextMenu.width;
         picked(e) => {
