@@ -1,15 +1,18 @@
 // TrackInfoForm (UI-SPEC §3): the module's info text after loading, or from
 // the Info tab. A black form with the text and a wide bold OK.
 
-import { Win, WinDialog, WinButton, WinTextArea } from "../win.slint";
+import { Win, WinDialog, WinButton } from "../win.slint";
+import "../../resources/fonts/Liberation Mono.ttf";
+import "../../resources/fonts/Liberation Mono Bold.ttf";
 
 export global TrackInfoForm {
     in-out property <bool> shown;
     // "Track Info", or the title (" by " author) of the module
     in property <string> title: "Track Info";
-    // vtm.Info as plain text (the C# showed it as RTF)
-    in property <string> info;
+    // vtm.Info, styled (RichInfo.h), as the C#'s RichTextBox showed the RTF
+    in property <styled-text> info;
     callback accepted();
+    callback link-clicked(string);
 }
 
 export component TrackInfoWindow inherits WinDialog {
@@ -21,13 +24,31 @@ export component TrackInfoWindow inherits WinDialog {
     accepted => { TrackInfoForm.shown = false; TrackInfoForm.accepted(); }
     cancelled => { TrackInfoForm.shown = false; }
 
-    WinTextArea {
+    // the original's cream TRichEdit; the window theme's field in Dark
+    Rectangle {
         x: 10px;
         y: 10px;
         width: 599px;
         height: 423px;
-        border: false;
-        text: TrackInfoForm.info;
+        background: Win.dark ? Win.window : #fffbf0;
+        clip: true;
+        Flickable {
+            x: 4px; y: 4px;
+            width: parent.width - 8px;
+            height: parent.height - 8px;
+            content-height: max(self.height, text.preferred-height);
+            text := StyledText {
+                y: 0;
+                height: self.preferred-height;
+                width: parent.width;
+                text: TrackInfoForm.info;
+                default-font-family: "Liberation Mono";
+                default-font-size: 16px;
+                default-color: Win.text;
+                link-color: Win.dark ? #6cb6ff : #0000ee;
+                link-clicked(url) => { TrackInfoForm.link-clicked(url); }
+            }
+        }
     }
     WinButton {
         x: 10px;

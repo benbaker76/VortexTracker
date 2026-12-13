@@ -8,6 +8,7 @@
 #include "HotKeys.h"
 #include "Dialogs.h"
 #include "Settings.h"
+#include "RichInfo.h"
 #include "Song.h"
 #include "audio/AudioDevice.h"
 #include "editor/FileBrowser.h"
@@ -93,6 +94,14 @@ struct App {
     std::array<std::array<float, 7>, 3> channelGeometry{};  // what each chip's header was last told
     // the song windows: C++'s copy of each chip's ChipView, and the model
     std::array<ChipView, 3> chipViews{};
+    // each chip's info (vtm.Info) as the Info tab shows it, redone when it changes
+    struct InfoCache {
+        std::string source;
+        bool filled = false;
+        slint::SharedString markup;
+        slint::StyledText styled;
+    };
+    std::array<InfoCache, 3> infoCache{};
     std::shared_ptr<slint::VectorModel<ChipView>> chipModel;
     bool chipRowsStale = false;
     // the channel buttons of each chip's window (C# ChanButtons; _s the
@@ -506,7 +515,21 @@ void FillChip(App& app, int c, ChipView& v)
     v.features_level = m ? static_cast<int>(m->FeaturesLevel) : 1;
     v.save_header = m && m->HasHeader ? 0 : 1;
     // Info tab
-    v.info = slint::SharedString(m ? m->Info : "");
+    App::InfoCache& ic = app.infoCache[static_cast<size_t>(std::clamp(c, 0, 2))];
+    const std::string& info = m ? m->Info : std::string();
+    if (!ic.filled || ic.source != info) {
+        const richinfo::Runs runs = richinfo::FromInfo(info);
+        ic.source = info;
+        ic.filled = true;
+        ic.markup = slint::SharedString(richinfo::ToMarkup(runs));
+        // the Markdown is all escaped, so it parses; plain text if it doesn't
+        if (auto styled = slint::StyledText::from_markdown(richinfo::ToMarkdown(runs)))
+            ic.styled = *styled;
+        else
+            ic.styled = slint::StyledText::from_plain_text(richinfo::ToText(runs));
+    }
+    v.info = ic.markup;
+    v.info_styled = ic.styled;
     v.show_info = m && m->ShowInfo;
 }
 
@@ -2714,9 +2737,24 @@ void WireUi(App& app)
     const SongInfo& si = ui.global<SongInfo>();
     si.on_changed([&app](int chip, const slint::SharedString& text) {
         if (vt::VTM* m = app.song.Module(chip)) {
-            m->Info = std::string(text);
-            app.modified = true;
+            // RTF as the original and the C# port write it; plain text stays
+            // plain until something in it is styled
+            const std::string info = richinfo::ToInfo(std::string_view(text), richinfo::IsRtf(m->Info));
+            if (info != m->Info) {
+                m->Info = info;
+                app.modified = true;
+                RefreshChips(app);
+            }
         }
+    });
+    si.on_toggle([](const slint::SharedString& text, int anchor, int cursor, const slint::SharedString& tag) {
+        const richinfo::Edit e = richinfo::Toggle(std::string_view(text), anchor, cursor, std::string_view(tag));
+        return InfoEdit{slint::SharedString(e.text), e.anchor, e.cursor};
+    });
+    si.on_link_clicked([](const slint::SharedString& url) {
+        const std::string u(url);
+        if (u.rfind("http://", 0) == 0 || u.rfind("https://", 0) == 0)
+            SDL_OpenURL(u.c_str());
     });
     si.on_show_toggled([&app](int chip, bool on) {
         if (vt::VTM* m = app.song.Module(chip)) {

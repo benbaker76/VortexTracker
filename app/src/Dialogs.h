@@ -123,7 +123,5 @@ void AfterLoad(const std::string& path);
 // it, Complete hides it. Any thread (posted to the UI thread).
 void Progress(const vt::ProgressBarEventArgs& e);
 
-// RTF (vtm.Info, as the C# RichTextBox took it) to plain text; other text as it is.
-std::string RtfToText(const std::string& rtf);
 
 } // namespace dialogs

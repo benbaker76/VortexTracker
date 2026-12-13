@@ -8,6 +8,7 @@
 import { Win, TipTimer, WinButton, WinLabel, WinCheckBox, WinNumUpDown, WinTextBox, WinGroupFrame, WinRadioGroup, WinComboBox } from "win.slint";
 import "../resources/fonts/Arrows.ttf";
 import "../resources/fonts/Liberation Mono.ttf";
+import "../resources/fonts/Liberation Mono Bold.ttf";
 
 export global Theme {
     // The key colour: whatever is painted in it shows the GL view beneath.
@@ -321,8 +322,9 @@ export struct ChipView {
     int-freq-manual: string,
     features-level: int,
     save-header: int,
-    // Info tab
+    // Info tab: the edit box's text (<b> <i> <u> <font> tags) and the view's
     info: string,
+    info-styled: styled-text,
     show-info: bool,
 }
 
@@ -919,20 +921,42 @@ export component OptionsPage inherits Rectangle {
 
 // ---- Info tab (§2.6) -----------------------------------------------------------
 
-export global SongInfo {
-    callback changed(int, string);
-    callback show-toggled(int, bool);
+// What the B, I and U buttons give back: the edit box's new text and selection
+export struct InfoEdit {
+    text: string,
+    anchor: int,
+    cursor: int,
 }
 
+export global SongInfo {
+    // chip; the edit box's text (with tags)
+    callback changed(int, string);
+    callback show-toggled(int, bool);
+    // the edit box's text, the selection's anchor and cursor (byte offsets),
+    // "b", "i" or "u": the tag put round the selection, or taken off
+    pure callback toggle(string, int, int, string) -> InfoEdit;
+    callback link-clicked(string);
+}
+
+// The original's TRichEdit: the info shown styled, with links; Edit shows the
+// text with its tags, and B, I and U (Ctrl+B, I, U) tag the selection.
 export component InfoPage inherits Rectangle {
     in property <int> chip;
     in property <ChipView> data;
     property <bool> editing;
     background: Win.face;
+
+    function format(tag: string) {
+        if (!root.editing) {
+            return;
+        }
+        edit.apply(SongInfo.toggle(edit.text, edit.anchor-position-byte-offset, edit.cursor-position-byte-offset, tag));
+    }
+
     WinGroupFrame { x: 0; y: -2px; width: root.width; height: root.height + 2px; }
-    WinButton { x: 8px; y: 16px; width: 25px; height: 23px; text: "B"; bold: true; }
-    WinButton { x: 40px; y: 16px; width: 25px; height: 23px; text: "I"; bold: true; }
-    WinButton { x: 72px; y: 16px; width: 25px; height: 23px; text: "U"; bold: true; }
+    WinButton { x: 8px; y: 16px; width: 25px; height: 23px; text: "B"; bold: true; enabled: root.editing; tooltip: "Bold (Ctrl+B)"; clicked => { root.format("b"); } }
+    WinButton { x: 40px; y: 16px; width: 25px; height: 23px; text: "I"; bold: true; enabled: root.editing; tooltip: "Italic (Ctrl+I)"; clicked => { root.format("i"); } }
+    WinButton { x: 72px; y: 16px; width: 25px; height: 23px; text: "U"; bold: true; enabled: root.editing; tooltip: "Underline (Ctrl+U)"; clicked => { root.format("u"); } }
     WinCheckBox { x: 112px; y: 20px; text: "Show Info When Track Is Loaded"; controlled: true; checked: root.data.show-info; toggled => { SongInfo.show-toggled(root.chip, !self.checked); } }
     WinButton {
         x: root.width - 57px - 8px; y: 16px; width: 57px; height: 23px;
@@ -949,21 +973,49 @@ export component InfoPage inherits Rectangle {
         border-width: 1px;
         border-color: Win.field-border;
         clip: true;
-        Flickable {
+        scroller := Flickable {
             x: 4px; y: 4px;
             width: parent.width - 8px;
             height: parent.height - 8px;
-            content-height: max(self.height, info.preferred-height);
-            info := TextInput {
+            content-height: max(self.height, root.editing ? edit.preferred-height : view.preferred-height);
+            view := StyledText {
+                y: 0;
+                height: self.preferred-height;
+                visible: !root.editing;
+                width: parent.width;
+                text: root.data.info-styled;
+                default-font-family: "Liberation Mono";  // the originals' Courier New, embedded for every platform
+                default-font-size: 16px;
+                default-color: Win.text;
+                link-color: Win.dark ? #6cb6ff : #0000ee;
+                link-clicked(url) => { SongInfo.link-clicked(url); }
+            }
+            edit := TextInput {
+                y: 0;
+                height: max(self.preferred-height, scroller.height);  // a click below the text still lands in it
+                visible: root.editing;
                 width: parent.width;
                 text: root.data.info;
-                font-family: "Liberation Mono";  // the C# RichTextBox's Courier New, embedded for every platform
+                font-family: "Liberation Mono";
                 font-size: 16px;
                 color: Win.text;
-                read-only: !root.editing;
                 wrap: word-wrap;
                 single-line: false;
                 edited => { SongInfo.changed(root.chip, self.text); }
+                key-pressed(e) => {
+                    if (e.modifiers.control && !e.modifiers.alt) {
+                        if (e.text == "b" || e.text == "B") { root.format("b"); return accept; }
+                        if (e.text == "i" || e.text == "I") { root.format("i"); return accept; }
+                        if (e.text == "u" || e.text == "U") { root.format("u"); return accept; }
+                    }
+                    reject
+                }
+                public function apply(e: InfoEdit) {
+                    self.text = e.text;
+                    self.set-selection-offsets(e.anchor, e.cursor);
+                    self.focus();
+                    SongInfo.changed(root.chip, e.text);
+                }
             }
         }
     }

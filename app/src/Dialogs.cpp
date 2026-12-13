@@ -5,6 +5,7 @@
 
 
 #include "Dialogs.h"
+#include "RichInfo.h"
 #include "platform/FileAssociations.h"
 
 #include "Settings.h"
@@ -13,6 +14,8 @@
 #include "editor/PatternEditor.h"
 #include "editor/PatternView.h"
 #include "main.h"
+
+#include <SDL3/SDL_misc.h>
 
 #include <vt/FXM2VTM.h>
 #include <vt/VTM.h>
@@ -956,7 +959,14 @@ void ShowTrackInfo(const vt::VTM& vtm)
         title += " by " + vtm.Author;
     const TrackInfoForm& f = Ui().global<TrackInfoForm>();
     f.set_title(S(title));
-    f.set_info(S(RtfToText(vtm.Info)));
+    const richinfo::Runs runs = richinfo::FromInfo(vtm.Info);
+    auto styled = slint::StyledText::from_markdown(richinfo::ToMarkdown(runs));
+    f.set_info(styled ? *styled : slint::StyledText::from_plain_text(richinfo::ToText(runs)));
+    f.on_link_clicked([](const slint::SharedString& url) {
+        const std::string u(url);
+        if (u.rfind("http://", 0) == 0 || u.rfind("https://", 0) == 0)
+            SDL_OpenURL(u.c_str());
+    });
     f.set_shown(true);
 }
 
@@ -1074,115 +1084,6 @@ void Progress(const vt::ProgressBarEventArgs& e)
         default: f.set_shown(false); break;
         }
     });
-}
-
-std::string RtfToText(const std::string& rtf)
-{
-    if (rtf.rfind("{\\rtf", 0) != 0)
-        return rtf;
-    std::string out;
-    auto put = [&out](uint32_t cp) {
-        if (cp < 0x80)
-            out += static_cast<char>(cp);
-        else if (cp < 0x800) {
-            out += static_cast<char>(0xC0 | (cp >> 6));
-            out += static_cast<char>(0x80 | (cp & 0x3F));
-        } else {
-            out += static_cast<char>(0xE0 | (cp >> 12));
-            out += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
-            out += static_cast<char>(0x80 | (cp & 0x3F));
-        }
-    };
-    // groups whose text isn't shown
-    static const char* skipped[] = {"fonttbl", "colortbl", "stylesheet", "info", "pict", "header", "footer",
-                                    "listtable", "listoverridetable", "rsidtbl", "generator", "themedata"};
-    std::vector<bool> skip{false};
-    int pendingSkip = 0;  // characters after \uN to drop
-    const size_t n = rtf.size();
-    for (size_t i = 0; i < n; i++) {
-        const char c = rtf[i];
-        if (c == '{') {
-            skip.push_back(skip.back());
-            continue;
-        }
-        if (c == '}') {
-            if (skip.size() > 1)
-                skip.pop_back();
-            continue;
-        }
-        if (c == '\r' || c == '\n')
-            continue;
-        if (c != '\\') {
-            if (pendingSkip > 0)
-                pendingSkip--;
-            else if (!skip.back())
-                put(static_cast<unsigned char>(c));
-            continue;
-        }
-        if (i + 1 >= n)
-            break;
-        const char d = rtf[++i];
-        if (d == '\\' || d == '{' || d == '}') {
-            if (!skip.back())
-                put(static_cast<unsigned char>(d));
-            continue;
-        }
-        if (d == '*') {
-            skip.back() = true;
-            continue;
-        }
-        if (d == '\'') {
-            if (i + 2 < n) {
-                const int v = static_cast<int>(std::strtol(rtf.substr(i + 1, 2).c_str(), nullptr, 16));
-                i += 2;
-                if (pendingSkip > 0)
-                    pendingSkip--;
-                else if (!skip.back())
-                    put(static_cast<uint32_t>(v));  // Latin-1
-            }
-            continue;
-        }
-        if (d == '~') {
-            if (!skip.back())
-                out += ' ';
-            continue;
-        }
-        if (!std::isalpha(static_cast<unsigned char>(d)))
-            continue;
-        size_t j = i;
-        while (j < n && std::isalpha(static_cast<unsigned char>(rtf[j])))
-            j++;
-        const std::string word = rtf.substr(i, j - i);
-        bool hasNum = false;
-        long num = 0;
-        size_t k = j;
-        if (k < n && (rtf[k] == '-' || std::isdigit(static_cast<unsigned char>(rtf[k])))) {
-            num = std::strtol(rtf.c_str() + k, nullptr, 10);
-            hasNum = true;
-            k++;
-            while (k < n && std::isdigit(static_cast<unsigned char>(rtf[k])))
-                k++;
-        }
-        if (k < n && rtf[k] == ' ')
-            k++;
-        i = k - 1;
-        for (const char* s : skipped)
-            if (word == s)
-                skip.back() = true;
-        if (skip.back())
-            continue;
-        if (word == "par" || word == "line")
-            out += '\n';
-        else if (word == "tab")
-            out += "    ";
-        else if (word == "u" && hasNum) {
-            put(static_cast<uint32_t>(num < 0 ? num + 65536 : num));
-            pendingSkip = 1;
-        }
-    }
-    while (!out.empty() && (out.back() == '\n' || out.back() == ' '))
-        out.pop_back();
-    return out;
 }
 
 } // namespace dialogs
