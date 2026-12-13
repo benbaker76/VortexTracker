@@ -217,8 +217,8 @@ export component MainWindow inherits Window {
             MenuItem { title: "Play Pattern From Start"; icon: (Win.dark ? @image-url("icons/dark/play-pattern-from-start.svg") : @image-url("icons/play-pattern-from-start.svg")); shortcut: @keys(F8); activated => { root.action("play-pattern-from-start"); } }
             MenuItem { title: "Stop"; icon: (Win.dark ? @image-url("icons/dark/stop.svg") : @image-url("icons/stop.svg")); shortcut: @keys(Escape); activated => { root.action("stop"); } }
             MenuSeparator {}
-            MenuItem { title: "Toggle Looping"; icon: (Win.dark ? @image-url("icons/dark/loop.svg") : @image-url("icons/loop.svg")); checkable: true; checked: root.looping; shortcut: @keys(Control + L); activated => { root.action("toggle-looping"); } }
-            MenuItem { title: "Toggle Looping All"; icon: (Win.dark ? @image-url("icons/dark/loop-all.svg") : @image-url("icons/loop-all.svg")); checkable: true; checked: root.looping-all; shortcut: @keys(Control + Alt + L); activated => { root.action("toggle-looping-all"); } }
+            MenuItem { title: "Toggle Looping"; icon: (Win.dark ? @image-url("icons/dark/loop.svg") : @image-url("icons/loop.svg")); checkable: true; checked: root.looping; shortcut: @keys(Control + L); activated => { root.action("menu-toggle-looping"); } }
+            MenuItem { title: "Toggle Looping All"; icon: (Win.dark ? @image-url("icons/dark/loop-all.svg") : @image-url("icons/loop-all.svg")); checkable: true; checked: root.looping-all; shortcut: @keys(Control + Alt + L); activated => { root.action("menu-toggle-looping-all"); } }
             MenuSeparator {}
             MenuItem { title: "Toggle Samples"; icon: (Win.dark ? @image-url("icons/dark/samples.svg") : @image-url("icons/samples.svg")); shortcut: @keys(Control + M); activated => { root.action("toggle-samples"); } }
         }

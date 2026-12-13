@@ -66,6 +66,7 @@ void Settings::Load()
         face = ini.GetValue("Editor", "Face", face);
         fontSize = std::clamp(ini.GetValue<int>("Editor", "FontSize", fontSize), 12, 40);
         followPlay = ini.GetValue<bool>("Editor", "FollowPlay", followPlay);
+        loopMode = std::clamp(ini.GetValue<int>("Editor", "LoopMode", loopMode), 0, 2);
         theme = ini.GetValue("Editor", "Theme", theme);
         plugins = ini.GetValue("Plugins", "Enabled", plugins);
         midiInput = ini.GetValue("MIDI", "Input", midiInput);
@@ -130,6 +131,7 @@ void Settings::Save() const
         ini.SetValue("Editor", "Face", face);
         ini.SetValue("Editor", "FontSize", fontSize);
         ini.SetValue("Editor", "FollowPlay", followPlay);
+        ini.SetValue("Editor", "LoopMode", loopMode);
         ini.SetValue("Editor", "Theme", theme);
         ini.SetValue("Plugins", "Enabled", plugins);
         ini.SetValue("MIDI", "Input", midiInput);

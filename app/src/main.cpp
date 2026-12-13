@@ -1297,6 +1297,16 @@ void ApplyVisualizations(App& app)
     app.dirty = true;
 }
 
+// The Loop and Loop All buttons to the player. This app has one song open, so
+// Loop All loops it, as the original did with one window (MDIChildCount 1).
+void ApplyLoopMode(App& app)
+{
+    auto lock = vt::WaveOutAPI::LockAudio();
+    vt::AY::LoopAllowed = (*app.ui)->get_looping();
+    vt::Main::LoopAllAllowed = (*app.ui)->get_looping_all();
+    vt::AY::PlayingModuleCount = 1;
+}
+
 void ApplySettings(App& app)
 {
     ApplyInterfaceSettings(app);
@@ -2597,10 +2607,22 @@ void Action(App& app, const std::string& a)
             app.running = false;
     } else if (a.rfind("play", 0) == 0 || a == "stop") {
         Play(app, a);
-    } else if (a == "toggle-looping") {
-        vt::AY::LoopAllowed = ui.get_looping();
-    } else if (a == "toggle-looping-all") {
-        vt::Main::LoopAllAllowed = ui.get_looping_all();
+    } else if (a == "menu-toggle-looping" || a == "menu-toggle-looping-all") {
+        // a checkable menu item flips only its own check: flip the setting
+        if (a == "menu-toggle-looping")
+            ui.set_looping(!ui.get_looping());
+        else
+            ui.set_looping_all(!ui.get_looping_all());
+        Action(app, a.substr(5));
+    } else if (a == "toggle-looping" || a == "toggle-looping-all") {
+        // one or the other, as the original (TMainForm.ToggleLooping/AllExecute)
+        if (a == "toggle-looping" && ui.get_looping())
+            ui.set_looping_all(false);
+        if (a == "toggle-looping-all" && ui.get_looping_all())
+            ui.set_looping(false);
+        ApplyLoopMode(app);
+        app.settings.loopMode = ui.get_looping() ? 1 : ui.get_looping_all() ? 2 : 0;
+        app.settings.Save();
     } else if (a == "undo" || a == "redo" || a == "cut" || a == "copy" || a == "paste" || a == "merge" ||
                a.rfind("copy-", 0) == 0 || a.rfind("transpose", 0) == 0 || a == "expand-pattern" ||
                a == "shrink-pattern" || a == "split-pattern" || a == "pack-pattern" || a == "swap-channels-left" ||
@@ -3613,6 +3635,9 @@ int main(int argc, char** argv)
 
     app.ui = MainWindow::create();
     WireUi(app);
+    (*app.ui)->set_looping(app.settings.loopMode == 1);
+    (*app.ui)->set_looping_all(app.settings.loopMode == 2);
+    ApplyLoopMode(app);
     app.song.New();
     SongChanged(app);
     (*app.ui)->show();

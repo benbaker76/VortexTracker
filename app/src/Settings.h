@@ -23,6 +23,8 @@ struct Settings {
     std::string face = "consolamono"; // one of gfx::MsdfText::FaceNames(): the original used Consolas
     int fontSize = 16;                // points, as the original's TrackFontSize (minimum 12)
     bool followPlay = true;
+    // the original's LoopMode: 0 off, 1 Loop (its default), 2 Loop All
+    int loopMode = 1;
     // the browsers' user folders (C# SamplesQuickDir / OrnamentsQuickDir)
     std::string samplesUserDir, ornamentsUserDir;
     bool toolBars[3] = {true, true, true};
