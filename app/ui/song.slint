@@ -484,7 +484,11 @@ export component PatternsPage inherits Rectangle {
         y: 49px;
         height: 34px;
         property <length> main-w: root.width - 8px;
-        WinGroupFrame { x: -2px; y: 0; width: root.width + 4px; height: 34px; }
+        // The original's TrackInfoBox paints its face over the toolboxes'
+        // bottoms, and a caption-less GroupBox draws its frame half a text
+        // line down: the toolbox frames end hidden, under one line.
+        Rectangle { y: 2px; height: parent.height - 2px; background: Win.face; }
+        WinGroupFrame { x: -2px; y: 6px; width: root.width + 4px; height: 28px; }
         WinTextBox {
             x: 4px;
             y: 9px;
