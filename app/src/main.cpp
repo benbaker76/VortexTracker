@@ -755,6 +755,14 @@ void SongChanged(App& app)
     MainWindow& ui = **app.ui;
     ui.set_song_name(slint::SharedString(app.song.Path().empty() ? "" : std::filesystem::path(app.song.Path()).filename().string()));
     app.position = 0;
+    // loading, New and the like stop the player: the Play button, the
+    // following cursor and the plugins hear of it
+    if ((*app.ui)->get_playing() && !app.song.Playing()) {
+        ui.set_playing(false);
+        app.editors.StopFollowing();
+        if (app.plugins)
+            app.plugins->Post(VT_EVENT_PLAY_STOPPED);
+    }
     app.editors.SetSong(app.song);
     if (app.plugins)
         app.plugins->Post(VT_EVENT_SONG_CHANGED);
