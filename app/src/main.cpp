@@ -3273,10 +3273,12 @@ void LayoutViews(App& app, float scale)
         // the pattern's width, but at least the toolbox row's (C#: JoinTracksBox.Right + 6)
         const float songW = std::max(app.editors.PatternWidth() / scale, 626.0f);
         (*app.ui)->set_song_width(songW);
+#ifndef __EMSCRIPTEN__  // the page sizes the canvas: a window size there only resizes its backing store, stretching the frame
         int w = 0, h = 0;
         SDL_GetWindowSize(app.window, &w, &h);
         if (!(SDL_GetWindowFlags(app.window) & SDL_WINDOW_MAXIMIZED))
             SDL_SetWindowSize(app.window, static_cast<int>((songW + 8) * chips), h);
+#endif
     }
 }
 
