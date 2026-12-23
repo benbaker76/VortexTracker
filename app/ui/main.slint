@@ -340,20 +340,67 @@ export component MainWindow inherits Window {
         // ---- the song window (§2): its natural width, centred over the
         // theme's FullScreenBackground when the window is wider (as the
         // original's maximised main window)
-        Rectangle {
+        area := Rectangle {
           vertical-stretch: 1;
           background: Theme.full-screen-background;
-          // one song window a chip, side by side
-          HorizontalLayout {
-            x: max(0px, (parent.width - self.preferred-width) / 2);
-            width: min(parent.width, SongWindows.chips.length * (root.song-width + 8px));
-            spacing: 0;
-            for c[i] in SongWindows.chips: SongWindow {
-                chip: i;
-                data: c;
-                width: root.song-width + 8px;
+          property <length> total: SongWindows.chips.length * (root.song-width + 8px);
+          // narrower than the song windows (a TurboSound song on a phone, a
+          // small window): a horizontal scroll bar, as the original's MDI client
+          property <bool> over: self.total > self.width;
+          songs := Flickable {
+            width: parent.width;
+            height: parent.height - (parent.over ? 17px : 0px);
+            content-width: max(self.width, parent.total);
+            content-height: self.height;
+            interactive: false;  // a drag edits the patterns; the bar scrolls
+            // one song window a chip, side by side
+            HorizontalLayout {
+              x: max(0px, (songs.width - area.total) / 2);
+              width: area.total;
+              height: songs.height;
+              spacing: 0;
+              for c[i] in SongWindows.chips: SongWindow {
+                  chip: i;
+                  data: c;
+                  width: root.song-width + 8px;
+              }
             }
           }
+          if self.over: hsb := Rectangle {
+            y: parent.height - 17px;
+            height: 17px;
+            background: Win.header;
+            property <length> max-x: songs.content-width - songs.width;
+            property <length> track: self.width - 34px;
+            property <length> thumb: max(17px, self.track * songs.width / songs.content-width);
+            function scroll-to(x: length) { songs.content-x = -max(0px, min(self.max-x, x)); }
+            // the track pages, the arrows step
+            TouchArea {
+                clicked => {
+                    hsb.scroll-to(-songs.content-x + (self.mouse-x < thumb-r.x ? -songs.width : songs.width));
+                }
+            }
+            for a[k] in 2: TouchArea {
+                x: k == 0 ? 0px : parent.width - 17px;
+                width: 17px;
+                clicked => { hsb.scroll-to(-songs.content-x + (k == 0 ? -40px : 40px)); }
+                Text { text: k == 0 ? "◀" : "▶"; font-size: 7px; color: Win.arrow; horizontal-alignment: center; vertical-alignment: center; }
+            }
+            thumb-r := Rectangle {
+                x: 17px + (parent.track - parent.thumb) * (-songs.content-x) / max(1px, parent.max-x);
+                y: 2px;
+                width: parent.thumb;
+                height: 13px;
+                background: tta.pressed ? Win.arrow : tta.has-hover ? Win.thumb-hover : Win.thumb;
+                tta := TouchArea {
+                    moved => {
+                        hsb.scroll-to(-songs.content-x + (self.mouse-x - self.pressed-x) * hsb.max-x / max(1px, hsb.track - hsb.thumb));
+                    }
+                }
+            }
+          }
+          // a resize that makes room scrolls back
+          changed over => { if !self.over { songs.content-x = 0; } }
         }
 
         // ---- status bar (§1.5) ---------------------------------------------------
