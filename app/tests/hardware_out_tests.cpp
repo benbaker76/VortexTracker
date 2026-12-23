@@ -462,7 +462,10 @@ void testThreaded()
     for (int i = 0; i < 10; i++)
         out.Enqueue(frame(0, 4410 + static_cast<uint64_t>(i) * 882, {}));  // from 100 ms to 280 ms
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    CHECK_EQ(out.Pending(), size_t{10});
+    // none due before 100 ms; a runner that overslept that far (macOS CI
+    // has) can't tell held from released, so the check needs the time
+    if (std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(90))
+        CHECK_EQ(out.Pending(), size_t{10});
     std::this_thread::sleep_for(std::chrono::milliseconds(350));
     CHECK_EQ(out.Pending(), size_t{0});
     CHECK_EQ(rec.serial.size(), size_t{12});
