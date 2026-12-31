@@ -663,6 +663,69 @@ void testBendAndWheelOff(const midiimport::Library& lib)
     CHECK(!r.modules[0]->Samples[2]);  // no vibrato variant
 }
 
+void testAyMode(const midiimport::Library& lib)
+{
+    // the boards' MIDI: CC 70 MONO, chip 1 A a tone+noise note at level 3 with
+    // noise period 16 (2 MHz), chip 2 C (channel 6) an envelope note, then a
+    // level change mid-note
+    Track t;
+    t.tempo(0, 500000);
+    t.ev(0, 0xB0, 70, 80);
+    t.ev(0, 0xB0, 112, 3);
+    t.ev(0, 0xB0, 113, 3);
+    t.ev(0, 0xB0, 114, 16);
+    t.on(0, 0, 60, 127);
+    t.ev(48, 0xB0, 113, 9);   // row 2: level 9
+    t.off(96, 0, 60);
+    t.ev(96, 0xB5, 112, 5);   // tone + envelope
+    t.ev(96, 0xB5, 115, 2);
+    t.ev(96, 0xB5, 116, 0);   // envelope period 256
+    t.ev(96, 0xB5, 117, 12);
+    t.on(96, 5, 48, 100);
+    t.off(192, 5, 48);
+    const midi::File f = Parsed(Smf(0, 96, {t}));
+    const midiimport::Analysis a = midiimport::Analyse(f);
+    CHECK(a.ayMidi);
+    CHECK_EQ(a.suggestedRowsPerBeat, 4);
+    const auto slots = midiimport::SuggestAy(a);
+    CHECK_EQ(slots[0], 0);
+    CHECK_EQ(slots[5], 5);
+    CHECK_EQ(slots[1], -1);
+    midiimport::Options o;
+    o.mode = 1;
+    o.source = slots;
+    midiimport::Result r;
+    std::string err;
+    CHECK(midiimport::Convert(f, o, lib, r, err));
+    CHECK_EQ(r.modules.size(), 2);
+    const vt::VTM& m0 = *r.modules[0];
+    const vt::ChannelLine& c = At(m0, 0, 0);
+    CHECK_EQ(c.Note, 36);
+    CHECK_EQ(c.Volume, 3);  // exactly CC 113
+    const vt::Sample& s0 = *m0.Samples[c.Sample];
+    CHECK(s0.Ticks[0].Mixer_Ton && s0.Ticks[0].Mixer_Noise && !s0.Ticks[0].Envelope_Enabled);
+    CHECK_EQ(m0.Patterns[0]->Lines[0].Noise, 14);  // 16 at 2 MHz is 14 at 1.75
+    CHECK_EQ(At(m0, 2, 0).Volume, 9);              // the level change
+    CHECK_EQ(At(m0, 2, 0).Note, -1);
+    // chip 2 C: the envelope note, its period and shape
+    const vt::VTM& m1 = *r.modules[1];
+    const vt::ChannelLine& e = At(m1, 4, 2);
+    CHECK_EQ(e.Note, 24);
+    CHECK_EQ(e.Envelope, 12);
+    CHECK_EQ(m1.Patterns[0]->Lines[4].Envelope, 224);  // 256 at 2 MHz is 224 at 1.75
+    CHECK(m1.Samples[e.Sample]->Ticks[0].Envelope_Enabled && m1.Samples[e.Sample]->Ticks[0].Mixer_Ton);
+    CHECK_EQ(e.Volume, midiimport::DeviceVolume(100, 127));
+    // the boards' volume curve
+    CHECK_EQ(midiimport::DeviceVolume(127, 127), 15);
+    CHECK_EQ(midiimport::DeviceVolume(1, 127), 8);
+    CHECK_EQ(midiimport::DeviceVolume(127, 0), 11);
+
+    // a General MIDI file isn't AY
+    Track g;
+    g.note(0, 96, 9, 36);
+    CHECK(!midiimport::Analyse(Parsed(Smf(0, 96, {g}))).ayMidi);
+}
+
 int main()
 {
     const midiimport::Library lib = TheLibrary();
@@ -678,6 +741,7 @@ int main()
     testPitchBend(lib);
     testOptions(lib);
     testBendAndWheelOff(lib);
+    testAyMode(lib);
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }

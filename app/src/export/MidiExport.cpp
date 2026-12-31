@@ -20,7 +20,10 @@ namespace exporters {
 
 namespace {
 
-constexpr int TicksPerInterrupt = 10;
+// A row is RowTicks ticks whatever its speed (840 = 2^3 x 3 x 5 x 7: an
+// interrupt falls on a tick at speeds 1-8, 10, 12, 14, 15...), 4 rows a beat;
+// the tempo follows the speed, a tempo event where it changes.
+constexpr int RowTicks = 840;
 
 void Vlq(std::vector<uint8_t>& out, uint32_t v)
 {
@@ -122,10 +125,10 @@ bool BuildMidi(const std::vector<vt::VTM*>& chips, const MidiOptions& options, s
            chips[static_cast<size_t>(n)]->Positions.Length != 0)
         n++;
     vt::VTM& lead = *chips[0];
-    const int speed = std::clamp<int>(lead.InitialDelay, 1, 255);
-    const int ppq = speed * 4 * TicksPerInterrupt;  // a beat: 4 rows of `speed` interrupts
+    const int ppq = RowTicks * 4;
     const double intHz = lead.IntFreq / 1000.0;
-    const uint32_t usPerBeat = static_cast<uint32_t>(std::lround(speed * 4 * 1e6 / intHz));
+    auto usPerBeat = [intHz](int speed) { return static_cast<uint32_t>(std::lround(std::max(speed, 1) * 4 * 1e6 / intHz)); };
+    std::vector<std::pair<uint32_t, uint32_t>> tempos;  // tick, microseconds a beat
 
     std::map<int, std::vector<Event>> channels;  // MIDI channel -> its events
     uint32_t tick = 0;
@@ -157,9 +160,11 @@ bool BuildMidi(const std::vector<vt::VTM*>& chips, const MidiOptions& options, s
         std::array<std::array<int, 3>, 3> lastLine{};
         for (auto& l : lastLine)
             l = {-1, -1, -1};
+        // the rows of chip 0 (the lead): where each starts, its speed
+        int64_t row = -1;
+        int interruptInRow = 0, rowSpeed = std::max<int>(lead.InitialDelay, 1);
         constexpr uint32_t MaxInterrupts = 50u * 60 * 60;  // an hour: a song that never ends
         for (uint32_t frame = 0; frame < MaxInterrupts; frame++) {
-            tick = frame * TicksPerInterrupt;
             bool ended = false;
             for (int i = 0; i < n; i++) {
                 vt::VTM* m = chips[static_cast<size_t>(i)];
@@ -182,6 +187,21 @@ bool BuildMidi(const std::vector<vt::VTM*>& chips, const MidiOptions& options, s
                 const bool moved = line != lastLine[static_cast<size_t>(i)];
                 lastLine[static_cast<size_t>(i)] = line;
                 const bool processed = moved || (pa.DelayCount == pa.Delay && !vt::VTModule::UnlimitedDelay);
+                if (i == 0) {
+                    // a new row of the lead: its ticks and its speed (a tempo event where it changes)
+                    if (processed || row < 0) {
+                        row++;
+                        interruptInRow = 0;
+                        const int speed = std::max<int>(pa.Delay, 1);
+                        if (tempos.empty() || speed != rowSpeed)
+                            tempos.push_back({static_cast<uint32_t>(row * RowTicks), usPerBeat(speed)});
+                        rowSpeed = speed;
+                    } else {
+                        interruptInRow++;
+                    }
+                    tick = static_cast<uint32_t>(row * RowTicks +
+                                                 std::min(interruptInRow * RowTicks / rowSpeed, RowTicks - 1));
+                }
                 if (processed && pa.PatternIndex >= 0 && pa.LineIndex > 0 &&
                     static_cast<size_t>(pa.PatternIndex) < m->Patterns.size() && m->Patterns[static_cast<size_t>(pa.PatternIndex)]) {
                     const vt::Pattern& p = *m->Patterns[static_cast<size_t>(pa.PatternIndex)];
@@ -204,13 +224,15 @@ bool BuildMidi(const std::vector<vt::VTM*>& chips, const MidiOptions& options, s
     }
 
     // the file: a conductor track, then a track a channel used
-    const uint32_t end = tick;
+    const uint32_t end = tick + RowTicks / 4;
     std::vector<Event> conductor;
     conductor.push_back(Meta(0, 0x03, lead.Title.empty() ? std::string("Vortex Tracker") : lead.Title));
     if (!lead.Author.empty())
         conductor.push_back(Meta(0, 0x02, lead.Author));
-    std::string tempo{static_cast<char>(usPerBeat >> 16), static_cast<char>(usPerBeat >> 8), static_cast<char>(usPerBeat)};
-    conductor.push_back(Meta(0, 0x51, tempo));
+    if (tempos.empty())
+        tempos.push_back({0, usPerBeat(lead.InitialDelay)});
+    for (const auto& [at, us] : tempos)
+        conductor.push_back(Meta(at, 0x51, std::string{static_cast<char>(us >> 16), static_cast<char>(us >> 8), static_cast<char>(us)}));
     conductor.push_back(Meta(0, 0x58, std::string{4, 2, 24, 8}));
     std::vector<std::vector<uint8_t>> tracks{Track(conductor, end)};
     for (auto& [ch, events] : channels) {

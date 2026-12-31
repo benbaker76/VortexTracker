@@ -10,6 +10,7 @@ export global MidiImportForm {
     in property <string> summary;          // tempo, length, time signature, channels
     in property <[string]> channel-items;  // "None", then each MIDI channel
     in-out property <int> chips: 1;
+    in-out property <int> mode;            // 0 General MIDI, 1 AY (the YM2149 boards' MIDI)
     in property <[int]> slots;             // an index into channel-items for each AY channel
     // timing
     in property <[string]> rows-items;     // "Auto: PPQ 120, 4 rows a beat", "PPQ 240, 2 rows a beat", ...
@@ -30,6 +31,7 @@ export global MidiImportForm {
     in-out property <int> instruments;     // 0 the original library, 1 General MIDI
     in-out property <int> drum-channel: 10;  // 0 none, 1..16
     callback chips-edited(int);
+    callback mode-chosen(int);
     callback slot-chosen(int, int);        // AY channel, item
     callback rows-chosen(int);
     callback drum-channel-chosen(int);
@@ -58,11 +60,13 @@ export component MidiImportWindow inherits WinDialog {
             value <=> MidiImportForm.chips;
             edited(v) => { MidiImportForm.chips-edited(v); }
         }
-        WinLabel {
-            x: 118px; y: 24px; width: 274px; height: 20px;
-            text: "Channels sharing a MIDI channel split its chords.";
-            color: Win.disabled-text;
-            overflow: elide;
+        WinLabel { x: 118px; y: 24px; height: 20px; text: "Mode:"; }
+        WinComboBox {
+            x: 160px; y: 24px; width: 232px;
+            model: ["General MIDI", "AY (YM2149 boards' MIDI)"];
+            controlled: true;
+            current-index: MidiImportForm.mode;
+            selected(k) => { MidiImportForm.mode-chosen(k); }
         }
         for s[i] in MidiImportForm.slots: Rectangle {
             x: 12px;
@@ -116,14 +120,14 @@ export component MidiImportWindow inherits WinDialog {
     WinGroupFrame {
         x: 416px; y: 230px; width: 256px; height: 110px;
         caption: " Instruments ";
-        WinLabel { x: 12px; y: 22px; height: 16px; text: "Samples:"; }
-        WinComboBox {
+        WinLabel { x: 12px; y: 22px; height: 16px; text: MidiImportForm.mode == 1 ? "Samples: from each note's mixer (AY)" : "Samples:"; }
+        if MidiImportForm.mode == 0: WinComboBox {
             x: 12px; y: 40px; width: 232px;
             model: ["Original library (hand-made)", "General MIDI (measured, FluidR3)"];
             current-index <=> MidiImportForm.instruments;
         }
-        WinLabel { x: 12px; y: 74px; height: 21px; text: "Drum channel:"; }
-        WinComboBox {
+        WinLabel { x: 12px; y: 74px; height: 21px; text: "Drum channel:"; color: MidiImportForm.mode == 0 ? Win.text : Win.disabled-text; }
+        if MidiImportForm.mode == 0: WinComboBox {
             x: 104px; y: 74px; width: 80px;
             model: ["None", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16"];
             controlled: true;
@@ -140,7 +144,7 @@ export component MidiImportWindow inherits WinDialog {
         WinCheckBox { x: 232px; y: 24px; height: 21px; text: "Sound off (R--) where a note ends"; checked <=> MidiImportForm.note-offs; }
         WinLabel { x: 492px; y: 24px; height: 21px; text: "Transpose:"; }
         WinUpDown { x: 568px; y: 24px; width: 56px; minimum: -24; maximum: 24; value <=> MidiImportForm.transpose; }
-        WinCheckBox { x: 12px; y: 52px; height: 21px; text: "Chords as arpeggios (ornaments)"; checked <=> MidiImportForm.arpeggios; }
+        WinCheckBox { x: 12px; y: 52px; height: 21px; text: "Chords as arpeggios (ornaments)"; checked <=> MidiImportForm.arpeggios; enabled: MidiImportForm.mode == 0; }
         WinLabel { x: 232px; y: 52px; height: 21px; text: "Arpeggio: ticks a note"; color: MidiImportForm.arpeggios ? Win.text : Win.disabled-text; }
         WinUpDown {
             x: 380px; y: 52px; width: 46px; minimum: 1; maximum: 8;

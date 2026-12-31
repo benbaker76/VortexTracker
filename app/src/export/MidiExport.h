@@ -7,9 +7,10 @@
 //
 // Format 1: a conductor track (tempo, time signature, title) and a track a
 // voice used, MIDI channel = chip * 3 + voice (channels 1..9, the device's
-// MONO mode), named "Chip 1 A" .. "Chip 3 C". The tempo is the song's first
-// speed at 4 rows a beat; each interrupt is 10 ticks (PPQ 40 x speed), so
-// later speed changes stay exactly timed.
+// MONO mode), named "Chip 1 A" .. "Chip 3 C". 4 rows a beat, each row 840
+// ticks (PPQ 3360); the tempo is each row's speed (a tempo event where the
+// speed changes, so a DAW shows the song's own beats and an import gets its
+// speeds back); a row's interrupts are spread evenly over its ticks.
 #pragma once
 
 #include <cstdint>

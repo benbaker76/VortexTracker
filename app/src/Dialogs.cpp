@@ -858,10 +858,21 @@ void MidiFill()
     MidiBarText();
 }
 
+// AY mode: the chips channels 1-9 need
+int MidiAyChips()
+{
+    int top = 0;
+    for (const midiimport::ChannelInfo& c : g_midiAnalysis.channels)
+        if (c.channel < midiimport::Slots)
+            top = std::max(top, c.channel);
+    return top / 3 + 1;
+}
+
 // the suggestion for `chips` chips into the AY channels' picks
 void MidiSuggest(int chips)
 {
-    const auto slots = midiimport::Suggest(g_midiAnalysis, chips);
+    const auto slots = Ui().global<MidiImportForm>().get_mode() == 1 ? midiimport::SuggestAy(g_midiAnalysis)
+                                                                      : midiimport::Suggest(g_midiAnalysis, chips);
     for (int s = 0; s < midiimport::Slots; s++) {
         int item = 0;
         for (size_t c = 0; c < g_midiAnalysis.channels.size(); c++)
@@ -890,6 +901,13 @@ void WireOthers()
 
     const MidiImportForm& mi = Ui().global<MidiImportForm>();
     mi.on_chips_edited([](int chips) { MidiSuggest(chips); });
+    mi.on_mode_chosen([](int k) {
+        const MidiImportForm& f = Ui().global<MidiImportForm>();
+        f.set_mode(k);
+        if (k == 1)  // the boards' MIDI: as many chips as its channels need
+            f.set_chips(MidiAyChips());
+        MidiSuggest(f.get_chips());
+    });
     mi.on_slot_chosen([](int slot, int item) { g_midiSlots->set_row_data(static_cast<size_t>(slot), item); });
     mi.on_rows_chosen([](int k) {
         Ui().global<MidiImportForm>().set_rows_index(k);
@@ -924,6 +942,7 @@ void WireOthers()
         o.modWheel = f.get_mod_wheel();
         o.instruments = f.get_instruments();
         o.drumChannel = f.get_drum_channel() - 1;
+        o.mode = f.get_mode();
         // kept for the next import (the host saves the settings)
         if (Settings* st = g_host.settings) {
             auto& m = st->midiImport;
@@ -1164,8 +1183,12 @@ void ShowMidiImport(const std::string& fileName, std::function<midiimport::Analy
             rows = i;
     f.set_rows_index(rows);
     MidiFill();
-    // the chips: the last import's, else enough for the channels (at most 3)
-    const int chips = m.chips ? m.chips : std::clamp((static_cast<int>(g_midiAnalysis.channels.size()) + 2) / 3, 1, 3);
+    // the boards' MIDI is imported as such; the chips: what its channels need,
+    // else the last import's, else enough for the channels (at most 3)
+    f.set_mode(g_midiAnalysis.ayMidi ? 1 : 0);
+    const int chips = g_midiAnalysis.ayMidi ? MidiAyChips()
+                      : m.chips             ? m.chips
+                                            : std::clamp((static_cast<int>(g_midiAnalysis.channels.size()) + 2) / 3, 1, 3);
     f.set_chips(chips);
     g_midiSlots = std::make_shared<slint::VectorModel<int>>(std::vector<int>(midiimport::Slots, 0));
     f.set_slots(g_midiSlots);

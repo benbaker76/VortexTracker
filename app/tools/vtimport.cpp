@@ -5,6 +5,8 @@
 //       Prints the reference note it used.
 //   vtimport vt2mid <song> <out.mid>
 //       File > Exports > MIDI File: what the hardware output's notes mode sends.
+//   vtimport vt2wav <song> <out.wav>
+//       File > Export to WAV (16-bit stereo, 44100 Hz, YM).
 //   vtimport midi2wav <in.mid> <out.wav> --ini <MidiImport.ini> --samples <dir> [--chips N] [--vt2 out.vt2]
 //       File > Import MIDI with the dialog's suggestions, rendered to WAV
 //       (16-bit stereo, 44100 Hz, YM, as File > Export to WAV).
@@ -110,6 +112,10 @@ int Midi2Wav(int argc, char** argv)
         chips = std::clamp((static_cast<int>(a.channels.size()) + 2) / 3, 1, 3);
     midiimport::Options o;
     o.source = midiimport::Suggest(a, chips);
+    if (a.ayMidi) {  // the boards' MIDI: channels straight onto the voices
+        o.mode = 1;
+        o.source = midiimport::SuggestAy(a);
+    }
     midiimport::Result r;
     if (!midiimport::Convert(file, o, lib, r, err)) {
         std::fprintf(stderr, "%s\n", err.c_str());
@@ -142,11 +148,12 @@ int Midi2Wav(int argc, char** argv)
     return 0;
 }
 
-// vt2mid <song> <out.mid>: File > Exports > MIDI File
+// vt2mid <song> <out.mid>: File > Exports > MIDI File; vt2wav <song> <out.wav>: File > Export to WAV
 int Vt2Mid(int argc, char** argv)
 {
     if (argc < 4)
         return 2;
+    const bool wav = std::string(argv[1]) == "vt2wav";
     std::vector<std::unique_ptr<vt::VTM>> mods;
     std::unique_ptr<vt::VTM> v2, v3;
     int count = 0;
@@ -172,7 +179,8 @@ int Vt2Mid(int argc, char** argv)
     for (auto& m : mods)
         chips.push_back(m.get());
     std::string err;
-    if (!exporters::ExportMidi(chips, exporters::MidiOptions{}, argv[3], err)) {
+    if (wav ? !exporters::ExportWav(chips, exporters::WavOptions{}, argv[3], err)
+            : !exporters::ExportMidi(chips, exporters::MidiOptions{}, argv[3], err)) {
         std::fprintf(stderr, "%s\n", err.c_str());
         return 1;
     }
@@ -189,12 +197,13 @@ int main(int argc, char** argv)
         rc = Wav2Vts(argc, argv);
     else if (cmd == "midi2wav")
         rc = Midi2Wav(argc, argv);
-    else if (cmd == "vt2mid")
+    else if (cmd == "vt2mid" || cmd == "vt2wav")
         rc = Vt2Mid(argc, argv);
     if (rc == 2)
         std::fprintf(stderr,
                      "usage: vtimport wav2vts <in.wav> <out.vts> [--note C-4] [--drum] [--vibrato cents:cycle:onset]\n"
                      "       vtimport midi2wav <in.mid> <out.wav> --ini <ini> --samples <dir> [--chips N] [--vt2 out.vt2]\n"
-                     "       vtimport vt2mid <song> <out.mid>\n");
+                     "       vtimport vt2mid <song> <out.mid>\n"
+                     "       vtimport vt2wav <song> <out.wav>\n");
     return rc;
 }

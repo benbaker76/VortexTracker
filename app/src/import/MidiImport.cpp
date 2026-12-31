@@ -83,7 +83,95 @@ struct Note {
     int program = 0;
     int channel = 0;
     int modulation = 0;  // the mod wheel's highest while it sounds (CC1)
+    int rawVelocity = 100;
 };
+
+// A controller's value over time: the last set at or before a tick.
+struct Timeline {
+    std::vector<std::pair<uint64_t, int>> v;
+    int initial = 0;
+    void Set(uint64_t tick, int value) { v.push_back({tick, value}); }
+    int At(uint64_t tick) const
+    {
+        auto it = std::upper_bound(v.begin(), v.end(), tick, [](uint64_t t, const auto& p) { return t < p.first; });
+        return it == v.begin() ? initial : std::prev(it)->second;
+    }
+};
+
+// AY mode: the boards' MIDI state over time. Per channel the AY voice
+// controls' mixer (CC 112) and level (CC 113) and the expression (CC 7 / 11);
+// per chip (channel / 3) the noise period, envelope period and shape (CC
+// 114-117, or the chip-wide CC 17, 74, 75 of the Pi3's own map).
+struct AyState {
+    std::array<Timeline, 16> mixer, level, expr;
+    std::array<Timeline, 3> noise, envPeriod, envShape;
+
+    explicit AyState(const midi::File& f)
+    {
+        for (int ch = 0; ch < 16; ch++) {
+            mixer[static_cast<size_t>(ch)].initial = 1;
+            expr[static_cast<size_t>(ch)].initial = 127;
+        }
+        for (auto& t : envShape)
+            t.initial = 8;
+        std::array<int, 3> msb{};
+        for (const midi::Event& e : f.events) {
+            if (e.type != midi::EventType::Controller)
+                continue;
+            const size_t ch = e.channel, chip = std::min<size_t>(ch / 3, 2);
+            switch (e.a) {
+            case 112: mixer[ch].Set(e.tick, e.b & 7); break;
+            case 113: level[ch].Set(e.tick, std::min<int>(e.b, 15)); break;
+            case 7:
+            case 11: expr[ch].Set(e.tick, e.b); break;
+            case 121:
+                mixer[ch].Set(e.tick, 1);
+                level[ch].Set(e.tick, 0);
+                expr[ch].Set(e.tick, 127);
+                break;
+            case 114:
+                if (ch < 9)
+                    noise[chip].Set(e.tick, std::min<int>(e.b, 31));
+                break;
+            case 115:
+                if (ch < 9)
+                    msb[chip] = e.b;
+                break;
+            case 116:
+                if (ch < 9)
+                    envPeriod[chip].Set(e.tick, (msb[chip] << 7) | e.b);
+                break;
+            case 117:
+                if (ch < 9)
+                    envShape[chip].Set(e.tick, e.b & 15);
+                break;
+            case 17:  // the Pi3's: all chips, value x 31 / 127
+                for (auto& t : noise)
+                    t.Set(e.tick, e.b * 31 / 127);
+                break;
+            case 74:  // the Pi3's envelope mode: R11 = 127 - value, R12 = 0
+                for (auto& t : envPeriod)
+                    t.Set(e.tick, 127 - e.b);
+                break;
+            case 75:  // the Pi3's: 4 shapes by quarter
+                for (auto& t : envShape)
+                    t.Set(e.tick, e.b < 32 ? 8 : e.b < 64 ? 10 : e.b < 96 ? 12 : 14);
+                break;
+            default: break;
+            }
+        }
+    }
+};
+
+// a period on the boards' 2 MHz chips as one at the song's clock
+int FromDevicePeriod(int period, int chipFreq) { return static_cast<int>(std::lround(period * (chipFreq / 2000000.0))); }
+
+// R13 in the envelope column (1..14): 0..3 sound as 9, 15 as 4..7
+int EnvelopeColumn(int shape)
+{
+    shape &= 15;
+    return shape < 4 ? 9 : shape == 15 ? 4 : shape;
+}
 
 // Every note, its program and loudness when it starts.
 std::vector<Note> Notes(const midi::File& f)
@@ -130,6 +218,7 @@ std::vector<Note> Notes(const midi::File& f)
             n.velocity = std::min(127.0, e.b * (volume[ch] / 100.0) * (expression[ch] / 127.0));
             n.program = program[ch];
             n.channel = ch;
+            n.rawVelocity = e.b;
             list.push_back(notes.size());
             notes.push_back(n);
             break;
@@ -256,6 +345,10 @@ struct Cell {
     std::vector<int8_t> chord;  // the ornament's offsets ({} none)
     int volume = 15;
     std::vector<std::pair<int, vt::AdditionalCommand>> slides;  // pitch bend: row, tone slide
+    std::vector<std::pair<int, int>> volumes;  // AY mode: row, a new volume while it sounds
+    int noise = -1;      // AY mode: the line's noise period (-1: none)
+    int envShape = 0;    // AY mode: the envelope column (1..14; 0 none)
+    int envPeriod = 0;   // AY mode: the line's envelope period
 };
 
 // Pitch bend by channel: (tick, semitones), the bend range as RPN 0 sets it
@@ -263,7 +356,7 @@ struct Cell {
 struct Bends {
     std::array<std::vector<std::pair<uint64_t, double>>, 16> at;
 
-    explicit Bends(const midi::File& f)
+    explicit Bends(const midi::File& f, double fixedRange = 0)
     {
         std::array<int, 16> msb, lsb;
         std::array<double, 16> range;
@@ -280,7 +373,7 @@ struct Bends {
                 else if (e.a == 6 && msb[ch] == 0 && lsb[ch] == 0)
                     range[ch] = std::clamp<int>(e.b, 1, 24);
             } else if (e.type == midi::EventType::PitchBend) {
-                at[ch].push_back({e.tick, e.value / 8192.0 * range[ch]});
+                at[ch].push_back({e.tick, e.value / 8192.0 * (fixedRange > 0 ? fixedRange : range[ch])});
             }
         }
     }
@@ -303,9 +396,13 @@ struct Bends {
 
 std::string ChannelInfo::Describe() const
 {
-    std::string s = "Ch " + std::to_string(channel + 1) + " ";
-    s += drums ? "Drums" : midi::ProgramName(program);
-    if (!trackName.empty() && trackName != s)
+    std::string what;
+    if (ay)
+        what = channel < 9 ? std::string("Chip ") + static_cast<char>('1' + channel / 3) + " " + static_cast<char>('A' + channel % 3) : "";
+    else
+        what = drums ? "Drums" : midi::ProgramName(program);
+    std::string s = "Ch " + std::to_string(channel + 1) + " " + what;
+    if (!trackName.empty() && trackName != what)
         s += " (" + trackName + ")";
     s += ", " + std::to_string(notes) + " notes";
     if (maxPolyphony > 1)
@@ -455,7 +552,44 @@ Analysis Analyse(const midi::File& file, int drumChannel)
         a.channels.push_back(c);
     }
     a.seconds = tempo.Seconds(last);
+    // the boards' MIDI: CC 70 (MONO) or the AY voice controls, channels 1-9 only
+    bool boardCCs = false, high = false;
+    for (const midi::Event& e : file.events) {
+        if (e.type == midi::EventType::Controller && (e.a == 70 || (e.a >= 112 && e.a <= 117)))
+            boardCCs = true;
+        if ((e.type == midi::EventType::NoteOn) && e.channel >= 9)
+            high = true;
+    }
+    a.ayMidi = boardCCs && !high;
+    if (a.ayMidi) {
+        // a row a quarter of a beat, as the export writes them (the song's own speed)
+        a.suggestedRowsPerBeat = 4;
+        for (ChannelInfo& c : a.channels) {
+            c.drums = false;
+            c.ay = true;
+        }
+    }
     return a;
+}
+
+int DeviceVolume(int velocity, int expression)
+{
+    // voice_manager.cpp noteOn(): 2 + pow(vel / 127, 0.15) * 13; effects.cpp:
+    // expr' = 127 - (127 - expr) * 0.3, volume * expr' / 127
+    const double curve = std::pow(std::clamp(velocity, 0, 127) / 127.0, 0.15);
+    const int volume = static_cast<int>(2.0 + curve * 13.0 + 0.5);
+    const int effective = 127 - static_cast<int>((127 - std::clamp(expression, 0, 127)) * 0.3f);
+    return (volume * effective + 63) / 127;
+}
+
+std::array<int, Slots> SuggestAy(const Analysis& analysis)
+{
+    std::array<int, Slots> slots;
+    slots.fill(-1);
+    for (const ChannelInfo& c : analysis.channels)
+        if (c.channel < Slots)
+            slots[static_cast<size_t>(c.channel)] = c.channel;
+    return slots;
 }
 
 int BarPatternLength(const Analysis& a, int rowsPerBeat)
@@ -573,7 +707,9 @@ bool Convert(const midi::File& file, const Options& options, const Library& libr
                 sp = v;
         return sp;
     };
-    const Bends bends(file);
+    const bool ay = options.mode == 1;
+    const AyState ayState(file);
+    const Bends bends(file, ay ? 2.0 : 0.0);  // the boards' bend range is fixed
     const int chipFreq = vt::VTM().ChipFreq;
     int droppedSlides = 0;
 
@@ -585,7 +721,7 @@ bool Convert(const midi::File& file, const Options& options, const Library& libr
             groups[options.source[static_cast<size_t>(s)]].push_back(s);
     int maxRow = 0;
     for (const auto& [channel, slots] : groups) {
-        const bool drums = channel == options.drumChannel;
+        const bool drums = !ay && channel == options.drumChannel;
         auto it = info.find(channel);
         const bool bass = it != info.end() && IsBassChannel(*it->second);
         struct Voice {
@@ -608,6 +744,11 @@ bool Convert(const midi::File& file, const Options& options, const Library& libr
             std::vector<const Note*> group;
             while (i < mine.size() && rowOf(mine[i]->start) == row)
                 group.push_back(mine[i++]);
+            if (ay) {
+                // MONO: the voice plays one note; a row's first is its note (the
+                // rest are its ornament's steps, which a row can't hold)
+                group.resize(1);
+            }
             // a key once a row (the loudest)
             std::stable_sort(group.begin(), group.end(), [&](const Note* a, const Note* b) {
                 if (drums && DrumPriority(a->key) != DrumPriority(b->key))
@@ -641,7 +782,32 @@ bool Convert(const midi::File& file, const Options& options, const Library& libr
                 c.row = row;
                 c.volume = options.velocity ? VolumeFor(n.velocity) : 15;
                 int end = std::max(row + 1, rowOf(n.end));
-                if (drums) {
+                if (ay) {
+                    // the boards' MIDI: the mixer and level as CC 112 and 113
+                    // say, the chip's noise and envelope with them
+                    const size_t ch = static_cast<size_t>(n.channel), chip = std::min<size_t>(ch / 3, 2);
+                    const int mixer = ayState.mixer[ch].At(n.start);
+                    auto volumeAt = [&](uint64_t t) {
+                        const int level = ayState.level[ch].At(t);
+                        return level ? level : options.velocity ? std::max(1, DeviceVolume(n.rawVelocity, ayState.expr[ch].At(t))) : 15;
+                    };
+                    c.volume = volumeAt(n.start);
+                    c.sample = std::string("#ay:") + static_cast<char>('0' + mixer);
+                    if (mixer & 2)
+                        c.noise = std::clamp(FromDevicePeriod(ayState.noise[chip].At(n.start), chipFreq), 0, 31);
+                    if (mixer & 4) {
+                        c.envShape = EnvelopeColumn(ayState.envShape[chip].At(n.start));
+                        c.envPeriod = std::clamp(FromDevicePeriod(ayState.envPeriod[chip].At(n.start), chipFreq), 0, 0xFFFF);
+                    }
+                    for (int j = row + 1; j < end; j++) {
+                        const int v = volumeAt(static_cast<uint64_t>(j * rowTicks));
+                        if (v != (c.volumes.empty() ? c.volume : c.volumes.back().second))
+                            c.volumes.push_back({j, v});
+                    }
+                    if (options.modWheel && n.modulation > 0)
+                        c.sample += VibratoSuffix;
+                    c.note = VtNote(n.key, options.transpose);
+                } else if (drums) {
                     const Library::Drum& d = library.ForDrum(n.key);
                     c.note = d.note;
                     c.sample = d.sample;
@@ -673,6 +839,8 @@ bool Convert(const midi::File& file, const Options& options, const Library& libr
                     } else {
                         c.note = VtNote(n.key, options.transpose);
                     }
+                }
+                if (!drums) {
                     // pitch bend: the note on the semitone nearest where it
                     // starts, then tone slides (1xx down, 2xx up, a tick
                     // apart) to each row's bent pitch, 1 00 where it stops
@@ -813,6 +981,19 @@ bool Convert(const midi::File& file, const Options& options, const Library& libr
             l.Envelope = 15;  // off, which also lets ornament 0 be set
             l.Ornament = static_cast<uint8_t>(ornamentIndex(c.chord));
             l.Volume = static_cast<int8_t>(c.volume);
+            // AY mode: the chip's noise and envelope on the note's line, its
+            // volume changes on the rows after
+            vt::Line& line = lines[static_cast<size_t>(s / 3)][static_cast<size_t>(c.row)];
+            if (c.noise >= 0)
+                line.Noise = static_cast<uint8_t>(c.noise);
+            if (c.envShape > 0) {
+                l.Envelope = static_cast<uint8_t>(c.envShape);
+                line.Envelope = static_cast<uint16_t>(c.envPeriod);
+            }
+            for (const auto& [r, v] : c.volumes)
+                if (r < std::min(next, rows))
+                    lines[static_cast<size_t>(s / 3)][static_cast<size_t>(r)].Channel[static_cast<size_t>(s % 3)].Volume =
+                        static_cast<int8_t>(v);
         }
     }
     for (int chip = 0; chip < chips; chip++)
@@ -845,6 +1026,22 @@ bool Convert(const midi::File& file, const Options& options, const Library& libr
         auto smp = std::make_unique<vt::Sample>();
         const bool vibrato = name.size() > VibratoSuffix.size() && name.ends_with(VibratoSuffix);
         const std::string f = vibrato ? name.substr(0, name.size() - VibratoSuffix.size()) : name;
+        if (f.rfind("#ay:", 0) == 0) {
+            // AY mode: a held level 15 with the mixer's tone, noise and envelope
+            const int mixer = f.size() > 4 ? f[4] - '0' : 1;
+            vt::SampleTick& t = smp->Ticks[0];
+            t.Mixer_Ton = (mixer & 1) != 0;
+            t.Mixer_Noise = (mixer & 2) != 0;
+            t.Envelope_Enabled = (mixer & 4) != 0;
+            t.Amplitude = 15;
+            smp->Length = 1;
+            smp->Loop = 0;
+            smp->Enabled = true;
+            if (vibrato)
+                wavsample::AddVibrato(*smp, 5, 8, 4);
+            samples.push_back(std::move(smp));
+            continue;
+        }
         std::ifstream in(library.samplesDir + "/" + f);
         std::vector<std::string> sampleLines;
         std::string line;

@@ -34,6 +34,7 @@ struct ChannelInfo {
     double averageKey = 0;
     int program = 0;  // the first program change (0 without one)
     bool drums = false;
+    bool ay = false;        // the file is the boards' MIDI: no General MIDI program
     std::string trackName;  // the track that first plays on it
     std::string Describe() const;  // "Ch 10 Drums, 812 notes"
 };
@@ -44,11 +45,21 @@ struct Analysis {
     double seconds = 0;
     int suggestedRowsPerBeat = 4;
     int beatsPerBar = 4, beatUnit = 4;  // the first time signature (4/4 without one)
+    // The file speaks the YM2149 boards' MIDI (the YM2149F-Pi3's MONO mode and
+    // the AY voice controls, as File > Exports > MIDI writes it): CC 70 or
+    // CC 112-117 and notes on channels 1-9 only.
+    bool ayMidi = false;
     std::string title;  // the first track's name
     std::vector<ChannelInfo> channels;  // the channels that play notes, in channel order
 };
 
 struct Options {
+    // 0 General MIDI: programs and drums as library samples, chords split or
+    // arpeggiated. 1 AY (the boards' MIDI): channel n plays chip n / 3, voice
+    // n % 3; each note's sample from its CC 112 mixer (tone, noise, envelope),
+    // its volume CC 113's exact level or the boards' velocity curve, CC 114-117
+    // the noise and envelope columns, pitch bend +-2 (the boards' fixed range).
+    int mode = 0;
     int rowsPerBeat = 0;     // 0: the analysis's suggestion (rows a quarter note; PPQ / rows is the import's PPQ)
     int patternLength = 0;   // 0: whole bars of the time signature, up to 64 rows
     bool tempoChanges = true;  // B commands where the tempo changes (else the first tempo throughout)
@@ -90,6 +101,11 @@ int BarPatternLength(const Analysis& analysis, int rowsPerBeat);
 // The AY channels for `chips` chips: drums, bass and the busiest parts
 // first; spare channels to the most polyphonic parts.
 std::array<int, Slots> Suggest(const Analysis& analysis, int chips);
+// AY mode: MIDI channel n on AY channel n (channels 1-9).
+std::array<int, Slots> SuggestAy(const Analysis& analysis);
+// The boards' volume (0..15) for a note's velocity and CC 7 / 11: the Pi3's
+// curve (2 + 13 (v / 127)^0.15) less up to 30% for the expression.
+int DeviceVolume(int velocity, int expression);
 
 struct Result {
     std::vector<std::unique_ptr<vt::VTM>> modules;  // one a chip
