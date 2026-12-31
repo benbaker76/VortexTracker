@@ -255,6 +255,48 @@ struct Cell {
     std::string sample;
     std::vector<int8_t> chord;  // the ornament's offsets ({} none)
     int volume = 15;
+    std::vector<std::pair<int, vt::AdditionalCommand>> slides;  // pitch bend: row, tone slide
+};
+
+// Pitch bend by channel: (tick, semitones), the bend range as RPN 0 sets it
+// (2 semitones until then).
+struct Bends {
+    std::array<std::vector<std::pair<uint64_t, double>>, 16> at;
+
+    explicit Bends(const midi::File& f)
+    {
+        std::array<int, 16> msb, lsb;
+        std::array<double, 16> range;
+        msb.fill(127);
+        lsb.fill(127);
+        range.fill(2.0);
+        for (const midi::Event& e : f.events) {
+            const size_t ch = e.channel;
+            if (e.type == midi::EventType::Controller) {
+                if (e.a == 101)
+                    msb[ch] = e.b;
+                else if (e.a == 100)
+                    lsb[ch] = e.b;
+                else if (e.a == 6 && msb[ch] == 0 && lsb[ch] == 0)
+                    range[ch] = std::clamp<int>(e.b, 1, 24);
+            } else if (e.type == midi::EventType::PitchBend) {
+                at[ch].push_back({e.tick, e.value / 8192.0 * range[ch]});
+            }
+        }
+    }
+    double At(int channel, uint64_t tick) const
+    {
+        const auto& v = at[static_cast<size_t>(channel)];
+        auto it = std::upper_bound(v.begin(), v.end(), tick, [](uint64_t t, const auto& p) { return t < p.first; });
+        return it == v.begin() ? 0.0 : std::prev(it)->second;
+    }
+    bool Moves(int channel, uint64_t from, uint64_t to) const
+    {
+        for (const auto& [t, b] : at[static_cast<size_t>(channel)])
+            if (t > from && t < to)
+                return true;
+        return false;
+    }
 };
 
 }  // namespace
@@ -495,6 +537,29 @@ bool Convert(const midi::File& file, const Options& options, const Library& libr
     for (const ChannelInfo& c : analysis.channels)
         info[c.channel] = &c;
 
+    // speeds: the first tempo's, then a B command where it changes
+    std::vector<std::pair<int, int>> speeds;  // row, speed
+    for (const TempoMap::Point& p : tempo.points) {
+        const int s = SpeedFor(p.us, rpb);
+        const int row = rowOf(p.tick);
+        if (!speeds.empty() && speeds.back().first == row)
+            speeds.back().second = s;
+        else if (speeds.empty() || speeds.back().second != s)
+            speeds.push_back({row, s});
+    }
+    result.speed = speeds.front().second;
+
+    auto speedAt = [&speeds](int row) {
+        int sp = speeds.front().second;
+        for (const auto& [r, v] : speeds)
+            if (r <= row)
+                sp = v;
+        return sp;
+    };
+    const Bends bends(file);
+    const int chipFreq = vt::VTM().ChipFreq;
+    int droppedSlides = 0;
+
     // the notes of each AY channel
     std::array<std::vector<Cell>, Slots> cells;
     std::map<int, std::vector<int>> groups;  // MIDI channel -> its AY channels
@@ -591,6 +656,34 @@ bool Convert(const midi::File& file, const Options& options, const Library& libr
                     } else {
                         c.note = VtNote(n.key, options.transpose);
                     }
+                    // pitch bend: the note on the semitone nearest where it
+                    // starts, then tone slides (1xx down, 2xx up, a tick
+                    // apart) to each row's bent pitch, 1 00 where it stops
+                    const int key = c.chord.empty() ? n.key : c.note + 24 - options.transpose;
+                    const double bend0 = bends.At(channel, n.start);
+                    if (std::abs(bend0) >= 0.05 || bends.Moves(channel, n.start, n.end)) {
+                        const int startKey = key + static_cast<int>(std::lround(bend0));
+                        c.note = VtNote(startKey, options.transpose);
+                        const double p0 = chipFreq / 16.0 / wavsample::NoteFrequency(c.note);
+                        double actual = 0;
+                        int lastStep = 0;
+                        for (int j = row; j < end; j++) {
+                            const uint64_t at = std::min<uint64_t>(n.end, static_cast<uint64_t>((j + 1) * rowTicks));
+                            const double semis = key + bends.At(channel, at) - startKey;
+                            const double desired = p0 * std::pow(2.0, -semis / 12) - p0;  // in periods
+                            const int ticks = speedAt(j);
+                            const int step = std::clamp(static_cast<int>(std::lround((desired - actual) / ticks)), -255, 255);
+                            if (step != lastStep) {
+                                vt::AdditionalCommand cmd;
+                                cmd.Number = step >= 0 ? 1 : 2;
+                                cmd.Delay = 1;
+                                cmd.Parameter = static_cast<uint8_t>(std::abs(step));
+                                c.slides.push_back({j, cmd});
+                                lastStep = step;
+                            }
+                            actual += static_cast<double>(step) * ticks;
+                        }
+                    }
                 }
                 const size_t v = order[g];
                 voices[v] = {row, end};
@@ -619,18 +712,6 @@ bool Convert(const midi::File& file, const Options& options, const Library& libr
             }
         }
     }
-
-    // speeds: the first tempo's, then a B command where it changes
-    std::vector<std::pair<int, int>> speeds;  // row, speed
-    for (const TempoMap::Point& p : tempo.points) {
-        const int s = SpeedFor(p.us, rpb);
-        const int row = rowOf(p.tick);
-        if (!speeds.empty() && speeds.back().first == row)
-            speeds.back().second = s;
-        else if (speeds.empty() || speeds.back().second != s)
-            speeds.push_back({row, s});
-    }
-    result.speed = speeds.front().second;
 
     // the length: whole patterns, at most 256 positions
     const int length = std::clamp(options.patternLength, 1, vt::MaxPatternLength);
@@ -693,7 +774,8 @@ bool Convert(const midi::File& file, const Options& options, const Library& libr
     for (int s = 0; s <= lastSlot; s++) {
         auto& list = cells[static_cast<size_t>(s)];
         std::stable_sort(list.begin(), list.end(), [](const Cell& a, const Cell& b) { return a.row < b.row; });
-        for (const Cell& c : list) {
+        for (size_t ci = 0; ci < list.size(); ci++) {
+            const Cell& c = list[ci];
             if (c.row >= rows)
                 break;
             vt::ChannelLine& l = lines[static_cast<size_t>(s / 3)][static_cast<size_t>(c.row)].Channel[static_cast<size_t>(s % 3)];
@@ -702,6 +784,11 @@ bool Convert(const midi::File& file, const Options& options, const Library& libr
                     l.Note = -2;
                 continue;
             }
+            // its slides, up to the channel's next note or sound off
+            const int next = ci + 1 < list.size() ? list[ci + 1].row : rows;
+            for (const auto& [r, cmd] : c.slides)
+                if (r < std::min(next, rows))
+                    lines[static_cast<size_t>(s / 3)][static_cast<size_t>(r)].Channel[static_cast<size_t>(s % 3)].AdditionalCommand = cmd;
             l.Note = static_cast<int8_t>(c.note);
             l.Sample = static_cast<uint8_t>(sampleIndex(c.sample));
             l.Envelope = 15;  // off, which also lets ornament 0 be set
@@ -712,11 +799,22 @@ bool Convert(const midi::File& file, const Options& options, const Library& libr
     for (int chip = 0; chip < chips; chip++)
         for (size_t i = 1; i < speeds.size(); i++)
             if (speeds[i].first < rows) {
-                vt::AdditionalCommand& cmd = lines[static_cast<size_t>(chip)][static_cast<size_t>(speeds[i].first)].Channel[0].AdditionalCommand;
+                // on a channel whose command column is free, else over a slide
+                vt::Line& line = lines[static_cast<size_t>(chip)][static_cast<size_t>(speeds[i].first)];
+                int ch = 0;
+                while (ch < 3 && line.Channel[static_cast<size_t>(ch)].AdditionalCommand.Number != 0)
+                    ch++;
+                if (ch == 3) {
+                    ch = 0;
+                    droppedSlides++;
+                }
+                vt::AdditionalCommand& cmd = line.Channel[static_cast<size_t>(ch)].AdditionalCommand;
                 cmd.Number = 0xB;
                 cmd.Delay = 0;
                 cmd.Parameter = static_cast<uint8_t>(speeds[i].second);
             }
+    if (droppedSlides)
+        result.warnings.push_back(std::to_string(droppedSlides) + " pitch bend slides gave way to speed changes.");
     if (lostChords)
         result.warnings.push_back(std::to_string(lostChords) + " chords play their lowest note only: a song has 15 ornaments, and no ornament had two of their notes.");
     if (sampleFiles.size() == 31)

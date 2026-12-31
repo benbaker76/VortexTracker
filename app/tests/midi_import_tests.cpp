@@ -536,6 +536,52 @@ void testVibrato(const midiimport::Library& lib)
     CHECK(wavsample::HasVibrato(*m.Samples[static_cast<size_t>(wobbly)]));
 }
 
+void testPitchBend(const midiimport::Library& lib)
+{
+    // a scoop: D4 bent a semitone down (range 2: -4096), rising to pitch over
+    // a beat in 8 steps, held two beats more; then a plain note
+    Track t;
+    t.program(0, 0, 80);
+    t.ev(0, 0xE0, 0, 32);  // -4096: lsb 0, msb 32
+    t.on(0, 0, 62);
+    for (int k = 1; k <= 8; k++) {
+        const int v = 8192 - 4096 + 4096 * k / 8;
+        t.ev(static_cast<uint32_t>(k * 12), 0xE0, static_cast<uint8_t>(v & 0x7F), v >> 7);
+    }
+    t.off(288, 0, 62);
+    t.note(288, 96, 0, 64);
+    const midi::File f = Parsed(Smf(0, 96, {t}));
+    midiimport::Options o;
+    o.source[0] = 0;
+    midiimport::Result r;
+    std::string err;
+    CHECK(midiimport::Convert(f, o, lib, r, err));
+    const vt::VTM& m = *r.modules[0];
+    // starts on C#4 (VT 37), the semitone below
+    CHECK_EQ(At(m, 0, 0).Note, 37);
+    // slides up (2xx) while the bend rises, then 1 00 to stop
+    CHECK_EQ(At(m, 0, 0).AdditionalCommand.Number, 2);
+    CHECK(At(m, 0, 0).AdditionalCommand.Parameter > 0);
+    CHECK_EQ(At(m, 0, 0).AdditionalCommand.Delay, 1);
+    int stopRow = -1;
+    double total = 0;
+    int step = 0;
+    for (int row = 0; row < 12; row++) {
+        const vt::AdditionalCommand& c = At(m, row, 0).AdditionalCommand;
+        if (c.Number == 1 || c.Number == 2)
+            step = c.Number == 2 ? -c.Parameter : c.Parameter;
+        if (c.Number == 1 && c.Parameter == 0 && stopRow < 0)
+            stopRow = row;
+        total += step * r.speed;
+    }
+    CHECK(stopRow >= 3 && stopRow <= 5);
+    // the slides add up to the semitone: C#4 to D4 is about 23 periods at 1.75 MHz
+    CHECK(std::abs(total + 23) <= 3);
+    // the next note: no bend, no slide
+    CHECK_EQ(At(m, 12, 0).Note, 40);
+    CHECK_EQ(At(m, 12, 0).AdditionalCommand.Number, 0);
+}
+
 int main()
 {
     const midiimport::Library lib = TheLibrary();
@@ -548,6 +594,7 @@ int main()
     testSuggest();
     testWavToSample();
     testVibrato(lib);
+    testPitchBend(lib);
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }
