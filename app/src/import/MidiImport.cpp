@@ -158,24 +158,39 @@ int SpeedFor(int us, int rowsPerBeat)
     return std::clamp(static_cast<int>(std::lround(IntHz() * 60.0 / (bpm * rowsPerBeat))), 1, 255);
 }
 
-// The fewest rows a beat (4 at least) that put the note starts on rows.
-int SuggestRowsPerBeat(const std::vector<Note>& notes, int ppq, int mainUs)
+// How far the speed's rounding puts `rowsPerBeat` off the tempo (0.05: 5%).
+double TempoError(int us, int rowsPerBeat)
+{
+    const double exact = IntHz() * us / 1e6 / rowsPerBeat;
+    return std::abs(std::max(1.0, std::round(exact)) - exact) / exact;
+}
+
+// The share of the note starts that fall on a row at `rowsPerBeat`.
+double Fit(const std::vector<Note>& notes, int ppq, int rowsPerBeat)
 {
     if (notes.empty())
-        return 4;
+        return 1.0;
+    const double rowTicks = static_cast<double>(ppq) / rowsPerBeat;
+    int on = 0;
+    for (const Note& n : notes) {
+        const double x = n.start / rowTicks;
+        if (std::abs(x - std::round(x)) <= 0.15)
+            on++;
+    }
+    return static_cast<double>(on) / notes.size();
+}
+
+// The fewest rows a beat (4 at least) that put the note starts on rows, at
+// a speed within 6% of the tempo (a fast tune at 8 rows a beat can only be
+// speed 2 or 3: 148 BPM would play at 183).
+int SuggestRowsPerBeat(const std::vector<Note>& notes, int ppq, int mainUs)
+{
     int best = 4;
     double bestFit = -1;
     for (int r : {4, 6, 8, 12, 16}) {
-        if (r > 4 && IntHz() * mainUs / 1e6 / r < 1.5)  // faster than a row each interrupt or so
-            break;
-        const double rowTicks = static_cast<double>(ppq) / r;
-        int on = 0;
-        for (const Note& n : notes) {
-            const double x = n.start / rowTicks;
-            if (std::abs(x - std::round(x)) <= 0.15)
-                on++;
-        }
-        const double fit = static_cast<double>(on) / notes.size();
+        if (r > 4 && TempoError(mainUs, r) > 0.06)
+            continue;
+        const double fit = Fit(notes, ppq, r);
         if (fit >= 0.95)
             return r;
         if (fit > bestFit + 0.02) {
@@ -183,6 +198,11 @@ int SuggestRowsPerBeat(const std::vector<Note>& notes, int ppq, int mainUs)
             best = r;
         }
     }
+    // 4 off the tempo too: fewer rows, if the notes still fall on them
+    if (best == 4 && TempoError(mainUs, 4) > 0.06)
+        for (int r : {3, 2})
+            if (TempoError(mainUs, r) <= 0.06 && Fit(notes, ppq, r) >= bestFit - 0.02)
+                return r;
     return best;
 }
 
