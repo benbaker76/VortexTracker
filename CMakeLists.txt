@@ -17,6 +17,14 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE RelWithDebInfo)
 endif()
 
+if(EMSCRIPTEN)
+    # Emscripten's default throws but compiles every catch away, so a
+    # try/catch (the MIDI import's ini parsing, the module loaders) ends in an
+    # uncaught WebAssembly.Exception. Wasm exceptions, as Slint's library uses.
+    add_compile_options(-fwasm-exceptions)
+    add_link_options(-fwasm-exceptions)
+endif()
+
 option(VT_BUILD_APP "Build the tracker (SDL3, OpenGL, Slint, RtMidi)" ON)
 option(VT_BUILD_TESTS "Build libvt's tests and the golden checks" ${PROJECT_IS_TOP_LEVEL})
 
