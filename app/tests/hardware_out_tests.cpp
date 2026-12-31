@@ -222,9 +222,16 @@ void testNotes()
     NotesRig r;
     r.out.clear();
     r.m.Start(r.send);
-    CHECK_EQ(r.out.size(), size_t{2});
+    CHECK_EQ(r.out.size(), size_t{10});
     CHECK_EQ(r.out[0][0], 0xFA);
     CHECK(r.out[1] == (Bytes{0xB0, 70, 80}));  // MONO
+    // the voice settings' defaults: no detune or octave, full volume, no ADSR or tremolo
+    CHECK(r.out[2] == (Bytes{0xB0, 14, 64}));
+    CHECK(r.out[3] == (Bytes{0xB0, 15, 64}));
+    CHECK(r.out[4] == (Bytes{0xB0, 16, 127}));
+    CHECK(r.out[7] == (Bytes{0xB0, 20, 127}));
+    CHECK(r.out[9] == (Bytes{0xB0, 22, 0}));
+    r.out.clear();
 
     // the bend that puts `note` at a frame's exact pitch
     auto bendFor = [](const hw::ChipFrame& f, int note) {

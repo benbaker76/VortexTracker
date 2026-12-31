@@ -178,6 +178,15 @@ void NotesMapper::Start(const Send& send)
         const uint8_t m[3] = {0xB0, 70, 80};
         send(m, 3);
     }
+    // the voice settings (CC 14-24, all voices) survive Start and CC 121: their
+    // defaults, so the notes come out as the module has them (no detune or
+    // octave shift, full volume, no ADSR or tremolo) whatever was set before
+    static const uint8_t voiceDefaults[][2] = {{14, 64}, {15, 64}, {16, 127}, {18, 0}, {19, 0},
+                                               {20, 127}, {21, 0}, {22, 0}};
+    for (const auto& d : voiceDefaults) {
+        const uint8_t m[3] = {0xB0, d[0], d[1]};
+        send(m, 3);
+    }
 }
 
 void NotesMapper::Stop(const Send& send)

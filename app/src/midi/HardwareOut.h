@@ -140,7 +140,7 @@ public:
     using Send = std::function<void(const uint8_t* bytes, size_t size)>;
 
     void SetOptions(int deviceClockHz, int octaveOffset, bool setMonoMode, bool sendNoise, bool sendEnvelope);
-    void Start(const Send& send);            // 0xFA (+ CC 70 MONO); device controllers are then at their defaults
+    void Start(const Send& send);            // 0xFA (+ CC 70 MONO), the voice settings' defaults (CC 14-16, 18-22)
     void Process(const ChipFrame& frame, const Send& send);
     void Stop(const Send& send);             // note offs, CC 123 on 0..8, 0xFC
     void Panic(const Send& send);            // CC 120 + 123 on all channels, 0xFC
