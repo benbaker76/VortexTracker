@@ -3,11 +3,14 @@
 // The AY plays a square wave or noise, so a recording's timbre can't come
 // across; its shape over time can. Each tick of the player (one interrupt,
 // about 1/49 s) becomes one sample line:
-//   volume: the tick's loudness against the loudest tick, 3 dB a level;
+//   volume: the tick's loudness against the loudest tick, the chip's level
+//     nearest it (its own table, not 3 dB a step);
 //   tone offset: the tick's pitch against the reference note, in AY periods
 //     (vibrato, a slide, a drum's falling pitch);
-//   tone / noise: how periodic the tick is (YIN's aperiodicity);
-//   noise period: from the noise's brightness (zero crossings).
+//   tone / noise: how periodic the tick is (YIN's aperiodicity); a drum's
+//     pitch one fitted falling curve, its low tail kept as tone;
+//   noise period: the period (0..31) whose chip noise is as bright above
+//     1 kHz (the spectral centroid, against simulated AY noise).
 // A sound still going after the sample's 64 ticks loops its last steady part.
 #pragma once
 
@@ -32,6 +35,7 @@ struct Options {
     int maxTicks = 64;      // the players' limit
     int note = -1;          // the VT note (0..95) the recording plays; -1: detected
     bool drum = false;      // tone and noise by the sound (else tone throughout)
+    bool ym = true;         // the levels: YM2149's table, else the AY-3-8910's
 };
 
 struct Result {
@@ -44,6 +48,11 @@ bool Convert(const Audio& audio, const Options& options, Result& result, std::st
 
 // The .vts file's text: "[Sample]" and a line a tick.
 std::string ToVts(const vt::Sample& sample);
+
+// The chip's output level (0..15) in dB (0 at 15), and the level nearest a
+// loudness: the chip's steps aren't even (YM 15 to 14 is 2.4 dB, 4 to 3 is 3.5).
+double LevelDb(int level, bool ym);
+int NearestLevel(double db, bool ym);
 
 // VT's note n (C-1 = 0) in equal temperament, A-4 (45) at 440 Hz.
 double NoteFrequency(int note);

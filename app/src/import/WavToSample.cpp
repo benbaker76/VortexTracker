@@ -3,6 +3,8 @@
 #include <vt/Constants.h>
 
 #include <algorithm>
+#include <array>
+#include <complex>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -73,6 +75,105 @@ Pitch Yin(const float* x, int w, int minTau, int maxTau, int rate)
 }
 
 double Period(double frequency, int chipFreq) { return chipFreq / 16.0 / frequency; }
+
+// In-place radix-2 FFT (n a power of two).
+void Fft(std::vector<std::complex<double>>& v)
+{
+    const size_t n = v.size();
+    for (size_t i = 1, j = 0; i < n; i++) {
+        size_t bit = n >> 1;
+        for (; j & bit; bit >>= 1)
+            j ^= bit;
+        j ^= bit;
+        if (i < j)
+            std::swap(v[i], v[j]);
+    }
+    for (size_t len = 2; len <= n; len <<= 1) {
+        const double ang = -2 * 3.14159265358979323846 / static_cast<double>(len);
+        const std::complex<double> w(std::cos(ang), std::sin(ang));
+        for (size_t i = 0; i < n; i += len) {
+            std::complex<double> u(1);
+            for (size_t k = 0; k < len / 2; k++) {
+                const std::complex<double> a = v[i + k], b = v[i + k + len / 2] * u;
+                v[i + k] = a + b;
+                v[i + k + len / 2] = a - b;
+                u *= w;
+            }
+        }
+    }
+}
+
+constexpr int FftSize = 1024;
+constexpr double NoiseFloorHz = 1000;  // the noise's brightness is read above this (the drum's body is below)
+
+// The spectral centroid above NoiseFloorHz of FftSize samples from `x`
+// (Hann window); 0 if there's no energy there.
+double Centroid(const float* x, int rate)
+{
+    std::vector<std::complex<double>> v(FftSize);
+    for (int i = 0; i < FftSize; i++)
+        v[static_cast<size_t>(i)] = x[i] * (0.5 - 0.5 * std::cos(2 * 3.14159265358979323846 * i / (FftSize - 1)));
+    Fft(v);
+    double sw = 0, s = 0;
+    for (int k = static_cast<int>(NoiseFloorHz * FftSize / rate) + 1; k < FftSize / 2; k++) {
+        const double f = static_cast<double>(k) * rate / FftSize;
+        const double pw = std::norm(v[static_cast<size_t>(k)]);
+        sw += pw * f;
+        s += pw;
+    }
+    return s > 0 ? sw / s : 0;
+}
+
+// What the chip's noise at each period (1..31) measures as, the same way:
+// random levels held for 16 x period chip clocks, heard at `rate`.
+const std::array<double, 32>& NoiseCentroids(int chipFreq, int rate)
+{
+    static std::array<double, 32> c{};
+    static int forChip = 0, forRate = 0;
+    if (forChip == chipFreq && forRate == rate)
+        return c;
+    forChip = chipFreq;
+    forRate = rate;
+    uint32_t lfsr = 1;
+    std::vector<float> buf(FftSize * 8);
+    for (int n = 1; n < 32; n++) {
+        const double hold = 16.0 * n / chipFreq;  // seconds a level lasts
+        double t = 0;
+        float level = 1;
+        for (size_t i = 0; i < buf.size(); i++) {
+            t += 1.0 / rate;
+            while (t >= hold) {  // the AY's 17-bit register
+                t -= hold;
+                const uint32_t bit = ((lfsr >> 0) ^ (lfsr >> 3)) & 1;
+                lfsr = (lfsr >> 1) | (bit << 16);
+                level = (lfsr & 1) ? 1.0f : -1.0f;
+            }
+            buf[i] = level;
+        }
+        double sum = 0;
+        for (int w = 0; w < 8; w++)
+            sum += Centroid(&buf[static_cast<size_t>(w) * FftSize], rate);
+        c[static_cast<size_t>(n)] = sum / 8;
+    }
+    c[0] = c[1];
+    return c;
+}
+
+// The chip's levels in dB (0 at 15): YM's 32-step table at the volume
+// steps (2 L + 1), or the AY's 16 (Introspec's measurements, as Ayumi has them).
+double LevelDbOf(int level, bool ym)
+{
+    static const uint16_t ay[16] = {0x0000, 0x028F, 0x03B3, 0x0564, 0x07DC, 0x0BA9, 0x1083, 0x1B7C,
+                                    0x2068, 0x347A, 0x4ACE, 0x5F72, 0x7E16, 0xA2A4, 0xCE3A, 0xFFFF};
+    static const uint16_t ymt[32] = {0x0000, 0x0000, 0x0131, 0x01FA, 0x02CE, 0x0393, 0x045A, 0x0520,
+                                     0x063D, 0x079A, 0x08FA, 0x0A57, 0x0C6D, 0x0EEF, 0x116C, 0x13E9,
+                                     0x17AF, 0x1C70, 0x2137, 0x2603, 0x2D3A, 0x3628, 0x3F13, 0x47F6,
+                                     0x556F, 0x6682, 0x77A6, 0x88D0, 0xA29A, 0xC20C, 0xE142, 0xFFFF};
+    level = std::clamp(level, 0, 15);
+    const double v = ym ? ymt[2 * level + 1] : ay[level];
+    return v > 0 ? 20 * std::log10(v / 65535.0) : -100;
+}
+
 
 }  // namespace
 
@@ -149,6 +250,19 @@ bool ReadWav(const std::string& path, Audio& audio, std::string& error)
     return true;
 }
 
+int NearestLevel(double db, bool ym)
+{
+    if (db <= -60)
+        return 0;
+    int best = 0;
+    for (int l = 1; l <= 15; l++)
+        if (std::abs(LevelDbOf(l, ym) - db) < std::abs(LevelDbOf(best, ym) - db))
+            best = l;
+    return best;
+}
+
+double LevelDb(int level, bool ym) { return LevelDbOf(level, ym); }
+
 bool Convert(const Audio& audio, const Options& o, Result& result, std::string& error)
 {
     result = Result{};
@@ -167,16 +281,18 @@ bool Convert(const Audio& audio, const Options& o, Result& result, std::string& 
     const double tickLen = audio.rate / o.intHz;
     const int ticks = std::clamp(static_cast<int>((x.size() - start) / tickLen), 1, std::clamp(o.maxTicks, 1, vt::MaxSampleLength));
 
-    // a tick's loudness, pitch and brightness
-    const int window = std::max(static_cast<int>(tickLen), 512);
+    // the pitch search: drums from 40 Hz; a note within an octave and a half
+    // (no octave mistakes). The window holds two or three periods of the
+    // lowest pitch looked for (one period reads a low tone as noise).
     const int minTau = std::max(2, audio.rate / 4000);
-    int maxTau = audio.rate / 30;
-    if (o.note >= 0)  // within an octave and a half of the note: no octave mistakes
+    int maxTau = audio.rate / 40;
+    if (o.note >= 0)
         maxTau = std::min(maxTau, static_cast<int>(audio.rate / (NoteFrequency(o.note) / 2.5)));
+    const int window = std::max(static_cast<int>(tickLen), (o.drum ? 2 : 3) * maxTau / (o.drum ? 1 : 2));
     struct Tick {
         double rms = 0;
         Pitch pitch;
-        double brightness = 0;  // Hz, from zero crossings
+        double centroid = 0;  // Hz, above NoiseFloorHz
     };
     std::vector<Tick> t(static_cast<size_t>(ticks));
     double maxRms = 0;
@@ -184,32 +300,80 @@ bool Convert(const Audio& audio, const Options& o, Result& result, std::string& 
         const size_t a = start + static_cast<size_t>(i * tickLen);
         const size_t b = std::min(x.size(), start + static_cast<size_t>((i + 1) * tickLen));
         double s = 0;
-        int crossings = 0;
-        for (size_t j = a; j < b; j++) {
+        for (size_t j = a; j < b; j++)
             s += static_cast<double>(x[j]) * x[j];
-            if (j > a && (x[j] >= 0) != (x[j - 1] >= 0))
-                crossings++;
-        }
         Tick& k = t[static_cast<size_t>(i)];
         k.rms = b > a ? std::sqrt(s / (b - a)) : 0;
-        k.brightness = b > a ? crossings * audio.rate / (2.0 * (b - a)) : 0;
         maxRms = std::max(maxRms, k.rms);
-        if (a + window + maxTau + 2 <= x.size())
-            k.pitch = Yin(&x[a], window, minTau, maxTau, audio.rate);
+        // the windows centred on the tick (the first starts at the sound)
+        const long centre = static_cast<long>(a + (b - a) / 2);
+        const long ya = std::max(static_cast<long>(start), centre - window / 2);
+        if (static_cast<size_t>(ya) + window + maxTau + 2 <= x.size())
+            k.pitch = Yin(&x[static_cast<size_t>(ya)], window, minTau, maxTau, audio.rate);
+        const long fa = std::max(static_cast<long>(start), centre - FftSize / 2);
+        if (static_cast<size_t>(fa) + FftSize <= x.size())
+            k.centroid = Centroid(&x[static_cast<size_t>(fa)], audio.rate);
     }
 
-    // drums: each tick's reading the median of it and its neighbours (a
-    // drum's pitch is hard to read; single wrong readings sound as clicks)
     if (o.drum && ticks >= 3) {
-        std::vector<Pitch> raw(static_cast<size_t>(ticks));
+        // how periodic: the median of each tick and its neighbours
+        std::vector<double> ap(static_cast<size_t>(ticks));
         for (int i = 0; i < ticks; i++)
-            raw[static_cast<size_t>(i)] = t[static_cast<size_t>(i)].pitch;
-        auto median3 = [](double a, double b, double c) { return std::max(std::min(a, b), std::min(std::max(a, b), c)); };
+            ap[static_cast<size_t>(i)] = t[static_cast<size_t>(i)].pitch.frequency > 0 ? t[static_cast<size_t>(i)].pitch.aperiodicity : 1.0;
         for (int i = 1; i + 1 < ticks; i++) {
-            const Pitch &a = raw[static_cast<size_t>(i - 1)], &b = raw[static_cast<size_t>(i)], &c = raw[static_cast<size_t>(i + 1)];
-            t[static_cast<size_t>(i)].pitch.aperiodicity = median3(a.aperiodicity, b.aperiodicity, c.aperiodicity);
-            if (a.frequency > 0 && b.frequency > 0 && c.frequency > 0)
-                t[static_cast<size_t>(i)].pitch.frequency = median3(a.frequency, b.frequency, c.frequency);
+            const double a = ap[static_cast<size_t>(i - 1)], b = ap[static_cast<size_t>(i)], c = ap[static_cast<size_t>(i + 1)];
+            t[static_cast<size_t>(i)].pitch.aperiodicity = std::max(std::min(a, b), std::min(std::max(a, b), c));
+        }
+        // the pitch: one smooth curve, f_end + (f_start - f_end) e^(-t/T),
+        // through the confident ticks (a drum's pitch read tick by tick jumps)
+        std::vector<int> sure;
+        for (int i = 0; i < ticks; i++) {
+            const Tick& k = t[static_cast<size_t>(i)];
+            if (k.pitch.frequency > 0 && k.pitch.aperiodicity < 0.3 && k.rms > maxRms * 0.05)
+                sure.push_back(i);
+        }
+        if (sure.size() >= 3) {
+            double bestErr = 1e300, bestT = 1, bestE = 0, bestD = 0;
+            for (double T = 0.5; T < 80; T *= 1.15) {
+                // least squares for f = e + d * u, u = e^(-t/T), weighted by loudness
+                double sw = 0, su = 0, suu = 0, sf = 0, suf = 0;
+                for (int i : sure) {
+                    const double w = t[static_cast<size_t>(i)].rms, u = std::exp(-i / T), f = t[static_cast<size_t>(i)].pitch.frequency;
+                    sw += w;
+                    su += w * u;
+                    suu += w * u * u;
+                    sf += w * f;
+                    suf += w * u * f;
+                }
+                const double det = sw * suu - su * su;
+                if (std::abs(det) < 1e-12)
+                    continue;
+                const double e = (suu * sf - su * suf) / det, d = (sw * suf - su * sf) / det;
+                double err = 0;
+                for (int i : sure) {
+                    const double f = e + d * std::exp(-i / T);
+                    const double r = std::log(std::max(f, 1.0) / t[static_cast<size_t>(i)].pitch.frequency);
+                    err += t[static_cast<size_t>(i)].rms * r * r;
+                }
+                if (err < bestErr) {
+                    bestErr = err;
+                    bestT = T;
+                    bestE = e;
+                    bestD = d;
+                }
+            }
+            for (int i = 0; i < ticks; i++)
+                t[static_cast<size_t>(i)].pitch.frequency = std::clamp(bestE + bestD * std::exp(-i / bestT), 20.0, 4000.0);
+        } else {
+            // too few readings to trust: one pitch, or none at all
+            double f = 0;
+            if (!sure.empty())
+                f = t[static_cast<size_t>(sure[sure.size() / 2])].pitch.frequency;
+            for (Tick& k : t) {
+                k.pitch.frequency = f;
+                if (f == 0)
+                    k.pitch.aperiodicity = 1;
+            }
         }
     }
 
@@ -219,7 +383,7 @@ bool Convert(const Audio& audio, const Options& o, Result& result, std::string& 
         if (k.pitch.frequency > 0 && k.pitch.aperiodicity < 0.3 && k.rms > maxRms * 0.05)
             heard.push_back(k.pitch.frequency);
     if (!heard.empty()) {
-        std::nth_element(heard.begin(), heard.begin() + heard.size() / 2, heard.end());
+        std::nth_element(heard.begin(), heard.begin() + static_cast<long>(heard.size() / 2), heard.end());
         result.frequency = heard[heard.size() / 2];
     }
     if (o.note >= 0)
@@ -234,6 +398,7 @@ bool Convert(const Audio& audio, const Options& o, Result& result, std::string& 
     if (!o.drum && result.frequency > 0 && std::abs(1200 * std::log2(result.frequency / NoteFrequency(result.note))) < 100)
         refPeriod = Period(result.frequency, o.chipFreq);
 
+    const std::array<double, 32>& noiseAt = NoiseCentroids(o.chipFreq, audio.rate);
     vt::Sample& smp = result.sample;
     smp = vt::Sample{};
     int lastHeard = 0;
@@ -241,20 +406,25 @@ bool Convert(const Audio& audio, const Options& o, Result& result, std::string& 
         const Tick& k = t[static_cast<size_t>(i)];
         vt::SampleTick& s = smp.Ticks[static_cast<size_t>(i)];
         const double db = k.rms > 0 ? 20 * std::log10(k.rms / maxRms) : -100;
-        s.Amplitude = static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround(15 + db / 3)), 0, 15));
+        s.Amplitude = static_cast<uint8_t>(NearestLevel(db, o.ym));
         const double ap = k.pitch.frequency > 0 ? k.pitch.aperiodicity : 1.0;
         bool tone, noise;
         if (o.drum) {
             tone = ap < 0.35;
             noise = ap > 0.25;
+            // a low drum's tail is a tone (a kick's boom, a tom's), not noise
+            if (k.pitch.frequency > 0 && k.pitch.frequency < 150 && ap < 0.6) {
+                tone = true;
+                noise = i < 2 && ap > 0.25;
+            }
         } else {
             tone = true;
             noise = ap > 0.6 && i < 3;  // a breathy or struck attack
         }
         s.Mixer_Ton = tone;
         s.Mixer_Noise = noise;
-        if (tone && k.pitch.frequency > 0 && ap < 0.5) {
-            const double cents = 1200 * std::log2(Period(k.pitch.frequency, o.chipFreq) > 0 ? refPeriod / Period(k.pitch.frequency, o.chipFreq) : 1);
+        if (tone && k.pitch.frequency > 0 && (o.drum || ap < 0.5)) {
+            const double cents = 1200 * std::log2(refPeriod / Period(k.pitch.frequency, o.chipFreq));
             // a melodic note's offsets: its vibrato and slides (an octave
             // out is a detection mistake); a drum's: its whole sweep
             if (o.drum || std::abs(cents) < 700)
@@ -263,9 +433,17 @@ bool Convert(const Audio& audio, const Options& o, Result& result, std::string& 
             s.AddToTone = smp.Ticks[static_cast<size_t>(i - 1)].AddToTone;
         }
         if (noise) {
-            // AY noise of period N reaches about chip / (32 N): its middle there
-            const double n = k.brightness > 0 ? o.chipFreq / (64.0 * k.brightness) : 15;
-            s.Add_to_Envelope_or_Noise = static_cast<int8_t>(std::clamp(static_cast<int>(std::lround(n)), 0, 15));
+            // the period whose noise is as bright (0..31: 16..31 as -16..-1,
+            // the player adding it to the base noise 0 in 5 bits)
+            int n = 31;
+            if (k.centroid > 0) {
+                n = 1;
+                for (int p = 1; p < 32; p++)
+                    if (std::abs(std::log(noiseAt[static_cast<size_t>(p)] / k.centroid)) <
+                        std::abs(std::log(noiseAt[static_cast<size_t>(n)] / k.centroid)))
+                        n = p;
+            }
+            s.Add_to_Envelope_or_Noise = static_cast<int8_t>(n >= 16 ? n - 32 : n);
         }
         if (s.Amplitude > 0)
             lastHeard = i;

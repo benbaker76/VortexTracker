@@ -173,7 +173,7 @@ void testVolume()
 {
     CHECK_EQ(midiimport::VolumeFor(127), 15);
     CHECK_EQ(midiimport::VolumeFor(64), 11);
-    CHECK_EQ(midiimport::VolumeFor(32), 7);
+    CHECK_EQ(midiimport::VolumeFor(32), 6);
     CHECK_EQ(midiimport::VolumeFor(1), 1);
     CHECK_EQ(midiimport::VolumeFor(0), 1);
 }
@@ -216,7 +216,7 @@ void testMelody(const midiimport::Library& lib)
     CHECK_EQ(At(m, 4, 0).Note, 40);
     CHECK_EQ(At(m, 4, 0).Volume, 11);
     CHECK_EQ(At(m, 8, 0).Note, 43);
-    CHECK_EQ(At(m, 8, 0).Volume, 7);
+    CHECK_EQ(At(m, 8, 0).Volume, 6);
     CHECK_EQ(At(m, 16, 0).Note, -2);
     CHECK_EQ(At(m, 3, 0).Note, -1);
     CHECK(m.Samples[1] != nullptr);
@@ -448,8 +448,8 @@ void testWavToSample()
     const vt::Sample& s = r.sample;
     CHECK_EQ(s.Length, 64);
     CHECK_EQ(s.Ticks[0].Amplitude, 15);
-    // 30 dB a second is 10 levels a second: about 5 levels down after half a second
-    CHECK(std::abs(s.Ticks[24].Amplitude - 10) <= 1);
+    // 30 dB a second: 15 dB down after half a second, YM's level 10 (-13.5) or 9 (-16.6)
+    CHECK(s.Ticks[24].Amplitude == 9 || s.Ticks[24].Amplitude == 10);
     CHECK(s.Ticks[10].Mixer_Ton && !s.Ticks[10].Mixer_Noise);
     // the vibrato: offsets both ways, a few periods (20 cents of 418)
     int lo = 0, hi = 0;

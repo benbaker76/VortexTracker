@@ -1,4 +1,5 @@
 #include "import/MidiImport.h"
+#include "import/WavToSample.h"
 
 #include <vt/Constants.h>
 #include <vt/Ornament.h>
@@ -253,8 +254,10 @@ int VolumeFor(double velocity)
 {
     if (velocity <= 0)
         return 1;
+    // General MIDI's curve, then the YM level nearest (the volume column
+    // scales a sample's level 15 to itself: PT3VolumeTable[v][15] = v)
     const double db = 40.0 * std::log10(std::min(velocity, 127.0) / 127.0);
-    return std::clamp(static_cast<int>(std::lround(15.0 + db / 3.0)), 1, 15);
+    return std::max(1, wavsample::NearestLevel(db, true));
 }
 
 bool Library::Load(const std::string& iniPath, const std::string& dir, std::string& error)

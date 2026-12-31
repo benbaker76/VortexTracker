@@ -94,7 +94,7 @@ bool Convert(const midi::File& file, const Options& options, const Library& libr
              std::string& error);
 
 // General MIDI velocity (0..127, scaled by volume and expression) to the
-// volume column, 40 log10(v / 127) dB, 3 dB a level: 127 -> 15, 64 -> 11, 32 -> 7.
+// volume column: 40 log10(v / 127) dB, the YM level nearest: 127 -> 15, 64 -> 11, 32 -> 6.
 int VolumeFor(double velocity);
 
 }  // namespace midiimport
