@@ -497,6 +497,56 @@ bool Convert(const Audio& audio, const Options& o, Result& result, std::string& 
     return true;
 }
 
+bool HasVibrato(const vt::Sample& s)
+{
+    int lo = 0, hi = 0;
+    const int from = std::min<int>(s.Loop, std::max(0, s.Length - 16));
+    for (int i = from; i < s.Length; i++) {
+        lo = std::min<int>(lo, s.Ticks[static_cast<size_t>(i)].AddToTone);
+        hi = std::max<int>(hi, s.Ticks[static_cast<size_t>(i)].AddToTone);
+    }
+    return hi - lo >= 3;
+}
+
+void AddVibrato(vt::Sample& s, int depth, int cycle, int onset)
+{
+    if (depth <= 0 || cycle < 2 || s.Length < 1)
+        return;
+    int length = s.Length, loop = std::min<int>(s.Loop, length - 1);
+    const vt::SampleTick& lt = s.Ticks[static_cast<size_t>(loop)];
+    const bool silentEnd = loop == length - 1 && lt.Amplitude == 0 && !lt.Amplitude_Sliding;
+    if (!silentEnd) {
+        // the loop as whole cycles: its ticks repeated round to a multiple of
+        // the cycle (a decaying loop's slide stays on its first tick only)
+        const int loopLen = length - loop;
+        const int newLen = std::min(vt::MaxSampleLength, cycle * std::max(1, static_cast<int>(std::lround(static_cast<double>(loopLen) / cycle))));
+        std::vector<vt::SampleTick> body;
+        for (int i = 0; i < newLen; i++) {
+            vt::SampleTick t = s.Ticks[static_cast<size_t>(loop + i % loopLen)];
+            if (i > 0)
+                t.Amplitude_Sliding = false;
+            body.push_back(t);
+        }
+        if (loop + newLen > vt::MaxSampleLength)
+            loop = vt::MaxSampleLength - newLen;  // the attack gives way
+        for (int i = 0; i < newLen; i++)
+            s.Ticks[static_cast<size_t>(loop + i)] = body[static_cast<size_t>(i)];
+        length = loop + newLen;
+        onset = std::min(onset, loop);
+    }
+    const int end = silentEnd ? length - 1 : length;
+    // ramp in over a cycle if the cycle fits before the loop
+    const bool ramp = !silentEnd && loop - onset >= cycle;
+    for (int i = std::max(0, onset); i < end; i++) {
+        const double ph = 2 * 3.14159265358979323846 * (i - onset) / cycle;
+        const double k = ramp ? std::min(1.0, static_cast<double>(i - onset) / cycle) : 1.0;
+        vt::SampleTick& t = s.Ticks[static_cast<size_t>(i)];
+        t.AddToTone = static_cast<int16_t>(std::clamp(t.AddToTone + static_cast<int>(std::lround(depth * k * std::sin(ph))), -0xFFF, 0xFFF));
+    }
+    s.Length = static_cast<uint8_t>(length);
+    s.Loop = static_cast<uint8_t>(loop);
+}
+
 std::string ToVts(const vt::Sample& sample) { return "[Sample]\n" + sample.ToString(); }
 
 }  // namespace wavsample

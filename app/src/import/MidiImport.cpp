@@ -82,6 +82,7 @@ struct Note {
     double velocity = 100;  // scaled by volume and expression
     int program = 0;
     int channel = 0;
+    int modulation = 0;  // the mod wheel's highest while it sounds (CC1)
 };
 
 // Every note, its program and loudness when it starts.
@@ -147,6 +148,23 @@ std::vector<Note> Notes(const midi::File& f)
     for (auto& [k, list] : open)
         for (size_t i : list)
             notes[i].end = std::max(last, notes[i].start);
+    // the mod wheel while each note sounds (it is often moved after the note starts)
+    std::array<std::vector<std::pair<uint64_t, int>>, 16> wheel;
+    for (const midi::Event& e : f.events)
+        if (e.type == midi::EventType::Controller && e.a == 1)
+            wheel[e.channel].push_back({e.tick, e.b});
+    for (Note& n : notes) {
+        int at = 0;
+        for (const auto& [tick, v] : wheel[static_cast<size_t>(n.channel)]) {
+            if (tick <= n.start)
+                at = v;
+            else if (tick < n.end)
+                at = std::max(at, v);
+            else
+                break;
+        }
+        n.modulation = at;
+    }
     std::stable_sort(notes.begin(), notes.end(), [](const Note& a, const Note& b) { return a.start < b.start; });
     return notes;
 }
@@ -227,6 +245,9 @@ int VtNote(int key, int transpose)
         n -= 12;
     return n;
 }
+
+// a sample name's mark for its vibrato variant (the mod wheel)
+const std::string VibratoSuffix = "#vibrato";
 
 struct Cell {
     int row = 0;
@@ -545,6 +566,8 @@ bool Convert(const midi::File& file, const Options& options, const Library& libr
                     end = row + 1;
                 } else {
                     c.sample = library.ForProgram(n.program);
+                    if (n.modulation > 0)  // the mod wheel up: the sample with a vibrato
+                        c.sample += VibratoSuffix;
                     if (last && options.chordsAsArpeggios) {
                         // this voice plays the rest as an arpeggio, from the lowest
                         std::vector<const Note*> rest(group.begin() + static_cast<long>(g), group.end());
@@ -627,8 +650,15 @@ bool Convert(const midi::File& file, const Options& options, const Library& libr
         auto it = std::find(sampleFiles.begin(), sampleFiles.end(), f);
         if (it != sampleFiles.end())
             return static_cast<int>(it - sampleFiles.begin()) + 1;
-        if (sampleFiles.size() == 31)
+        if (sampleFiles.size() == 31) {
+            // full: a vibrato variant plays its plain sample if that is there
+            if (f.ends_with(VibratoSuffix)) {
+                auto plain = std::find(sampleFiles.begin(), sampleFiles.end(), f.substr(0, f.size() - VibratoSuffix.size()));
+                if (plain != sampleFiles.end())
+                    return static_cast<int>(plain - sampleFiles.begin()) + 1;
+            }
             return 1;
+        }
         sampleFiles.push_back(f);
         return static_cast<int>(sampleFiles.size());
     };
@@ -694,8 +724,10 @@ bool Convert(const midi::File& file, const Options& options, const Library& libr
 
     // the samples, from the library
     std::vector<std::unique_ptr<vt::Sample>> samples;
-    for (const std::string& f : sampleFiles) {
+    for (const std::string& name : sampleFiles) {
         auto smp = std::make_unique<vt::Sample>();
+        const bool vibrato = name.size() > VibratoSuffix.size() && name.ends_with(VibratoSuffix);
+        const std::string f = vibrato ? name.substr(0, name.size() - VibratoSuffix.size()) : name;
         std::ifstream in(library.samplesDir + "/" + f);
         std::vector<std::string> sampleLines;
         std::string line;
@@ -708,6 +740,10 @@ bool Convert(const midi::File& file, const Options& options, const Library& libr
             result.warnings.push_back("Could not read the sample " + f + "; a plain tone plays instead.");
             vt::Sample::LoadSampleDataTxt({"T.. +000_ +00_ F_ L"}, *smp, false);
         }
+        // the mod wheel's vibrato, as a synth plays it: 5 periods (about 20
+        // cents at C-4), 6 Hz, from the fourth tick; none added to a vibrato
+        if (vibrato && !wavsample::HasVibrato(*smp))
+            wavsample::AddVibrato(*smp, 5, 8, 4);
         samples.push_back(std::move(smp));
     }
 

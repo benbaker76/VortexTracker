@@ -66,6 +66,32 @@ LOW = {42: 48, 43: 36, 47: 48, 57: 48, 58: 36, 67: 48, 70: 48, 87: 48, 116: 48, 
 HIGH = {72: 72}
 
 
+# The instruments played with a vibrato: cents each way, ticks a cycle (8 is
+# about 6 Hz), the tick it starts on. Added when the recording has none (a
+# SoundFont's patches mostly leave vibrato to the mod wheel), as the
+# original library's synths and long notes have it.
+VIBRATO = {}
+for p in (40, 41, 42, 43, 110, 111):           # solo strings, fiddle, shanai
+    VIBRATO[p] = "20:8:10"
+for p in (48, 49, 50, 51):                     # string ensembles
+    VIBRATO[p] = "12:8:8"
+for p in (52, 53, 54):                         # voices
+    VIBRATO[p] = "15:9:8"
+for p in range(56, 62):                        # brass
+    VIBRATO[p] = "12:8:12"
+for p in (62, 63):                             # synth brass
+    VIBRATO[p] = "10:8:6"
+for p in range(64, 72):                        # reeds
+    VIBRATO[p] = "15:8:10"
+for p in (72, 73, 75, 76, 77, 78, 79):         # pipes (not the recorder)
+    VIBRATO[p] = "15:8:10"
+for p in range(80, 88):                        # synth leads
+    VIBRATO[p] = "20:8:6"
+for p, v in {88: "15:9:0", 89: "20:8:0", 90: "15:8:0", 91: "20:9:0", 92: "20:8:0", 93: "10:8:0",
+             94: "25:8:0", 95: "20:8:0"}.items():  # synth pads
+    VIBRATO[p] = v
+
+
 def key_for(program):
     if 32 <= program <= 39:
         return 36
@@ -131,7 +157,10 @@ def main():
         key = key_for(p)
         wav = render("p%03d" % p, midi_file(0, p, key, 2.0, 2.3))
         rel = "GM/Programs/%03d %s.vts" % (p, name)
-        convert(wav, os.path.join(data, "Samples", rel), ["--note", str(key - 24)])
+        extra = ["--note", str(key - 24)]
+        if p in VIBRATO:
+            extra += ["--vibrato", VIBRATO[p]]
+        convert(wav, os.path.join(data, "Samples", rel), extra)
         programs[p] = rel
         print("program %3d %s" % (p, name))
     drums = {}

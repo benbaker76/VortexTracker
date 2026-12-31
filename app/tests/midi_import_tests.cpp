@@ -487,6 +487,55 @@ void testWavToSample()
     CHECK(!wavsample::Convert(quiet, o, r, err));
 }
 
+void testVibrato(const midiimport::Library& lib)
+{
+    // a sustained sample, its loop the last tick: the vibrato makes the loop a whole cycle
+    vt::Sample s;
+    std::vector<std::string> lines;
+    for (int i = 0; i < 12; i++)
+        lines.push_back(std::string("T.. +000_ +00_ ") + "FEDCBAAAAAAA"[i] + "_" + (i == 11 ? " L" : ""));
+    CHECK_EQ(vt::Sample::LoadSampleDataTxt(lines, s, false), 0);
+    CHECK(!wavsample::HasVibrato(s));
+    wavsample::AddVibrato(s, 6, 8, 2);
+    CHECK(wavsample::HasVibrato(s));
+    CHECK_EQ(s.Length - s.Loop, 8);
+    CHECK_EQ(s.Loop, 11);
+    CHECK_EQ(s.Ticks[0].AddToTone, 0);  // before the onset
+    CHECK_EQ(s.Ticks[1].AddToTone, 0);
+    int lo = 0, hi = 0;
+    for (int i = s.Loop; i < s.Length; i++) {
+        lo = std::min<int>(lo, s.Ticks[static_cast<size_t>(i)].AddToTone);
+        hi = std::max<int>(hi, s.Ticks[static_cast<size_t>(i)].AddToTone);
+        CHECK_EQ(s.Ticks[static_cast<size_t>(i)].Amplitude, 10);
+    }
+    CHECK_EQ(hi, 6);
+    CHECK_EQ(lo, -6);
+    // the cycle is continuous across the loop: the tick after the last is the loop's first
+    const int step = s.Ticks[static_cast<size_t>(s.Loop)].AddToTone - s.Ticks[static_cast<size_t>(s.Length - 1)].AddToTone;
+    CHECK(std::abs(step) <= 5);
+
+    // the mod wheel: notes played with it get the vibrato variant, a sample of its own
+    Track t;
+    t.program(0, 0, 0);
+    t.note(0, 384, 0, 60);
+    t.ev(400, 0xB0, 1, 64);  // the wheel up during the second note
+    t.note(480, 384, 0, 62);
+    t.ev(900, 0xB0, 1, 0);
+    t.note(960, 384, 0, 64);
+    const midi::File f = Parsed(Smf(0, 96, {t}));
+    midiimport::Options o;
+    o.source[0] = 0;
+    midiimport::Result r;
+    std::string err;
+    CHECK(midiimport::Convert(f, o, lib, r, err));
+    const vt::VTM& m = *r.modules[0];
+    const int plain = At(m, 0, 0).Sample, wobbly = At(m, 20, 0).Sample;
+    CHECK(plain != wobbly);
+    CHECK_EQ(At(m, 40, 0).Sample, plain);
+    CHECK(!wavsample::HasVibrato(*m.Samples[static_cast<size_t>(plain)]));
+    CHECK(wavsample::HasVibrato(*m.Samples[static_cast<size_t>(wobbly)]));
+}
+
 int main()
 {
     const midiimport::Library lib = TheLibrary();
@@ -498,6 +547,7 @@ int main()
     testPatternsAndChips(lib);
     testSuggest();
     testWavToSample();
+    testVibrato(lib);
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }

@@ -54,6 +54,15 @@ std::string ToVts(const vt::Sample& sample);
 double LevelDb(int level, bool ym);
 int NearestLevel(double db, bool ym);
 
+// A pitch vibrato as the original library's synths have it: `depth` tone
+// periods each way, a cycle of `cycle` ticks (8 is about 6 Hz), from tick
+// `onset` (ramping in over a cycle when there is room before the loop). A
+// sustained sample's loop becomes whole cycles; a decaying loop keeps its
+// volume slide. Depth in periods is relative: 6 is 25 cents at C-4.
+void AddVibrato(vt::Sample& sample, int depth, int cycle = 8, int onset = 0);
+// Whether the sample's loop already moves its pitch (by 3 periods or more).
+bool HasVibrato(const vt::Sample& sample);
+
 // VT's note n (C-1 = 0) in equal temperament, A-4 (45) at 440 Hz.
 double NoteFrequency(int note);
 
