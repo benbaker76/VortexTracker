@@ -9,6 +9,7 @@
 
 #include <vt/VTM.h>
 #include <vt/VTModule.h>
+#include <vt/Ornament.h>
 
 #include <cstdio>
 #include <cstdlib>
@@ -726,6 +727,66 @@ void testAyMode(const midiimport::Library& lib)
     CHECK(!midiimport::Analyse(Parsed(Smf(0, 96, {g}))).ayMidi);
 }
 
+void testRolesAndBuzz(const midiimport::Library& lib)
+{
+    // a bass (Fingered Bass, C2 and C4), a lead and a pad
+    Track t;
+    t.program(0, 0, 33);
+    t.program(0, 1, 80);
+    t.program(0, 2, 89);
+    t.on(0, 0, 36, 127);
+    t.on(0, 1, 72, 127);
+    t.on(0, 2, 60, 127);
+    t.off(96, 0, 36);
+    t.off(96, 1, 72);
+    t.off(96, 2, 60);
+    t.note(96, 96, 0, 60, 127);
+    const midi::File f = Parsed(Smf(0, 96, {t}));
+    midiimport::Options o;
+    o.source = {1, 0, 2, -1, -1, -1, -1, -1, -1};
+    midiimport::Result r;
+    std::string err;
+    CHECK(midiimport::Convert(f, o, lib, r, err));
+    const vt::VTM& m = *r.modules[0];
+    // the bass's C2 buzzes: the envelope's sawtooth at its pitch
+    const vt::ChannelLine& b = At(m, 0, 1);
+    CHECK_EQ(b.Note, 12);
+    CHECK_EQ(b.Envelope, 8);
+    CHECK_EQ(m.Patterns[0]->Lines[0].Envelope, std::lround(vt::VTModule::GetNoteFreq(vt::NoteTableType::ASM, 12) / 16.0));
+    CHECK(m.Samples[b.Sample]->Ticks[0].Envelope_Enabled);
+    // its C4 (above 150 Hz) doesn't
+    CHECK_EQ(At(m, 4, 1).Envelope, 15);
+    // lead at 15, the pad at 11
+    CHECK_EQ(At(m, 0, 0).Volume, 15);
+    CHECK_EQ(At(m, 0, 2).Volume, 11);
+    // off: no buzz, the pad at 15
+    o.buzzBass = false;
+    o.balanceLevels = false;
+    CHECK(midiimport::Convert(f, o, lib, r, err));
+    CHECK_EQ(At(*r.modules[0], 0, 1).Envelope, 15);
+    CHECK_EQ(At(*r.modules[0], 0, 2).Volume, 15);
+
+    // the AY templates: their .ini loads; a pluck has its octave-up attack ornament
+    midiimport::Library ayLib;
+    CHECK(ayLib.Load(VT_DATA "/MidiImportAY.ini", VT_DATA "/Samples", err));
+    CHECK(ayLib.AttackFor(24).size() == 1 && ayLib.AttackFor(24)[0] == 12);
+    Track g;
+    g.program(0, 0, 24);
+    g.note(0, 96, 0, 64, 127);
+    const midi::File gf = Parsed(Smf(0, 96, {g}));
+    midiimport::Options go;
+    go.source[0] = 0;
+    CHECK(midiimport::Convert(gf, go, ayLib, r, err));
+    const vt::ChannelLine& p = At(*r.modules[0], 0, 0);
+    CHECK(p.Ornament > 0);
+    const vt::Ornament& orn = *r.modules[0]->Ornaments[p.Ornament];
+    CHECK_EQ(orn.Length, 2);
+    CHECK_EQ(orn.Offsets[0], 12);
+    CHECK_EQ(orn.Offsets[1], 0);
+    CHECK_EQ(orn.Loop, 1);
+    CHECK(r.warnings.empty());
+}
+
 int main()
 {
     const midiimport::Library lib = TheLibrary();
@@ -742,6 +803,7 @@ int main()
     testOptions(lib);
     testBendAndWheelOff(lib);
     testAyMode(lib);
+    testRolesAndBuzz(lib);
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }

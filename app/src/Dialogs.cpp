@@ -940,6 +940,8 @@ void WireOthers()
         o.arpeggioSpeed = f.get_arpeggio_speed();
         o.pitchBend = f.get_pitch_bend();
         o.modWheel = f.get_mod_wheel();
+        o.balanceLevels = f.get_balance_levels();
+        o.buzzBass = f.get_buzz_bass();
         o.instruments = f.get_instruments();
         o.drumChannel = f.get_drum_channel() - 1;
         o.mode = f.get_mode();
@@ -957,6 +959,8 @@ void WireOthers()
             m.arpeggioSpeed = o.arpeggioSpeed;
             m.pitchBend = o.pitchBend;
             m.modWheel = o.modWheel;
+            m.balanceLevels = o.balanceLevels;
+            m.buzzBass = o.buzzBass;
             m.instruments = o.instruments;
             m.drumChannel = f.get_drum_channel();
         }
@@ -1203,6 +1207,8 @@ void ShowMidiImport(const std::string& fileName, std::function<midiimport::Analy
     f.set_arpeggio_speed(m.arpeggioSpeed);
     f.set_pitch_bend(m.pitchBend);
     f.set_mod_wheel(m.modWheel);
+    f.set_balance_levels(m.balanceLevels);
+    f.set_buzz_bass(m.buzzBass);
     f.set_instruments(m.instruments);
     f.set_shown(true);
 }

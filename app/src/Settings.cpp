@@ -74,7 +74,9 @@ void Settings::Load()
             m.patternLength = std::clamp(ini.GetValue<int>("MidiImport", "PatternLength", m.patternLength), 0, 256);
             m.transpose = std::clamp(ini.GetValue<int>("MidiImport", "Transpose", m.transpose), -24, 24);
             m.arpeggioSpeed = std::clamp(ini.GetValue<int>("MidiImport", "ArpeggioSpeed", m.arpeggioSpeed), 1, 8);
-            m.instruments = std::clamp(ini.GetValue<int>("MidiImport", "Instruments", m.instruments), 0, 1);
+            m.instruments = std::clamp(ini.GetValue<int>("MidiImport", "Instruments", m.instruments), 0, 2);
+            m.balanceLevels = ini.GetValue<bool>("MidiImport", "BalanceLevels", m.balanceLevels);
+            m.buzzBass = ini.GetValue<bool>("MidiImport", "BuzzBass", m.buzzBass);
             m.drumChannel = std::clamp(ini.GetValue<int>("MidiImport", "DrumChannel", m.drumChannel), 0, 16);
             m.tempoChanges = ini.GetValue<bool>("MidiImport", "TempoChanges", m.tempoChanges);
             m.velocity = ini.GetValue<bool>("MidiImport", "Velocity", m.velocity);
@@ -163,6 +165,8 @@ void Settings::Save() const
             ini.SetValue("MidiImport", "Arpeggios", m.arpeggios);
             ini.SetValue("MidiImport", "PitchBend", m.pitchBend);
             ini.SetValue("MidiImport", "ModWheel", m.modWheel);
+            ini.SetValue("MidiImport", "BalanceLevels", m.balanceLevels);
+            ini.SetValue("MidiImport", "BuzzBass", m.buzzBass);
         }
         ini.SetValue("Editor", "Theme", theme);
         ini.SetValue("Plugins", "Enabled", plugins);

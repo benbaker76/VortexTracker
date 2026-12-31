@@ -5,6 +5,7 @@
 #include <vt/Ornament.h>
 #include <vt/Pattern.h>
 #include <vt/Sample.h>
+#include <vt/VTModule.h>
 
 #include <algorithm>
 #include <cmath>
@@ -12,6 +13,7 @@
 #include <map>
 #include <climits>
 #include <set>
+#include <sstream>
 
 namespace midiimport {
 
@@ -343,6 +345,7 @@ struct Cell {
     int note = 0;  // VT note, or -2 for R--
     std::string sample;
     std::vector<int8_t> chord;  // the ornament's offsets ({} none)
+    std::vector<int8_t> attack;  // an attack ornament: a tick each, then the note
     int volume = 15;
     std::vector<std::pair<int, vt::AdditionalCommand>> slides;  // pitch bend: row, tone slide
     std::vector<std::pair<int, int>> volumes;  // AY mode: row, a new volume while it sounds
@@ -449,10 +452,25 @@ bool Library::Load(const std::string& iniPath, const std::string& dir, std::stri
             n = std::stoi(key);
         } catch (...) {
         }
+        // "path" or "path,12 19": a sample and its attack ornament
+        auto pathOf = [](const std::string& v) { return Trim(v.substr(0, v.find(','))); };
+        auto attackOf = [](const std::string& v) {
+            std::vector<int8_t> a;
+            const size_t comma = v.find(',');
+            if (comma == std::string::npos)
+                return a;
+            std::istringstream in(v.substr(comma + 1));
+            int x;
+            while (in >> x && a.size() < 8)
+                a.push_back(static_cast<int8_t>(std::clamp(x, -36, 36)));
+            return a;
+        };
         if (section == "[Families]" && n >= 0 && n < 16) {
-            families[static_cast<size_t>(n)] = value;
+            families[static_cast<size_t>(n)] = pathOf(value);
+            familyAttacks[static_cast<size_t>(n)] = attackOf(value);
         } else if (section == "[Programs]" && n >= 0 && n < 128) {
-            programs[n] = value;
+            programs[n] = pathOf(value);
+            programAttacks[n] = attackOf(value);
         } else if (section == "[Drums]") {
             Drum d;
             const size_t comma = value.find(',');
@@ -470,6 +488,14 @@ bool Library::Load(const std::string& iniPath, const std::string& dir, std::stri
             return false;
         }
     return true;
+}
+
+const std::vector<int8_t>& Library::AttackFor(int program) const
+{
+    auto it = programAttacks.find(program);
+    if (it != programAttacks.end())
+        return it->second;
+    return familyAttacks[static_cast<size_t>(std::clamp(program, 0, 127) / 8)];
 }
 
 const std::string& Library::ForProgram(int program) const
@@ -719,6 +745,34 @@ bool Convert(const midi::File& file, const Options& options, const Library& libr
     for (int s = 0; s <= lastSlot; s++)
         if (options.source[static_cast<size_t>(s)] >= 0)
             groups[options.source[static_cast<size_t>(s)]].push_back(s);
+    // General MIDI mode's roles: the melody (the busiest part that isn't the
+    // bass or drums), pads (strings, ensembles, choirs, synth pads), the bass
+    int leadChannel = -1, leadNotes = -1;
+    for (const ChannelInfo& c : analysis.channels)
+        if (groups.count(c.channel) && !c.drums && c.channel != options.drumChannel && !IsBassChannel(c) && c.notes > leadNotes) {
+            leadChannel = c.channel;
+            leadNotes = c.notes;
+        }
+    auto levelCap = [&](int channel, int program) {
+        if (ay || !options.balanceLevels)
+            return 15;
+        auto it = info.find(channel);
+        if (channel == options.drumChannel || channel == leadChannel || (it != info.end() && IsBassChannel(*it->second)))
+            return 15;
+        const int family = program / 8;
+        if (family == 5 || family == 6 || family == 11)
+            return 11;
+        return 13;
+    };
+    // each chip's buzz bass: its first AY channel playing the bass
+    std::array<int, 3> buzzSlot{-1, -1, -1};
+    if (!ay && options.buzzBass)
+        for (int s = 0; s <= lastSlot; s++) {
+            const int ch = options.source[static_cast<size_t>(s)];
+            auto it = info.find(ch);
+            if (ch >= 0 && ch != options.drumChannel && it != info.end() && IsBassChannel(*it->second) && buzzSlot[static_cast<size_t>(s / 3)] < 0)
+                buzzSlot[static_cast<size_t>(s / 3)] = s;
+        }
     int maxRow = 0;
     for (const auto& [channel, slots] : groups) {
         const bool drums = !ay && channel == options.drumChannel;
@@ -814,6 +868,10 @@ bool Convert(const midi::File& file, const Options& options, const Library& libr
                     end = row + 1;
                 } else {
                     c.sample = library.ForProgram(n.program);
+                    c.attack = library.AttackFor(n.program);
+                    const int cap = levelCap(channel, n.program);
+                    if (cap < 15)
+                        c.volume = std::max(1, static_cast<int>(std::lround(c.volume * cap / 15.0)));
                     if (options.modWheel && n.modulation > 0)  // the mod wheel up: the sample with a vibrato
                         c.sample += VibratoSuffix;
                     if (last && options.chordsAsArpeggios) {
@@ -882,6 +940,16 @@ bool Convert(const midi::File& file, const Options& options, const Library& libr
         for (auto& [slot, list] : bySlot) {
             std::stable_sort(list.begin(), list.end(), [](const Placed* a, const Placed* b) { return a->cell.row < b->cell.row; });
             for (size_t j = 0; j < list.size(); j++) {
+                // the chip's buzz bass: a note below 150 Hz as the envelope's
+                // sawtooth (period = the tone's / 16: the same pitch)
+                Cell& bc = list[j]->cell;
+                if (buzzSlot[static_cast<size_t>(slot / 3)] == slot && bc.note >= 0 && bc.chord.empty() &&
+                    wavsample::NoteFrequency(bc.note) < 150.0) {
+                    bc.sample = "#buzz";
+                    bc.attack.clear();
+                    bc.envShape = 8;
+                    bc.envPeriod = std::max(1, static_cast<int>(std::lround(vt::VTModule::GetNoteFreq(vt::NoteTableType::ASM, bc.note) / 16.0)));
+                }
                 cells[static_cast<size_t>(slot)].push_back(list[j]->cell);
                 maxRow = std::max(maxRow, list[j]->cell.row);
                 if (drums || !options.noteOffs)
@@ -912,6 +980,8 @@ bool Convert(const midi::File& file, const Options& options, const Library& libr
 
     // samples and ornaments, numbered as first used
     std::vector<std::string> sampleFiles;
+    // ornaments: a chord (looped, each note held arpeggioSpeed ticks) or an
+    // attack (a tick each, then the note held: a leading 127 marks it)
     std::vector<std::vector<int8_t>> chordShapes;
     int lostChords = 0;
     auto sampleIndex = [&](const std::string& f) {
@@ -936,6 +1006,8 @@ bool Convert(const midi::File& file, const Options& options, const Library& libr
         auto it = std::find(chordShapes.begin(), chordShapes.end(), shape);
         if (it != chordShapes.end())
             return static_cast<int>(it - chordShapes.begin()) + 1;
+        if (chordShapes.size() == 15 && shape[0] == 127)
+            return 0;  // an attack goes without (chords keep the ornaments)
         if (chordShapes.size() == 15) {
             // the ornament sharing the most notes with it, if two or more
             int best = 0, bestCommon = 1;
@@ -979,7 +1051,15 @@ bool Convert(const midi::File& file, const Options& options, const Library& libr
             l.Note = static_cast<int8_t>(c.note);
             l.Sample = static_cast<uint8_t>(sampleIndex(c.sample));
             l.Envelope = 15;  // off, which also lets ornament 0 be set
-            l.Ornament = static_cast<uint8_t>(ornamentIndex(c.chord));
+            if (!c.chord.empty()) {
+                l.Ornament = static_cast<uint8_t>(ornamentIndex(c.chord));
+            } else if (!c.attack.empty()) {
+                std::vector<int8_t> shape{127};
+                shape.insert(shape.end(), c.attack.begin(), c.attack.end());
+                l.Ornament = static_cast<uint8_t>(ornamentIndex(shape));
+            } else {
+                l.Ornament = 0;
+            }
             l.Volume = static_cast<int8_t>(c.volume);
             // AY mode: the chip's noise and envelope on the note's line, its
             // volume changes on the rows after
@@ -1026,6 +1106,18 @@ bool Convert(const midi::File& file, const Options& options, const Library& libr
         auto smp = std::make_unique<vt::Sample>();
         const bool vibrato = name.size() > VibratoSuffix.size() && name.ends_with(VibratoSuffix);
         const std::string f = vibrato ? name.substr(0, name.size() - VibratoSuffix.size()) : name;
+        if (f == "#buzz") {
+            // the buzz bass: tone and the envelope together (the envelope sets the level)
+            vt::SampleTick& t = smp->Ticks[0];
+            t.Mixer_Ton = true;
+            t.Envelope_Enabled = true;
+            t.Amplitude = 15;
+            smp->Length = 1;
+            smp->Loop = 0;
+            smp->Enabled = true;
+            samples.push_back(std::move(smp));
+            continue;
+        }
         if (f.rfind("#ay:", 0) == 0) {
             // AY mode: a held level 15 with the mixer's tone, noise and envelope
             const int mixer = f.size() > 4 ? f[4] - '0' : 1;
@@ -1072,13 +1164,23 @@ bool Convert(const midi::File& file, const Options& options, const Library& libr
             m->Samples[i + 1] = std::make_unique<vt::Sample>(*samples[i]);
         for (size_t i = 0; i < chordShapes.size(); i++) {
             auto o = std::make_unique<vt::Ornament>();
-            const int hold = std::clamp(options.arpeggioSpeed, 1, 8);
+            const std::vector<int8_t>& sh = chordShapes[i];
             int len = 0;
-            for (int8_t off : chordShapes[i])
-                for (int h = 0; h < hold; h++)
-                    o->Offsets[static_cast<size_t>(len++)] = off;
-            o->Length = len;
-            o->Loop = 0;
+            if (!sh.empty() && sh[0] == 127) {
+                // an attack: its steps a tick each, then 0 held
+                for (size_t j = 1; j < sh.size(); j++)
+                    o->Offsets[static_cast<size_t>(len++)] = sh[j];
+                o->Offsets[static_cast<size_t>(len++)] = 0;
+                o->Length = len;
+                o->Loop = len - 1;
+            } else {
+                const int hold = std::clamp(options.arpeggioSpeed, 1, 8);
+                for (int8_t off : sh)
+                    for (int h = 0; h < hold; h++)
+                        o->Offsets[static_cast<size_t>(len++)] = off;
+                o->Length = len;
+                o->Loop = 0;
+            }
             m->Ornaments[i + 1] = std::move(o);
         }
         std::vector<std::string> keys;  // each pattern's text, to share identical ones

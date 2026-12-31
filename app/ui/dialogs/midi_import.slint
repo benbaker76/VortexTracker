@@ -27,6 +27,8 @@ export global MidiImportForm {
     in-out property <int> arpeggio-speed: 1;
     in-out property <bool> pitch-bend: true;
     in-out property <bool> mod-wheel: true;
+    in-out property <bool> balance-levels: true;
+    in-out property <bool> buzz-bass: true;
     // instruments
     in-out property <int> instruments;     // 0 the original library, 1 General MIDI
     in-out property <int> drum-channel: 10;  // 0 none, 1..16
@@ -42,7 +44,7 @@ export global MidiImportForm {
 export component MidiImportWindow inherits WinDialog {
     title: "Import MIDI";
     client-width: 680px;
-    client-height: 508px;
+    client-height: 536px;
     close => { MidiImportForm.shown = false; MidiImportForm.cancelled(); }
     cancelled => { MidiImportForm.shown = false; MidiImportForm.cancelled(); }
     accepted => { MidiImportForm.shown = false; MidiImportForm.accepted(); }
@@ -123,7 +125,7 @@ export component MidiImportWindow inherits WinDialog {
         WinLabel { x: 12px; y: 22px; height: 16px; text: MidiImportForm.mode == 1 ? "Samples: from each note's mixer (AY)" : "Samples:"; }
         if MidiImportForm.mode == 0: WinComboBox {
             x: 12px; y: 40px; width: 232px;
-            model: ["Original library (hand-made)", "General MIDI (measured, FluidR3)"];
+            model: ["Original library (hand-made)", "General MIDI (measured, FluidR3)", "AY templates (hand-style)"];
             current-index <=> MidiImportForm.instruments;
         }
         WinLabel { x: 12px; y: 74px; height: 21px; text: "Drum channel:"; color: MidiImportForm.mode == 0 ? Win.text : Win.disabled-text; }
@@ -138,7 +140,7 @@ export component MidiImportWindow inherits WinDialog {
 
     // ---- notes ------------------------------------------------------------------
     WinGroupFrame {
-        x: 8px; y: 348px; width: 664px; height: 112px;
+        x: 8px; y: 348px; width: 664px; height: 140px;
         caption: " Notes ";
         WinCheckBox { x: 12px; y: 24px; height: 21px; text: "Velocity sets the volume"; checked <=> MidiImportForm.velocity; }
         WinCheckBox { x: 232px; y: 24px; height: 21px; text: "Sound off (R--) where a note ends"; checked <=> MidiImportForm.note-offs; }
@@ -153,15 +155,17 @@ export component MidiImportWindow inherits WinDialog {
         }
         WinCheckBox { x: 12px; y: 80px; height: 21px; text: "Pitch bend as tone slides"; checked <=> MidiImportForm.pitch-bend; }
         WinCheckBox { x: 232px; y: 80px; height: 21px; text: "Mod wheel as vibrato"; checked <=> MidiImportForm.mod-wheel; }
+        WinCheckBox { x: 12px; y: 108px; height: 21px; text: "Levels by role (pads softer)"; checked <=> MidiImportForm.balance-levels; enabled: MidiImportForm.mode == 0; }
+        WinCheckBox { x: 232px; y: 108px; height: 21px; text: "Buzz bass (hardware envelope)"; checked <=> MidiImportForm.buzz-bass; enabled: MidiImportForm.mode == 0; }
     }
 
     WinButton {
-        x: 504px; y: 472px; width: 80px; height: 25px;
+        x: 504px; y: 500px; width: 80px; height: 25px;
         text: "Cancel";
         clicked => { MidiImportForm.shown = false; MidiImportForm.cancelled(); }
     }
     WinButton {
-        x: 592px; y: 472px; width: 80px; height: 25px;
+        x: 592px; y: 500px; width: 80px; height: 25px;
         text: "Import";
         clicked => { MidiImportForm.shown = false; MidiImportForm.accepted(); }
     }

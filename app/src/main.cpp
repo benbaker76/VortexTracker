@@ -908,7 +908,7 @@ void ImportMidi(App& app, const std::string& path)
         o.title = std::filesystem::path(path).stem().string();
         midiimport::Library library;
         std::string err;
-        const std::string ini = o.instruments == 1 ? "/MidiImportGM.ini" : "/MidiImport.ini";
+        const std::string ini = o.instruments == 1 ? "/MidiImportGM.ini" : o.instruments == 2 ? "/MidiImportAY.ini" : "/MidiImport.ini";
         if (!library.Load(DataDir() + ini, DataDir() + "/Samples", err)) {
             SetStatus(app, "Could not import " + name + ": " + err);
             return;

@@ -69,7 +69,12 @@ struct Options {
     int arpeggioSpeed = 1;     // ticks each chord note plays in the ornament
     bool pitchBend = true;     // bends and scoops as tone slides
     bool modWheel = true;      // the mod wheel (CC1) as a vibrato
-    int instruments = 0;       // the sample set: 0 the original library, 1 General MIDI (the host picks the .ini)
+    int instruments = 0;       // the sample set: 0 the original library, 1 General MIDI, 2 AY templates (the host picks the .ini)
+    // General MIDI mode's song-level rules: levels by role (lead, bass, drums
+    // 15, other parts 13, pads 11), and each chip's bass below 150 Hz as the
+    // hardware envelope's sawtooth at the note's pitch (one envelope a chip)
+    bool balanceLevels = true;
+    bool buzzBass = true;
     int drumChannel = 9;  // General MIDI's channel 10; -1 none
     int transpose = 0;    // semitones
     // a MIDI channel (0..15) for each AY channel (chip * 3 + channel), -1 none
@@ -85,12 +90,17 @@ struct Library {
     };
     std::array<std::string, 16> families;        // by program / 8
     std::map<int, std::string> programs;         // overrides by program
+    // an attack ornament ("path,12" or "path,12 19"): those semitones a tick
+    // each from the note's start, then the note (plucks, bells, pianos)
+    std::array<std::vector<int8_t>, 16> familyAttacks;
+    std::map<int, std::vector<int8_t>> programAttacks;
     std::map<int, Drum> drums;                   // by key
     Drum drumDefault{"HitHats/HitHat3.vts", 60};
     std::string samplesDir;
 
     bool Load(const std::string& iniPath, const std::string& samplesDir, std::string& error);
     const std::string& ForProgram(int program) const;
+    const std::vector<int8_t>& AttackFor(int program) const;
     const Drum& ForDrum(int key) const;
 };
 
