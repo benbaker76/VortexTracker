@@ -66,8 +66,9 @@ windows, editors, keys and options. On top of that it has a fresh coat of paint:
   Both `.ini` files can be edited to change the sounds without rebuilding.
   The window's choices are kept for the next import.
 * **Saves** PT3 and VT2.
-* **Exports** WAV, PSG, YM, SNDH (Atari ST), and a ZX Spectrum build with
-  the player included.
+* **Exports** WAV, PSG, YM, SNDH (Atari ST), a ZX Spectrum build with
+  the player included, and a MIDI file for YM2149 boards (File → Exports):
+  what the hardware output's notes mode sends, a track a voice.
 * **Two sound engines:** Ayumi and the classic synthesizer. Both have AY and
   YM chip models, adjustable chip and interrupt frequencies, panning and
   filtering.

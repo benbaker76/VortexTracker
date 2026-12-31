@@ -14,6 +14,7 @@
 #include "editor/FileBrowser.h"
 #include "editor/PatternView.h"
 #include "export/Exporters.h"
+#include "export/MidiExport.h"
 #include "import/MidiImport.h"
 #include "gfx/Gl.h"
 #include "gfx/MsdfText.h"
@@ -1067,7 +1068,7 @@ void SaveTo(App& app, std::string path)
 }
 
 // What File > Save As / Export writes.
-enum class Output { Song = 0, Wav, Ym, Psg, ZxTap, ZxAy, ZxHobeta, Sndh, Zx };
+enum class Output { Song = 0, Wav, Ym, Psg, ZxTap, ZxAy, ZxHobeta, Sndh, Zx, Midi };
 
 // what ExportWavOptionsForm / ExportZXForm chose for the export under way
 exporters::WavOptions g_wavOptions;
@@ -1085,6 +1086,7 @@ const char* OutputExtension(Output o)
     case Output::ZxHobeta: return ".$c";
     case Output::Sndh: return ".sndh";
     case Output::Zx: return exporters::ZxExtension(g_zxOptions.format);
+    case Output::Midi: return ".mid";
     }
     return "";
 }
@@ -1148,6 +1150,7 @@ void ExportTo(App& app, Output kind, std::string path)
     }
     case Output::Sndh: ok = exporters::ExportSndh(*chips[0], exporters::SndhOptions{}, path, error); break;
     case Output::Zx: ok = exporters::ExportZx(chips, g_zxOptions, path, error); break;
+    case Output::Midi: ok = exporters::ExportMidi(chips, exporters::MidiOptions{}, path, error); break;
     default: break;
     }
     app.exporting = false;
@@ -1313,6 +1316,23 @@ std::shared_ptr<slint::VectorModel<slint::SharedString>> Strings(const std::vect
     return std::make_shared<slint::VectorModel<slint::SharedString>>(out);
 }
 
+// The YmPlayer plugin streams registers to the board over serial too: with
+// the hardware output on as well, the board switches between the two inputs
+// (its firmware follows whichever spoke last) and the music breaks up.
+bool HardwareClash(const App& app)
+{
+    if (!app.plugins || app.settings.hardwareMode == 0)
+        return false;
+    for (const std::string& n : app.plugins->EnabledNames())
+        if (n == "YmPlayer")
+            return true;
+    return false;
+}
+
+const char* const HardwareClashText =
+    "The YmPlayer plugin and Options > Hardware both drive the YM2149 board: it switches between them. "
+    "Turn one off (Plugins, or Options > Hardware).";
+
 void ConfigureHardware(App& app)
 {
     if (!app.hwOut)
@@ -1329,6 +1349,8 @@ void ConfigureHardware(App& app)
     if (!app.hwOut->Configure(cfg, err))
         SetStatus(app, "YM2149Fx3 output: " + err);
     app.hwOut->SetEnabled(cfg.mode != hw::OutputMode::Off);
+    if (HardwareClash(app))
+        SetStatus(app, HardwareClashText);
 }
 
 // The interface's settings: at start-up and with every other change.
@@ -1899,6 +1921,8 @@ void Play(App& app, const std::string& how)
     }
     if (how != "stop" && app.plugins && app.song.Playing())
         app.plugins->Post(VT_EVENT_PLAY_STARTED);
+    if (how != "stop" && app.song.Playing() && HardwareClash(app))
+        SetStatus(app, HardwareClashText);
     (*app.ui)->set_playing(app.song.Playing());
     app.dirty = true;
 }
@@ -2658,6 +2682,8 @@ void Action(App& app, const std::string& a)
             g_wavOptions.fromPosition = g_wavOptions.toPosition = app.position;
             SaveAs(app, Output::Wav);
         });
+    } else if (a == "export-midi") {
+        SaveAs(app, Output::Midi);
     } else if (a == "export-psg") {
         SaveAs(app, Output::Psg);
     } else if (a == "export-ym") {

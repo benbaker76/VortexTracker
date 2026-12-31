@@ -8,7 +8,10 @@ add_executable(vtimport
     ${_vt_imp_src}/import/MidiFile.cpp
     ${_vt_imp_src}/import/MidiImport.cpp
     ${_vt_imp_src}/import/WavToSample.cpp
-    ${_vt_imp_src}/export/Exporters.cpp)
+    ${_vt_imp_src}/export/Exporters.cpp
+    ${_vt_imp_src}/export/MidiExport.cpp
+    ${_vt_imp_src}/midi/HardwareOut.cpp
+    ${_vt_imp_src}/serial/SerialPort.cpp)
 target_include_directories(vtimport PRIVATE ${_vt_imp_src})
 target_link_libraries(vtimport PRIVATE vt::vt)
 target_compile_features(vtimport PRIVATE cxx_std_20)

@@ -202,6 +202,7 @@ export component MainWindow inherits Window {
                 title: "Exports";
                 MenuItem { title: "Save In SNDH (Atari ST)"; activated => { root.action("export-sndh"); } }
                 MenuItem { title: "Save With ZX Spectrum Player"; activated => { root.action("export-zx"); } }
+                MenuItem { title: "MIDI File (YM2149 boards)..."; activated => { root.action("export-midi"); } }
             }
             MenuSeparator {}
             MenuItem { title: "Options"; icon: (Win.dark ? @image-url("icons/dark/options.svg") : @image-url("icons/options.svg")); shortcut: @keys(Control + Shift + O); activated => { root.action("options"); } }

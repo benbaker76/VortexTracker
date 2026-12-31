@@ -3,15 +3,19 @@
 //   vtimport wav2vts <in.wav> <out.vts> [--note C-4|36] [--drum] [--vibrato cents:cycle:onset]
 //       A recording of one note as a sample (app/src/import/WavToSample).
 //       Prints the reference note it used.
+//   vtimport vt2mid <song> <out.mid>
+//       File > Exports > MIDI File: what the hardware output's notes mode sends.
 //   vtimport midi2wav <in.mid> <out.wav> --ini <MidiImport.ini> --samples <dir> [--chips N] [--vt2 out.vt2]
 //       File > Import MIDI with the dialog's suggestions, rendered to WAV
 //       (16-bit stereo, 44100 Hz, YM, as File > Export to WAV).
 #include "export/Exporters.h"
+#include "export/MidiExport.h"
 #include "import/MidiImport.h"
 #include "import/WavToSample.h"
 
 #include <vt/AY.h>
 #include <vt/AppEvents.h>
+#include <vt/ModuleLoader.h>
 #include <vt/Headless.h>
 #include <vt/VTModule.h>
 #include <vt/WaveOutAPI.h>
@@ -22,6 +26,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <memory>
 #include <string>
 
 namespace {
@@ -137,6 +142,43 @@ int Midi2Wav(int argc, char** argv)
     return 0;
 }
 
+// vt2mid <song> <out.mid>: File > Exports > MIDI File
+int Vt2Mid(int argc, char** argv)
+{
+    if (argc < 4)
+        return 2;
+    std::vector<std::unique_ptr<vt::VTM>> mods;
+    std::unique_ptr<vt::VTM> v2, v3;
+    int count = 0;
+    for (int it = 0; it < 3; it++) {
+        auto m = std::make_unique<vt::VTM>();
+        if (!vt::ModuleLoader::LoadTrackerModule(argv[2], it, count, m, v2, v3)) {
+            std::fprintf(stderr, "%s: not a module\n", argv[2]);
+            return 1;
+        }
+        mods.push_back(std::move(m));
+        if (it + 1 >= count)
+            break;
+    }
+    vt::AppEvents::IsOnUIThread = [] { return true; };
+    vt::AppEvents::Dispatcher = [](vt::AppEventArgs& e) { vt::Headless::Dispatch(e); };
+    vt::AY::ChipCount = vt::MaxSoundChipCount;
+    vt::AY::SetDefault(44100, 2, 16);
+    vt::AY::SetSampleRate(44100);
+    vt::AY::SetBitRate(16);
+    vt::AY::SetNChans(2);
+    vt::AY::SetBuffers(vt::WaveOutAPI::BufferLengthMsDefault, vt::WaveOutAPI::BufferCountDefault);
+    std::vector<vt::VTM*> chips;
+    for (auto& m : mods)
+        chips.push_back(m.get());
+    std::string err;
+    if (!exporters::ExportMidi(chips, exporters::MidiOptions{}, argv[3], err)) {
+        std::fprintf(stderr, "%s\n", err.c_str());
+        return 1;
+    }
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv)
@@ -147,9 +189,12 @@ int main(int argc, char** argv)
         rc = Wav2Vts(argc, argv);
     else if (cmd == "midi2wav")
         rc = Midi2Wav(argc, argv);
+    else if (cmd == "vt2mid")
+        rc = Vt2Mid(argc, argv);
     if (rc == 2)
         std::fprintf(stderr,
                      "usage: vtimport wav2vts <in.wav> <out.vts> [--note C-4] [--drum] [--vibrato cents:cycle:onset]\n"
-                     "       vtimport midi2wav <in.mid> <out.wav> --ini <ini> --samples <dir> [--chips N] [--vt2 out.vt2]\n");
+                     "       vtimport midi2wav <in.mid> <out.wav> --ini <ini> --samples <dir> [--chips N] [--vt2 out.vt2]\n"
+                     "       vtimport vt2mid <song> <out.mid>\n");
     return rc;
 }
