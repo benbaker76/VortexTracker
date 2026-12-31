@@ -6,7 +6,8 @@ set(_vt_mi_src ${CMAKE_CURRENT_LIST_DIR}/../src)
 add_executable(midi_import_tests
     ${CMAKE_CURRENT_LIST_DIR}/midi_import_tests.cpp
     ${_vt_mi_src}/import/MidiFile.cpp
-    ${_vt_mi_src}/import/MidiImport.cpp)
+    ${_vt_mi_src}/import/MidiImport.cpp
+    ${_vt_mi_src}/import/WavToSample.cpp)
 target_include_directories(midi_import_tests PRIVATE ${_vt_mi_src})
 target_link_libraries(midi_import_tests PRIVATE vt::vt)
 target_compile_features(midi_import_tests PRIVATE cxx_std_20)

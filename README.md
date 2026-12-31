@@ -52,7 +52,10 @@ windows, editors, keys and options. On top of that it has a fresh coat of paint:
   Channels that share a MIDI channel split its chords, and the extra notes
   become arpeggio ornaments. General MIDI instruments and drums become
   samples from the original's library, as `app/data/MidiImport.ini` maps
-  them, so you can change the sounds without rebuilding. Velocity sets the
+  them, so you can change the sounds without rebuilding. A second table,
+  `MidiImportGM.ini`, uses samples measured from a General MIDI SoundFont
+  (`tools/make_gm_samples.py`, with the `vtimport` tool's WAV-to-sample
+  converter). Velocity sets the
   volume, and tempo changes become speed commands.
 * **Saves** PT3 and VT2.
 * **Exports** WAV, PSG, YM, SNDH (Atari ST), and a ZX Spectrum build with
@@ -142,6 +145,8 @@ screenshots above were taken this way.
 - Oisee (Siril/4D) — the natural 4th note table, control improvements, MIDI
 - Ayumi: Peter Sovietov (True Grue); Vortex Tracker adaptation by Ivan
   Pirog; sound improvements by Artem Vasilev (wbcbz7)
+- Frank Wen — the FluidR3_GM SoundFont (MIT), measured into the General MIDI
+  samples in `app/data/Samples/GM`
 - Roman Scherbakov (idea and graphics), Shiru Otaku (OrGen), Denis
   Seleznev (icons), MmcM, nq, bfox, mr287cc, Flexx; Richard Faulkner
   / Technoshed Software; Zingot Graphics (logo)

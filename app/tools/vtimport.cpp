@@ -1,0 +1,142 @@
+// vtimport: the importers from the command line.
+//
+//   vtimport wav2vts <in.wav> <out.vts> [--note C-4|36] [--drum]
+//       A recording of one note as a sample (app/src/import/WavToSample).
+//       Prints the reference note it used.
+//   vtimport midi2wav <in.mid> <out.wav> --ini <MidiImport.ini> --samples <dir> [--chips N] [--vt2 out.vt2]
+//       File > Import MIDI with the dialog's suggestions, rendered to WAV
+//       (16-bit stereo, 44100 Hz, YM, as File > Export to WAV).
+#include "export/Exporters.h"
+#include "import/MidiImport.h"
+#include "import/WavToSample.h"
+
+#include <vt/AY.h>
+#include <vt/AppEvents.h>
+#include <vt/Headless.h>
+#include <vt/VTModule.h>
+#include <vt/WaveOutAPI.h>
+
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <string>
+
+namespace {
+
+int ParseNote(const std::string& t)
+{
+    if (t.size() == 3 && t[0] >= 'A' && t[0] <= 'G' && (t[1] == '-' || t[1] == '#') && t[2] >= '1' && t[2] <= '8') {
+        static const int semis[7] = {9, 11, 0, 2, 4, 5, 7};
+        return (t[2] - '1') * 12 + semis[t[0] - 'A'] + (t[1] == '#');
+    }
+    return std::atoi(t.c_str());
+}
+
+std::string NoteName(int n)
+{
+    static const char* names[12] = {"C-", "C#", "D-", "D#", "E-", "F-", "F#", "G-", "G#", "A-", "A#", "B-"};
+    return std::string(names[n % 12]) + static_cast<char>('1' + n / 12);
+}
+
+int Wav2Vts(int argc, char** argv)
+{
+    if (argc < 4)
+        return 2;
+    wavsample::Options o;
+    for (int i = 4; i < argc; i++) {
+        if (!std::strcmp(argv[i], "--note") && i + 1 < argc)
+            o.note = ParseNote(argv[++i]);
+        else if (!std::strcmp(argv[i], "--drum"))
+            o.drum = true;
+    }
+    wavsample::Audio audio;
+    wavsample::Result r;
+    std::string err;
+    if (!wavsample::ReadWav(argv[2], audio, err) || !wavsample::Convert(audio, o, r, err)) {
+        std::fprintf(stderr, "%s: %s\n", argv[2], err.c_str());
+        return 1;
+    }
+    std::ofstream out(argv[3], std::ios::binary);
+    out << wavsample::ToVts(r.sample);
+    std::printf("%s %.1f\n", NoteName(r.note).c_str(), r.frequency);
+    return out ? 0 : 1;
+}
+
+int Midi2Wav(int argc, char** argv)
+{
+    if (argc < 4)
+        return 2;
+    std::string ini, samples, vt2;
+    int chips = 0;
+    for (int i = 4; i < argc; i++) {
+        if (!std::strcmp(argv[i], "--ini") && i + 1 < argc)
+            ini = argv[++i];
+        else if (!std::strcmp(argv[i], "--samples") && i + 1 < argc)
+            samples = argv[++i];
+        else if (!std::strcmp(argv[i], "--chips") && i + 1 < argc)
+            chips = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--vt2") && i + 1 < argc)
+            vt2 = argv[++i];
+    }
+    midi::File file;
+    midiimport::Library lib;
+    std::string err;
+    if (!midi::Load(argv[2], file, err) || !lib.Load(ini, samples, err)) {
+        std::fprintf(stderr, "%s\n", err.c_str());
+        return 1;
+    }
+    const midiimport::Analysis a = midiimport::Analyse(file);
+    if (chips <= 0)  // the dialog's first suggestion
+        chips = std::clamp((static_cast<int>(a.channels.size()) + 2) / 3, 1, 3);
+    midiimport::Options o;
+    o.source = midiimport::Suggest(a, chips);
+    midiimport::Result r;
+    if (!midiimport::Convert(file, o, lib, r, err)) {
+        std::fprintf(stderr, "%s\n", err.c_str());
+        return 1;
+    }
+    if (!vt2.empty()) {
+        std::ofstream out(vt2, std::ios::binary);
+        for (size_t i = 0; i < r.modules.size(); i++)
+            vt::VTModule::VTM2TextFile(out, *r.modules[i], i > 0, 3);
+    }
+    // the engine as the app sets it up, then File > Export to WAV
+    vt::AppEvents::IsOnUIThread = [] { return true; };
+    vt::AppEvents::Dispatcher = [](vt::AppEventArgs& e) { vt::Headless::Dispatch(e); };
+    vt::AY::ChipCount = vt::MaxSoundChipCount;
+    vt::AY::SetDefault(44100, 2, 16);
+    vt::AY::SetSampleRate(44100);
+    vt::AY::SetBitRate(16);
+    vt::AY::SetNChans(2);
+    vt::AY::SetBuffers(vt::WaveOutAPI::BufferLengthMsDefault, vt::WaveOutAPI::BufferCountDefault);
+    exporters::Chips list;
+    for (auto& m : r.modules)
+        list.push_back(m.get());
+    exporters::WavOptions w;
+    if (!exporters::ExportWav(list, w, argv[3], err)) {
+        std::fprintf(stderr, "%s\n", err.c_str());
+        return 1;
+    }
+    std::printf("%s: %d chips, speed %d, %d rows a beat, %d notes left out\n", argv[2], static_cast<int>(r.modules.size()),
+                r.speed, r.rowsPerBeat, r.droppedNotes);
+    return 0;
+}
+
+}  // namespace
+
+int main(int argc, char** argv)
+{
+    const std::string cmd = argc > 1 ? argv[1] : "";
+    int rc = 2;
+    if (cmd == "wav2vts")
+        rc = Wav2Vts(argc, argv);
+    else if (cmd == "midi2wav")
+        rc = Midi2Wav(argc, argv);
+    if (rc == 2)
+        std::fprintf(stderr,
+                     "usage: vtimport wav2vts <in.wav> <out.vts> [--note C-4] [--drum]\n"
+                     "       vtimport midi2wav <in.mid> <out.wav> --ini <ini> --samples <dir> [--chips N] [--vt2 out.vt2]\n");
+    return rc;
+}

@@ -129,6 +129,7 @@ endif()
 # The editors' tests: their models build without SDL, Slint or GL.
 if(VT_BUILD_TESTS AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/CMakeLists.txt AND NOT EMSCRIPTEN)
     add_subdirectory(tests)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/tools/vtimport.cmake)
 endif()
 
 # ---- packages (cpack): the program with its data folder and the notices --------

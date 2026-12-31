@@ -2,6 +2,10 @@
 // on MIDI files made here, with the real data/MidiImport.ini and samples.
 #include "import/MidiFile.h"
 #include "import/MidiImport.h"
+#include "import/WavToSample.h"
+
+#include <cmath>
+#include <random>
 
 #include <vt/VTM.h>
 #include <vt/VTModule.h>
@@ -421,6 +425,68 @@ void testSuggest()
     CHECK_EQ(two[5], 2);
 }
 
+
+void testWavToSample()
+{
+    // a C-4 sine decaying 30 dB a second, with a 5 Hz vibrato of 20 cents
+    wavsample::Audio a;
+    a.rate = 44100;
+    const double f0 = wavsample::NoteFrequency(36);
+    double phase = 0;
+    for (int i = 0; i < a.rate * 2; i++) {
+        const double t = static_cast<double>(i) / a.rate;
+        const double f = f0 * std::pow(2.0, 0.2 / 12 * std::sin(2 * 3.14159265 * 5 * t));
+        phase += 2 * 3.14159265 * f / a.rate;
+        a.mono.push_back(static_cast<float>(0.8 * std::pow(10.0, -30 * t / 20) * std::sin(phase)));
+    }
+    wavsample::Options o;
+    wavsample::Result r;
+    std::string err;
+    CHECK(wavsample::Convert(a, o, r, err));
+    CHECK_EQ(r.note, 36);  // detected
+    CHECK(std::abs(r.frequency - f0) < 2);
+    const vt::Sample& s = r.sample;
+    CHECK_EQ(s.Length, 64);
+    CHECK_EQ(s.Ticks[0].Amplitude, 15);
+    // 30 dB a second is 10 levels a second: about 5 levels down after half a second
+    CHECK(std::abs(s.Ticks[24].Amplitude - 10) <= 1);
+    CHECK(s.Ticks[10].Mixer_Ton && !s.Ticks[10].Mixer_Noise);
+    // the vibrato: offsets both ways, a few periods (20 cents of 418)
+    int lo = 0, hi = 0;
+    for (int i = 0; i < 48; i++) {
+        lo = std::min<int>(lo, s.Ticks[static_cast<size_t>(i)].AddToTone);
+        hi = std::max<int>(hi, s.Ticks[static_cast<size_t>(i)].AddToTone);
+    }
+    CHECK(lo <= -2 && lo >= -8);
+    CHECK(hi >= 2 && hi <= 8);
+    // still decaying at the end: the loop's first tick slides the volume down
+    CHECK(s.Ticks[s.Loop].Amplitude_Sliding && !s.Ticks[s.Loop].Amplitude_Slide_Up);
+    CHECK(s.Loop < s.Length - 1);
+
+    // a short noise burst as a drum: noise, then silence, looped
+    wavsample::Audio n;
+    std::mt19937 rng(1);
+    std::uniform_real_distribution<float> u(-0.7f, 0.7f);
+    for (int i = 0; i < 44100 / 5; i++)
+        n.mono.push_back(u(rng) * static_cast<float>(1.0 - i / (44100.0 / 5)));
+    n.mono.resize(44100, 0.0f);
+    o.drum = true;
+    CHECK(wavsample::Convert(n, o, r, err));
+    CHECK(r.sample.Ticks[0].Mixer_Noise && !r.sample.Ticks[0].Mixer_Ton);
+    CHECK(r.sample.Ticks[0].Add_to_Envelope_or_Noise <= 3);  // white noise at 44.1 kHz: the brightest periods
+    CHECK(r.sample.Length < 14);
+    CHECK_EQ(r.sample.Ticks[r.sample.Length - 1].Amplitude, 0);
+    CHECK_EQ(r.sample.Loop, r.sample.Length - 1);
+    // the .vts text reads back
+    const std::string text = wavsample::ToVts(r.sample);
+    CHECK(text.rfind("[Sample]\n", 0) == 0);
+
+    // silence: an error
+    wavsample::Audio quiet;
+    quiet.mono.assign(1000, 0.0f);
+    CHECK(!wavsample::Convert(quiet, o, r, err));
+}
+
 int main()
 {
     const midiimport::Library lib = TheLibrary();
@@ -431,6 +497,7 @@ int main()
     testDrumsAndTempo(lib);
     testPatternsAndChips(lib);
     testSuggest();
+    testWavToSample();
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }
