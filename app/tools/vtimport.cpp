@@ -7,7 +7,7 @@
 //       File > Exports > MIDI File: what the hardware output's notes mode sends.
 //   vtimport vt2wav <song> <out.wav>
 //       File > Export to WAV (16-bit stereo, 44100 Hz, YM).
-//   vtimport midi2wav <in.mid> <out.wav> --ini <MidiImport.ini> --samples <dir> [--chips N] [--vt2 out.vt2]
+//   vtimport midi2wav <in.mid> <out.wav> --ini <MidiImport.ini> --samples <dir> [--chips N] [--only 4,9] [--vt2 out.vt2]
 //       File > Import MIDI with the dialog's suggestions, rendered to WAV
 //       (16-bit stereo, 44100 Hz, YM, as File > Export to WAV).
 #include "export/Exporters.h"
@@ -88,7 +88,7 @@ int Midi2Wav(int argc, char** argv)
 {
     if (argc < 4)
         return 2;
-    std::string ini, samples, vt2;
+    std::string ini, samples, vt2, only;  // only: MIDI channels (1-based, "4,9") to import
     int chips = 0;
     for (int i = 4; i < argc; i++) {
         if (!std::strcmp(argv[i], "--ini") && i + 1 < argc)
@@ -99,6 +99,8 @@ int Midi2Wav(int argc, char** argv)
             chips = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--vt2") && i + 1 < argc)
             vt2 = argv[++i];
+        else if (!std::strcmp(argv[i], "--only") && i + 1 < argc)
+            only = argv[++i];
     }
     midi::File file;
     midiimport::Library lib;
@@ -107,7 +109,20 @@ int Midi2Wav(int argc, char** argv)
         std::fprintf(stderr, "%s\n", err.c_str());
         return 1;
     }
-    const midiimport::Analysis a = midiimport::Analyse(file);
+    midiimport::Analysis a = midiimport::Analyse(file);
+    if (!only.empty()) {
+        // just those channels, with AY channels enough for their chords
+        std::vector<midiimport::ChannelInfo> kept;
+        int voices = 0;
+        for (const midiimport::ChannelInfo& c : a.channels)
+            if (("," + only + ",").find("," + std::to_string(c.channel + 1) + ",") != std::string::npos) {
+                kept.push_back(c);
+                voices += c.drums ? 1 : std::min(std::max(c.maxPolyphony, 1), 3);
+            }
+        a.channels = kept;
+        if (chips <= 0)
+            chips = std::clamp((voices + 2) / 3, 1, 3);
+    }
     if (chips <= 0)  // the dialog's first suggestion
         chips = std::clamp((static_cast<int>(a.channels.size()) + 2) / 3, 1, 3);
     midiimport::Options o;
@@ -202,7 +217,7 @@ int main(int argc, char** argv)
     if (rc == 2)
         std::fprintf(stderr,
                      "usage: vtimport wav2vts <in.wav> <out.vts> [--note C-4] [--drum] [--vibrato cents:cycle:onset]\n"
-                     "       vtimport midi2wav <in.mid> <out.wav> --ini <ini> --samples <dir> [--chips N] [--vt2 out.vt2]\n"
+                     "       vtimport midi2wav <in.mid> <out.wav> --ini <ini> --samples <dir> [--chips N] [--only 4,9] [--vt2 out.vt2]\n"
                      "       vtimport vt2mid <song> <out.mid>\n"
                      "       vtimport vt2wav <song> <out.wav>\n");
     return rc;
