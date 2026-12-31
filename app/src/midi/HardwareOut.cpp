@@ -151,8 +151,10 @@ double NotesMapper::PitchOf(int period, int clockHz)
     return 69.0 + 12.0 * std::log2(hz / 440.0);
 }
 
-void NotesMapper::SetOptions(int deviceClockHz, int octaveOffset, bool setMonoMode, bool sendNoise, bool sendEnvelope)
+void NotesMapper::SetOptions(int deviceClockHz, int octaveOffset, bool setMonoMode, bool sendNoise, bool sendEnvelope,
+                             bool ayVoiceControls)
 {
+    ayVoiceControls_ = ayVoiceControls;
     deviceClockHz_ = deviceClockHz;
     octaveOffset_ = octaveOffset;
     setMonoMode_ = setMonoMode;
@@ -164,6 +166,8 @@ void NotesMapper::Reset()
 {
     voices_ = {};
     noiseCC_ = envFreqCC_ = -1;
+    chipNoise_ = {-1, -1, -1};
+    chipEnvPeriod_ = {-1, -1, -1};
 }
 
 void NotesMapper::Start(const Send& send)
@@ -221,6 +225,11 @@ void NotesMapper::Panic(const Send& send)
     Reset();
 }
 
+// The firmwares play notes 23 (B0) .. 108 (C8): others are moved by octaves,
+// which can make a new note the held one's number (and a legato Note Off then
+// stops it). Notes stay inside; the bend (+-2) reaches past the ends.
+constexpr int DeviceNoteMin = 23, DeviceNoteMax = 108;
+
 void NotesMapper::Process(const ChipFrame& f, const Send& send)
 {
     if (f.chip > 2)
@@ -271,17 +280,54 @@ void NotesMapper::Process(const ChipFrame& f, const Send& send)
         const bool noiseOn = (mixer & (8 << k)) == 0;
         if (level > 0 && noiseOn)
             noiseInUse = true;
-        if (envMode && (toneOn || noiseOn))
+        if (envMode && (toneOn || noiseOn || ayVoiceControls_))
             envInUse = true;
 
-        // Only tone is a note; noise-only channels (drums) and silent ones are
-        // not. (The register stream is for those.)
-        const bool sounding = toneOn && level > 0 && period > 0 && !f.release[k];
+        // Without the AY voice controls only tone is a note; noise-only
+        // channels (drums) and silent ones are not. With them a voice sounds
+        // with tone, noise or the envelope: its mixer and level say how.
+        const bool sounding = ayVoiceControls_
+                                  ? level > 0 && (toneOn || noiseOn || envMode) && (period > 0 || !toneOn) && !f.release[k]
+                                  : toneOn && level > 0 && period > 0 && !f.release[k];
         if (!sounding) {
             if (v.note >= 0) {
                 noteOff(ch, v.note);
                 v.note = -1;
             }
+            continue;
+        }
+
+        if (ayVoiceControls_) {
+            // CC 112 and 113 before the note, so it starts as it should sound
+            const int mix = (toneOn ? 1 : 0) | (noiseOn ? 2 : 0) | (envMode ? 4 : 0);
+            if (mix != v.mixer) {
+                cc(ch, 112, mix);
+                v.mixer = mix;
+            }
+            if (level != v.level) {
+                cc(ch, 113, level);
+                v.level = level;
+            }
+            // noise only: the period isn't heard; the note held (or a C) gates it
+            const double pitch = toneOn && period > 0 ? PitchOf(period, f.moduleClockHz) + 12.0 * octaveOffset_
+                                 : v.note >= 0       ? v.note
+                                                     : 60.0;
+            const bool inReach = v.note >= 0 && std::abs(pitch - v.note) <= 2.0;
+            if (v.note >= 0 && inReach && !f.trigger[k]) {
+                bendTo(ch, v, pitch, v.note);
+                continue;
+            }
+            const int note = clampInt(std::llround(pitch), DeviceNoteMin, DeviceNoteMax);
+            if (v.note >= 0 && f.trigger[k]) {
+                noteOff(ch, v.note);
+                v.note = -1;
+            }
+            bendTo(ch, v, pitch, note);
+            noteOn(ch, note, 127);
+            v.velocity = 127;
+            if (v.note >= 0 && v.note != note)
+                noteOff(ch, v.note);
+            v.note = note;
             continue;
         }
 
@@ -312,7 +358,7 @@ void NotesMapper::Process(const ChipFrame& f, const Send& send)
             continue;
         }
 
-        const int note = clampInt(std::llround(pitch), 0, 127);
+        const int note = clampInt(std::llround(pitch), DeviceNoteMin, DeviceNoteMax);
         const Loudness loud = LoudnessFor(level);
         if (v.note >= 0 && f.trigger[k]) {
             // a new note on the row: restart it
@@ -329,6 +375,29 @@ void NotesMapper::Process(const ChipFrame& f, const Send& send)
     }
 
     const int base = f.chip * 3;
+    if (ayVoiceControls_) {
+        // this chip's noise and envelope (CC 114-117, on its first channel)
+        const size_t c = f.chip;
+        if (noiseInUse) {
+            const int n = RescalePeriod(r[6] & 0x1F, f.moduleClockHz, deviceClockHz_, 31);
+            if (n != chipNoise_[c]) {
+                cc(base, 114, n);
+                chipNoise_[c] = n;
+            }
+        }
+        if (envInUse) {
+            const int e = RescalePeriod(r[11] | (r[12] << 8), f.moduleClockHz, deviceClockHz_, 16383);
+            if (e != chipEnvPeriod_[c]) {
+                cc(base, 115, e >> 7);
+                cc(base, 116, e & 0x7F);
+                chipEnvPeriod_[c] = e;
+            }
+        }
+        // R13 restarts the envelope: only when the player wrote it
+        if (f.envWritten)
+            cc(base, 117, r[13] & 0x0F);
+        return;
+    }
     if (sendNoise_ && noiseInUse) {
         // CC 17: noise = value * 31 / 127; the smallest value that gives n
         const int n = RescalePeriod(r[6] & 0x1F, f.moduleClockHz, deviceClockHz_, 31);
@@ -414,7 +483,7 @@ bool HardwareOut::Configure(const HardwareConfig& config, std::string& error)
         config_.threaded = false;
 #endif
         notes_.SetOptions(config_.deviceClockHz, config_.octaveOffset, config_.setMonoMode, config_.sendNoise,
-                          config_.sendEnvelope);
+                          config_.sendEnvelope, config_.ayVoiceControls);
         notes_.Reset();
         lastError_.clear();
 

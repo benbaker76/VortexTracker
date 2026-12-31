@@ -188,7 +188,7 @@ struct NotesRig {
     hw::NotesMapper m;
     std::vector<Bytes> out;
     hw::NotesMapper::Send send = [this](const uint8_t* b, size_t n) { out.emplace_back(b, b + n); };
-    NotesRig() { m.SetOptions(500000, 0, true, true, false); }
+    explicit NotesRig(bool ay = false) { m.SetOptions(500000, 0, true, true, false, ay); }
     void run(const hw::ChipFrame& f)
     {
         out.clear();
@@ -901,6 +901,67 @@ void testSerialList()
 
 } // namespace
 
+// the AY voice controls (CC 112-117): mixer, exact level, the chip's noise and envelope
+void testAyVoiceControls()
+{
+    NotesRig r(true);
+    auto ccSent = [&](int ch, int n) -> int {
+        for (const auto& b : r.out)
+            if (b[0] == (0xB0 | ch) && b[1] == n)
+                return b[2];
+        return -1;
+    };
+    // tone + noise on A at level 3 (unreachable by velocity), noise period 9
+    hw::ChipFrame f = toneFrame(60.0, 3, true);
+    f.regs[7] = 0x36;  // tone A and noise A on
+    f.regs[6] = 9;
+    r.run(f);
+    CHECK_EQ(ccSent(0, 112), 3);
+    CHECK_EQ(ccSent(0, 113), 3);
+    CHECK_EQ(ccSent(0, 114), hw::RescalePeriod(9, 1750000, 500000, 31));
+    CHECK_EQ(ccSent(0, 7), -1);        // no expression games: the level is exact
+    CHECK_EQ(ccSent(0, 17), -1);       // CC 17 writes all chips: not with CC 114
+    CHECK(r.count(0x90) == 1);
+    // the same again: nothing new
+    f.trigger[0] = false;
+    r.run(f);
+    CHECK(r.out.empty() || (r.out.size() == 1 && r.out[0][0] == 0xE0));
+    // level 2, then noise only (drums): still a note
+    f.regs[8] = 2;
+    r.run(f);
+    CHECK_EQ(ccSent(0, 113), 2);
+    f.regs[7] = 0x37;  // noise A only
+    r.run(f);
+    CHECK_EQ(ccSent(0, 112), 2);
+    CHECK_EQ(r.count(0x80), 0);        // still held
+    // the envelope as A's volume: CC 112 bit 4, the period (CC 115/116) and the shape (CC 117)
+    f.regs[7] = 0x3E;
+    f.regs[8] = 0x10;
+    f.regs[11] = 0x34;
+    f.regs[12] = 0x01;  // 0x134 at 1.75 MHz
+    f.regs[13] = 12;
+    f.envWritten = true;
+    r.run(f);
+    CHECK_EQ(ccSent(0, 112), 5);
+    const int e = hw::RescalePeriod(0x134, 1750000, 500000, 16383);
+    CHECK_EQ(ccSent(0, 115), e >> 7);
+    CHECK_EQ(ccSent(0, 116), e & 0x7F);
+    CHECK_EQ(ccSent(0, 117), 12);
+    CHECK_EQ(ccSent(0, 75), -1);
+    f.envWritten = false;
+    r.run(f);
+    CHECK_EQ(ccSent(0, 117), -1);      // R13 not written: no restart
+    // chip 2's noise goes to its own first channel (6)
+    hw::ChipFrame g = frame(2, 0, {});
+    g.regs[7] = 0x37;
+    g.regs[8] = 9;
+    g.regs[6] = 20;
+    g.trigger[0] = true;
+    r.run(g);
+    CHECK(ccSent(6, 114) >= 0);
+    CHECK_EQ(ccSent(6, 112), 2);
+}
+
 int main(int argc, char** argv)
 {
     std::string dir = argc > 1 ? argv[1] : VT_TEST_MODULES;
@@ -909,6 +970,7 @@ int main(int argc, char** argv)
     testPacket();
     testPitch();
     testNotes();
+    testAyVoiceControls();
     testTiming();
     testThreaded();
     testSerialList();

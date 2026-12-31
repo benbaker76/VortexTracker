@@ -90,6 +90,11 @@ struct HardwareConfig {
     bool setMonoMode = true;       // send CC 70 = MONO on start (the channel mapping needs it)
     bool sendNoise = true;         // CC 17 when a channel uses noise
     bool sendEnvelope = false;     // CC 74/75 when a channel uses the hardware envelope (SID-mode CCs on the device)
+    // the AY voice controls (CC 112-117, the TS-x3 firmware and the Pi3
+    // proposal): each voice's mixer and exact level, each chip's noise and
+    // envelope, so noise, buzz basses and quiet levels come out as the module
+    // has them. A device without them ignores them (CC 17, 74, 75 are then not sent).
+    bool ayVoiceControls = true;
 
     // Timing
     int latencyMs = 0;             // hold everything back this much more (device / USB latency)
@@ -139,7 +144,8 @@ class NotesMapper {
 public:
     using Send = std::function<void(const uint8_t* bytes, size_t size)>;
 
-    void SetOptions(int deviceClockHz, int octaveOffset, bool setMonoMode, bool sendNoise, bool sendEnvelope);
+    void SetOptions(int deviceClockHz, int octaveOffset, bool setMonoMode, bool sendNoise, bool sendEnvelope,
+                    bool ayVoiceControls = true);
     void Start(const Send& send);            // 0xFA (+ CC 70 MONO), the voice settings' defaults (CC 14-16, 18-22)
     void Process(const ChipFrame& frame, const Send& send);
     void Stop(const Send& send);             // note offs, CC 123 on 0..8, 0xFC
@@ -166,12 +172,15 @@ private:
         int velocity = 127; // the held note's velocity
         int bend = 8192;    // last pitch bend sent
         int expr = 127;     // last CC 7 sent
+        int mixer = 1;      // last CC 112 sent (the device's default: tone only)
+        int level = 0;      // last CC 113 sent (0: the velocity's)
     };
     std::array<Voice, 9> voices_{};
     int noiseCC_ = -1, envFreqCC_ = -1;
+    std::array<int, 3> chipNoise_{-1, -1, -1}, chipEnvPeriod_{-1, -1, -1};  // CC 114, 115/116 sent
     int deviceClockHz_ = 2000000;
     int octaveOffset_ = 0;
-    bool setMonoMode_ = true, sendNoise_ = true, sendEnvelope_ = false;
+    bool setMonoMode_ = true, sendNoise_ = true, sendEnvelope_ = false, ayVoiceControls_ = true;
 };
 
 // --- the output ------------------------------------------------------------
