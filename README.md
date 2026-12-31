@@ -63,6 +63,12 @@ windows, editors, keys and options. On top of that it has a fresh coat of paint:
     (`MidiImportGM.ini`, made by `tools/make_gm_samples.py` with the
     `vtimport` tool's WAV-to-sample converter), and the drum channel.
 
+  * **AY mode:** a file in the YM2149 boards' MIDI (the YM2149F-Pi3's MONO
+    mode with the AY voice controls, CC 112-117, as File → Exports → MIDI
+    writes it) is recognised and imported as such: channels 1-9 are the
+    chips' voices, each note's tone, noise and envelope and its exact volume
+    come back, and the noise and envelope columns are filled in.
+
   Both `.ini` files can be edited to change the sounds without rebuilding.
   The window's choices are kept for the next import.
 * **Saves** PT3 and VT2.
