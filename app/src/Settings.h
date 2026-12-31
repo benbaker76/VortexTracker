@@ -25,6 +25,13 @@ struct Settings {
     bool followPlay = true;
     // the original's LoopMode: 0 off, 1 Loop (its default), 2 Loop All
     int loopMode = 1;
+    // [MidiImport]: File > Import MIDI's last choices (0: Auto where it has one)
+    struct {
+        int chips = 0, rowsPerBeat = 0, patternLength = 0, transpose = 0, arpeggioSpeed = 1;
+        int instruments = 0;   // 0 the original library (MidiImport.ini), 1 General MIDI (MidiImportGM.ini)
+        int drumChannel = 10;  // 1..16, 0 none
+        bool tempoChanges = true, velocity = true, noteOffs = true, arpeggios = true, pitchBend = true, modWheel = true;
+    } midiImport;
     // the browsers' user folders (C# SamplesQuickDir / OrnamentsQuickDir)
     std::string samplesUserDir, ornamentsUserDir;
     bool toolBars[3] = {true, true, true};

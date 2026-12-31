@@ -67,6 +67,22 @@ void Settings::Load()
         fontSize = std::clamp(ini.GetValue<int>("Editor", "FontSize", fontSize), 12, 40);
         followPlay = ini.GetValue<bool>("Editor", "FollowPlay", followPlay);
         loopMode = std::clamp(ini.GetValue<int>("Editor", "LoopMode", loopMode), 0, 2);
+        {
+            auto& m = midiImport;
+            m.chips = std::clamp(ini.GetValue<int>("MidiImport", "Chips", m.chips), 0, 3);
+            m.rowsPerBeat = std::clamp(ini.GetValue<int>("MidiImport", "RowsPerBeat", m.rowsPerBeat), 0, 16);
+            m.patternLength = std::clamp(ini.GetValue<int>("MidiImport", "PatternLength", m.patternLength), 0, 256);
+            m.transpose = std::clamp(ini.GetValue<int>("MidiImport", "Transpose", m.transpose), -24, 24);
+            m.arpeggioSpeed = std::clamp(ini.GetValue<int>("MidiImport", "ArpeggioSpeed", m.arpeggioSpeed), 1, 8);
+            m.instruments = std::clamp(ini.GetValue<int>("MidiImport", "Instruments", m.instruments), 0, 1);
+            m.drumChannel = std::clamp(ini.GetValue<int>("MidiImport", "DrumChannel", m.drumChannel), 0, 16);
+            m.tempoChanges = ini.GetValue<bool>("MidiImport", "TempoChanges", m.tempoChanges);
+            m.velocity = ini.GetValue<bool>("MidiImport", "Velocity", m.velocity);
+            m.noteOffs = ini.GetValue<bool>("MidiImport", "NoteOffs", m.noteOffs);
+            m.arpeggios = ini.GetValue<bool>("MidiImport", "Arpeggios", m.arpeggios);
+            m.pitchBend = ini.GetValue<bool>("MidiImport", "PitchBend", m.pitchBend);
+            m.modWheel = ini.GetValue<bool>("MidiImport", "ModWheel", m.modWheel);
+        }
         theme = ini.GetValue("Editor", "Theme", theme);
         plugins = ini.GetValue("Plugins", "Enabled", plugins);
         midiInput = ini.GetValue("MIDI", "Input", midiInput);
@@ -132,6 +148,22 @@ void Settings::Save() const
         ini.SetValue("Editor", "FontSize", fontSize);
         ini.SetValue("Editor", "FollowPlay", followPlay);
         ini.SetValue("Editor", "LoopMode", loopMode);
+        {
+            const auto& m = midiImport;
+            ini.SetValue("MidiImport", "Chips", m.chips);
+            ini.SetValue("MidiImport", "RowsPerBeat", m.rowsPerBeat);
+            ini.SetValue("MidiImport", "PatternLength", m.patternLength);
+            ini.SetValue("MidiImport", "Transpose", m.transpose);
+            ini.SetValue("MidiImport", "ArpeggioSpeed", m.arpeggioSpeed);
+            ini.SetValue("MidiImport", "Instruments", m.instruments);
+            ini.SetValue("MidiImport", "DrumChannel", m.drumChannel);
+            ini.SetValue("MidiImport", "TempoChanges", m.tempoChanges);
+            ini.SetValue("MidiImport", "Velocity", m.velocity);
+            ini.SetValue("MidiImport", "NoteOffs", m.noteOffs);
+            ini.SetValue("MidiImport", "Arpeggios", m.arpeggios);
+            ini.SetValue("MidiImport", "PitchBend", m.pitchBend);
+            ini.SetValue("MidiImport", "ModWheel", m.modWheel);
+        }
         ini.SetValue("Editor", "Theme", theme);
         ini.SetValue("Plugins", "Enabled", plugins);
         ini.SetValue("MIDI", "Input", midiInput);

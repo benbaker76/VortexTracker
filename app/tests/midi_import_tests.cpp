@@ -582,6 +582,87 @@ void testPitchBend(const midiimport::Library& lib)
     CHECK_EQ(At(m, 12, 0).AdditionalCommand.Number, 0);
 }
 
+void testOptions(const midiimport::Library& lib)
+{
+    // 3/4: patterns of whole bars, 60 rows at 4 rows a beat (5 bars of 12)
+    Track t;
+    t.meta(0, 0x58, {3, 2, 24, 8});
+    t.tempo(0, 500000);
+    t.note(0, 48, 0, 60);
+    t.on(96, 0, 60);
+    t.on(96, 0, 64);
+    t.on(96, 0, 67);
+    t.off(192, 0, 60);
+    t.off(192, 0, 64);
+    t.off(192, 0, 67);
+    t.tempo(384, 250000);
+    t.note(384, 96, 0, 62);
+    t.note(2880, 96, 0, 60);  // 30 beats in: past the first pattern
+    const midi::File f = Parsed(Smf(0, 96, {t}));
+    const midiimport::Analysis a = midiimport::Analyse(f);
+    CHECK_EQ(a.beatsPerBar, 3);
+    CHECK_EQ(a.beatUnit, 4);
+    CHECK_EQ(midiimport::BarPatternLength(a, 4), 60);
+    CHECK_EQ(midiimport::BarPatternLength(a, 8), 48);  // bars of 24: two
+    midiimport::Analysis six = a;
+    six.beatsPerBar = 6;
+    six.beatUnit = 8;
+    CHECK_EQ(midiimport::BarPatternLength(six, 4), 60);
+    midiimport::Options o;
+    o.source[0] = 0;
+    midiimport::Result r;
+    std::string err;
+    CHECK(midiimport::Convert(f, o, lib, r, err));
+    CHECK_EQ(r.patternLength, 60);
+    CHECK_EQ(r.modules[0]->Patterns[0]->Length, 60);
+    CHECK_EQ(At(*r.modules[0], 2, 0, 60).Note, -2);
+    CHECK_EQ(At(*r.modules[0], 16, 0, 60).AdditionalCommand.Number, 0xB);
+    CHECK_EQ(At(*r.modules[0], 120, 0, 60).Note, 36);
+    CHECK_EQ(r.modules[0]->Ornaments[1]->Length, 3);
+
+    // each off: no sound offs, no speed change, slower arpeggio, a set length
+    o.noteOffs = false;
+    o.tempoChanges = false;
+    o.arpeggioSpeed = 2;
+    o.patternLength = 32;
+    CHECK(midiimport::Convert(f, o, lib, r, err));
+    const vt::VTM& m = *r.modules[0];
+    CHECK_EQ(r.patternLength, 32);
+    CHECK_EQ(At(m, 2, 0, 32).Note, -1);
+    CHECK_EQ(At(m, 16, 0, 32).AdditionalCommand.Number, 0);
+    CHECK_EQ(m.Ornaments[1]->Length, 6);
+    CHECK_EQ(m.Ornaments[1]->Offsets[1], 0);
+    CHECK_EQ(m.Ornaments[1]->Offsets[2], 4);
+
+    // chords off: the top note
+    o.chordsAsArpeggios = false;
+    CHECK(midiimport::Convert(f, o, lib, r, err));
+    CHECK_EQ(At(*r.modules[0], 4, 0, 32).Note, 43);
+    CHECK_EQ(At(*r.modules[0], 4, 0, 32).Ornament, 0);
+}
+
+void testBendAndWheelOff(const midiimport::Library& lib)
+{
+    Track t;
+    t.program(0, 0, 80);
+    t.ev(0, 0xE0, 0, 32);  // a semitone down
+    t.on(0, 0, 62);
+    t.ev(48, 0xE0, 0, 64);  // back
+    t.ev(48, 0xB0, 1, 64);  // the mod wheel up
+    t.off(192, 0, 62);
+    const midi::File f = Parsed(Smf(0, 96, {t}));
+    midiimport::Options o;
+    o.source[0] = 0;
+    o.pitchBend = false;
+    o.modWheel = false;
+    midiimport::Result r;
+    std::string err;
+    CHECK(midiimport::Convert(f, o, lib, r, err));
+    CHECK_EQ(At(*r.modules[0], 0, 0).Note, 38);  // the real note
+    CHECK_EQ(At(*r.modules[0], 0, 0).AdditionalCommand.Number, 0);
+    CHECK(!r.modules[0]->Samples[2]);  // no vibrato variant
+}
+
 int main()
 {
     const midiimport::Library lib = TheLibrary();
@@ -595,6 +676,8 @@ int main()
     testWavToSample();
     testVibrato(lib);
     testPitchBend(lib);
+    testOptions(lib);
+    testBendAndWheelOff(lib);
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }

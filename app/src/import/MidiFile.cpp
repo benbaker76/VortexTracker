@@ -70,6 +70,12 @@ void ReadTrack(Reader r, uint16_t track, File& file)
                 e.value = static_cast<int32_t>((d[0] << 16) | (d[1] << 8) | d[2]);
                 if (e.value > 0)
                     file.events.push_back(e);
+            } else if (type == 0x58 && len >= 2) {
+                e.type = EventType::TimeSignature;
+                e.a = d[0];
+                e.b = d[1];
+                if (e.a > 0 && e.b < 8)
+                    file.events.push_back(e);
             } else if (type == 0x03 || type == 0x06) {
                 e.type = type == 0x03 ? EventType::TrackName : EventType::Marker;
                 e.text.assign(reinterpret_cast<const char*>(d), len);

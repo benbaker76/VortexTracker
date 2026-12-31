@@ -19,6 +19,7 @@ enum class EventType : uint8_t {
     Program,        // a: program
     PitchBend,      // value: -8192..8191
     Tempo,          // value: microseconds a quarter note
+    TimeSignature,  // a: numerator, b: the denominator's power of two (3, 3: 3/8)
     TrackName,      // text
     Marker,         // text (also lyrics and cue points are left out)
 };

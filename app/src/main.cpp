@@ -895,18 +895,20 @@ void ImportMidi(App& app, const std::string& path)
         SetStatus(app, "Could not import " + path + ": " + error);
         return;
     }
-    const midiimport::Analysis analysis = midiimport::Analyse(*file);
-    if (analysis.channels.empty()) {
+    if (midiimport::Analyse(*file).channels.empty()) {
         SetStatus(app, "Could not import " + path + ": it plays no notes.");
         return;
     }
     const std::string name = std::filesystem::path(path).filename().string();
-    dialogs::ShowMidiImport(name, analysis, [&app, file, path, name](const midiimport::Options& chosen) {
+    dialogs::ShowMidiImport(
+        name, [file](int drumChannel) { return midiimport::Analyse(*file, drumChannel); },
+        [&app, file, path, name](const midiimport::Options& chosen) {
         midiimport::Options o = chosen;
         o.title = std::filesystem::path(path).stem().string();
         midiimport::Library library;
         std::string err;
-        if (!library.Load(DataDir() + "/MidiImport.ini", DataDir() + "/Samples", err)) {
+        const std::string ini = o.instruments == 1 ? "/MidiImportGM.ini" : "/MidiImport.ini";
+        if (!library.Load(DataDir() + ini, DataDir() + "/Samples", err)) {
             SetStatus(app, "Could not import " + name + ": " + err);
             return;
         }
@@ -928,7 +930,7 @@ void ImportMidi(App& app, const std::string& path)
         UpdateRecent(app);
         std::string status = "Imported " + name + ": " + std::to_string(chips) + (chips > 1 ? " chips, " : " chip, ") +
                              std::to_string(positions) + " positions, " + std::to_string(r.rowsPerBeat) +
-                             " rows a beat, speed " + std::to_string(r.speed) + " (" +
+                             " rows a beat, patterns of " + std::to_string(r.patternLength) + ", speed " + std::to_string(r.speed) + " (" +
                              std::to_string(static_cast<int>(std::lround(bpm))) + " BPM)";
         if (r.droppedNotes)
             status += "; " + std::to_string(r.droppedNotes) + " notes left out (more at once than channels)";

@@ -43,15 +43,22 @@ struct Analysis {
     double bpm = 120;  // the first tempo
     double seconds = 0;
     int suggestedRowsPerBeat = 4;
+    int beatsPerBar = 4, beatUnit = 4;  // the first time signature (4/4 without one)
     std::string title;  // the first track's name
     std::vector<ChannelInfo> channels;  // the channels that play notes, in channel order
 };
 
 struct Options {
-    int rowsPerBeat = 0;  // 0: the analysis's suggestion
-    int patternLength = 64;
+    int rowsPerBeat = 0;     // 0: the analysis's suggestion (rows a quarter note; PPQ / rows is the import's PPQ)
+    int patternLength = 0;   // 0: whole bars of the time signature, up to 64 rows
+    bool tempoChanges = true;  // B commands where the tempo changes (else the first tempo throughout)
     bool velocity = true;
-    bool chordsAsArpeggios = true;
+    bool noteOffs = true;      // a sound off (R--) where a note ends before the next (else it rings on)
+    bool chordsAsArpeggios = true;  // else the top note (a bass's lowest)
+    int arpeggioSpeed = 1;     // ticks each chord note plays in the ornament
+    bool pitchBend = true;     // bends and scoops as tone slides
+    bool modWheel = true;      // the mod wheel (CC1) as a vibrato
+    int instruments = 0;       // the sample set: 0 the original library, 1 General MIDI (the host picks the .ini)
     int drumChannel = 9;  // General MIDI's channel 10; -1 none
     int transpose = 0;    // semitones
     // a MIDI channel (0..15) for each AY channel (chip * 3 + channel), -1 none
@@ -77,6 +84,9 @@ struct Library {
 };
 
 Analysis Analyse(const midi::File& file, int drumChannel = 9);
+// Whole bars of the time signature at `rowsPerBeat`, up to 64 rows (4/4 at 4
+// rows a beat: 64; 3/4: 60; 6/8: 60).
+int BarPatternLength(const Analysis& analysis, int rowsPerBeat);
 // The AY channels for `chips` chips: drums, bass and the busiest parts
 // first; spare channels to the most polyphonic parts.
 std::array<int, Slots> Suggest(const Analysis& analysis, int chips);
@@ -84,6 +94,7 @@ std::array<int, Slots> Suggest(const Analysis& analysis, int chips);
 struct Result {
     std::vector<std::unique_ptr<vt::VTM>> modules;  // one a chip
     int rowsPerBeat = 4;
+    int patternLength = 64;
     int speed = 6;
     int droppedNotes = 0;
     int chords = 0;  // arpeggio ornaments made

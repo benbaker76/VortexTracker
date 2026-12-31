@@ -398,6 +398,12 @@ Analysis Analyse(const midi::File& file, int drumChannel)
             a.title = Trim(n);
             break;
         }
+    for (const midi::Event& e : file.events)
+        if (e.type == midi::EventType::TimeSignature) {
+            a.beatsPerBar = e.a;
+            a.beatUnit = 1 << e.b;
+            break;
+        }
     const std::vector<Note> notes = Notes(file);
     uint64_t last = 0;
     std::array<ChannelInfo, 16> ch{};
@@ -450,6 +456,15 @@ Analysis Analyse(const midi::File& file, int drumChannel)
     }
     a.seconds = tempo.Seconds(last);
     return a;
+}
+
+int BarPatternLength(const Analysis& a, int rowsPerBeat)
+{
+    // a bar's rows: its beats in quarter notes, times the rows a quarter
+    const int bar = std::max(1, static_cast<int>(std::lround(a.beatsPerBar * 4.0 / std::max(1, a.beatUnit) * rowsPerBeat)));
+    if (bar >= 64)
+        return std::min(bar, vt::MaxPatternLength);
+    return bar * (64 / bar);
 }
 
 std::array<int, Slots> Suggest(const Analysis& analysis, int chips)
@@ -546,6 +561,8 @@ bool Convert(const midi::File& file, const Options& options, const Library& libr
             speeds.back().second = s;
         else if (speeds.empty() || speeds.back().second != s)
             speeds.push_back({row, s});
+        if (!options.tempoChanges)
+            break;  // the first tempo throughout
     }
     result.speed = speeds.front().second;
 
@@ -631,7 +648,7 @@ bool Convert(const midi::File& file, const Options& options, const Library& libr
                     end = row + 1;
                 } else {
                     c.sample = library.ForProgram(n.program);
-                    if (n.modulation > 0)  // the mod wheel up: the sample with a vibrato
+                    if (options.modWheel && n.modulation > 0)  // the mod wheel up: the sample with a vibrato
                         c.sample += VibratoSuffix;
                     if (last && options.chordsAsArpeggios) {
                         // this voice plays the rest as an arpeggio, from the lowest
@@ -660,8 +677,8 @@ bool Convert(const midi::File& file, const Options& options, const Library& libr
                     // starts, then tone slides (1xx down, 2xx up, a tick
                     // apart) to each row's bent pitch, 1 00 where it stops
                     const int key = c.chord.empty() ? n.key : c.note + 24 - options.transpose;
-                    const double bend0 = bends.At(channel, n.start);
-                    if (std::abs(bend0) >= 0.05 || bends.Moves(channel, n.start, n.end)) {
+                    const double bend0 = options.pitchBend ? bends.At(channel, n.start) : 0.0;
+                    if (options.pitchBend && (std::abs(bend0) >= 0.05 || bends.Moves(channel, n.start, n.end))) {
                         const int startKey = key + static_cast<int>(std::lround(bend0));
                         c.note = VtNote(startKey, options.transpose);
                         const double p0 = chipFreq / 16.0 / wavsample::NoteFrequency(c.note);
@@ -699,7 +716,7 @@ bool Convert(const midi::File& file, const Options& options, const Library& libr
             for (size_t j = 0; j < list.size(); j++) {
                 cells[static_cast<size_t>(slot)].push_back(list[j]->cell);
                 maxRow = std::max(maxRow, list[j]->cell.row);
-                if (drums)
+                if (drums || !options.noteOffs)
                     continue;
                 const int next = j + 1 < list.size() ? list[j + 1]->cell.row : INT_MAX;
                 if (list[j]->end < next) {
@@ -714,7 +731,9 @@ bool Convert(const midi::File& file, const Options& options, const Library& libr
     }
 
     // the length: whole patterns, at most 256 positions
-    const int length = std::clamp(options.patternLength, 1, vt::MaxPatternLength);
+    const int length = std::clamp(options.patternLength > 0 ? options.patternLength : BarPatternLength(analysis, rpb), 1,
+                                  vt::MaxPatternLength);
+    result.patternLength = length;
     int rows = maxRow + 1;
     int positions = (rows + length - 1) / length;
     if (positions > vt::MaxPositionCount) {
@@ -856,9 +875,12 @@ bool Convert(const midi::File& file, const Options& options, const Library& libr
             m->Samples[i + 1] = std::make_unique<vt::Sample>(*samples[i]);
         for (size_t i = 0; i < chordShapes.size(); i++) {
             auto o = std::make_unique<vt::Ornament>();
-            for (size_t j = 0; j < chordShapes[i].size(); j++)
-                o->Offsets[j] = chordShapes[i][j];
-            o->Length = static_cast<int>(chordShapes[i].size());
+            const int hold = std::clamp(options.arpeggioSpeed, 1, 8);
+            int len = 0;
+            for (int8_t off : chordShapes[i])
+                for (int h = 0; h < hold; h++)
+                    o->Offsets[static_cast<size_t>(len++)] = off;
+            o->Length = len;
             o->Loop = 0;
             m->Ornaments[i + 1] = std::move(o);
         }
