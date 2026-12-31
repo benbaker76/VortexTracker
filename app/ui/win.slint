@@ -521,6 +521,8 @@ export component WinComboBox inherits Rectangle {
     in property <[string]> model;
     in-out property <int> current-index;
     in property <bool> bold;
+    // controlled: `current-index` follows a model; a pick only reports it
+    in property <bool> controlled;
     callback selected(int);
     height: 21px;
     background: ta.has-hover ? Win.hover : Win.window;
@@ -560,7 +562,7 @@ export component WinComboBox inherits Rectangle {
                     }
                     ita := TouchArea {
                         clicked => {
-                            root.current-index = i;
+                            if !root.controlled { root.current-index = i; }
                             root.selected(i);
                         }
                     }

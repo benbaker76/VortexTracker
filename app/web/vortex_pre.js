@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   var DIR = '/vortex', SONGS = '/vortex/Songs';
-  var MODULE_EXT = /\.(vt2|pt3|pt2|pt1|stc|stp|sqt|asc|psc|psm|fls|ftc|gtr|fxm|ay|txt)$/i;
+  var MODULE_EXT = /\.(vt2|pt3|pt2|pt1|stc|stp|sqt|asc|psc|psm|fls|ftc|gtr|fxm|ay|txt|mid|midi|kar|rmi)$/i;
   var params = new URLSearchParams(location.search);
   var $ = function (id) { return document.getElementById(id); };
 

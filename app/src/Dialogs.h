@@ -8,6 +8,7 @@
 #pragma once
 
 #include "export/Exporters.h"
+#include "import/MidiImport.h"
 
 #include <functional>
 #include <string>
@@ -105,6 +106,11 @@ void ShowExportWav(bool selection, std::function<void(const exporters::WavOption
 void ShowExportZx(std::function<void(const exporters::ZxOptions&)> accepted);
 // UnloopForm. On OK, `accepted` gets the count (0: till the end) and Calculate Slides.
 void ShowUnloop(std::function<void(int count, bool calcSlides)> accepted);
+// File > Import MIDI (MidiImportForm) for a file's `analysis`: the chips and
+// the MIDI channel each AY channel plays, suggested, then as the user picks.
+// On Import, `accepted` gets the options (the last ones are kept).
+void ShowMidiImport(const std::string& fileName, const midiimport::Analysis& analysis,
+                    std::function<void(const midiimport::Options&)> accepted);
 // AboutForm. `version` is VT_VERSION ("3.0.0").
 void ShowAbout(const std::string& version);
 

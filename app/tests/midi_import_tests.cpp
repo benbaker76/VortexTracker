@@ -1,0 +1,436 @@
+// app/src/import: the MIDI file reader and File > Import MIDI's conversion,
+// on MIDI files made here, with the real data/MidiImport.ini and samples.
+#include "import/MidiFile.h"
+#include "import/MidiImport.h"
+
+#include <vt/VTM.h>
+#include <vt/VTModule.h>
+
+#include <cstdio>
+#include <cstdlib>
+#include <sstream>
+#include <string>
+#include <vector>
+
+static int g_checks = 0, g_failed = 0;
+#define CHECK(c)                                                         \
+    do {                                                                 \
+        g_checks++;                                                      \
+        if (!(c)) {                                                      \
+            g_failed++;                                                  \
+            std::printf("%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, #c); \
+        }                                                                \
+    } while (0)
+#define CHECK_EQ(a, b)                                                                          \
+    do {                                                                                        \
+        g_checks++;                                                                             \
+        const long long va = static_cast<long long>(a), vb = static_cast<long long>(b);         \
+        if (va != vb) {                                                                         \
+            g_failed++;                                                                         \
+            std::printf("%s:%d: CHECK_EQ failed: %s (%lld) != %s (%lld)\n", __FILE__, __LINE__, #a, va, #b, vb); \
+        }                                                                                       \
+    } while (0)
+
+// ---- writing MIDI files --------------------------------------------------------------------
+
+struct Track {
+    std::vector<uint8_t> d;
+    uint32_t now = 0, last = 0;
+    bool running = false;  // use running status
+    uint8_t status = 0;
+
+    void delta(uint32_t at)
+    {
+        uint32_t v = at - last;
+        last = at;
+        uint8_t buf[5];
+        int n = 0;
+        buf[n++] = v & 0x7F;
+        while (v >>= 7)
+            buf[n++] = static_cast<uint8_t>(0x80 | (v & 0x7F));
+        while (n)
+            d.push_back(buf[--n]);
+    }
+    void ev(uint32_t at, uint8_t st, uint8_t a, int b = -1)
+    {
+        delta(at);
+        if (!running || st != status)
+            d.push_back(st);
+        status = st;
+        d.push_back(a);
+        if (b >= 0)
+            d.push_back(static_cast<uint8_t>(b));
+    }
+    void on(uint32_t at, int ch, int key, int vel = 100) { ev(at, static_cast<uint8_t>(0x90 | ch), static_cast<uint8_t>(key), vel); }
+    void off(uint32_t at, int ch, int key) { ev(at, static_cast<uint8_t>(0x80 | ch), static_cast<uint8_t>(key), 0); }
+    void note(uint32_t at, uint32_t len, int ch, int key, int vel = 100)
+    {
+        // callers give notes in time order and keep them from overlapping
+        on(at, ch, key, vel);
+        off(at + len, ch, key);
+    }
+    void program(uint32_t at, int ch, int p) { ev(at, static_cast<uint8_t>(0xC0 | ch), static_cast<uint8_t>(p)); }
+    void meta(uint32_t at, uint8_t type, const std::vector<uint8_t>& data)
+    {
+        delta(at);
+        d.push_back(0xFF);
+        d.push_back(type);
+        d.push_back(static_cast<uint8_t>(data.size()));
+        d.insert(d.end(), data.begin(), data.end());
+        status = 0;
+    }
+    void tempo(uint32_t at, int us) { meta(at, 0x51, {static_cast<uint8_t>(us >> 16), static_cast<uint8_t>(us >> 8), static_cast<uint8_t>(us)}); }
+    void name(const std::string& s) { meta(last, 0x03, std::vector<uint8_t>(s.begin(), s.end())); }
+};
+
+std::vector<uint8_t> Smf(int format, int ppq, std::vector<Track> tracks)
+{
+    std::vector<uint8_t> f = {'M', 'T', 'h', 'd', 0, 0, 0, 6, 0, static_cast<uint8_t>(format), 0,
+                              static_cast<uint8_t>(tracks.size()), static_cast<uint8_t>(ppq >> 8), static_cast<uint8_t>(ppq)};
+    for (Track& t : tracks) {
+        t.meta(t.last, 0x2F, {});
+        const uint32_t n = static_cast<uint32_t>(t.d.size());
+        f.insert(f.end(), {'M', 'T', 'r', 'k', static_cast<uint8_t>(n >> 24), static_cast<uint8_t>(n >> 16),
+                           static_cast<uint8_t>(n >> 8), static_cast<uint8_t>(n)});
+        f.insert(f.end(), t.d.begin(), t.d.end());
+    }
+    return f;
+}
+
+midi::File Parsed(const std::vector<uint8_t>& bytes)
+{
+    midi::File f;
+    std::string err;
+    CHECK(midi::Parse(bytes.data(), bytes.size(), f, err));
+    return f;
+}
+
+midiimport::Library TheLibrary()
+{
+    midiimport::Library lib;
+    std::string err;
+    if (!lib.Load(VT_DATA "/MidiImport.ini", VT_DATA "/Samples", err)) {
+        std::printf("%s\n", err.c_str());
+        std::exit(1);
+    }
+    return lib;
+}
+
+const vt::ChannelLine& At(const vt::VTM& m, int row, int ch, int length = 64)
+{
+    const int pos = row / length;
+    return m.Patterns[static_cast<size_t>(m.Positions.Value[static_cast<size_t>(pos)])]->Lines[static_cast<size_t>(row % length)].Channel[static_cast<size_t>(ch)];
+}
+
+// ---- the tests -----------------------------------------------------------------------------
+
+void testParser()
+{
+    Track t0;
+    t0.name("Song Title");
+    t0.tempo(0, 400000);  // 150 BPM
+    Track t1;
+    t1.running = true;
+    t1.name("Lead");
+    t1.program(0, 0, 80);
+    t1.note(0, 96, 0, 60);
+    t1.on(96, 0, 62, 90);
+    t1.ev(192, 0x90, 62, 0);  // a note on with velocity 0 ends it (running status)
+    const midi::File f = Parsed(Smf(1, 96, {t0, t1}));
+    CHECK_EQ(f.format, 1);
+    CHECK_EQ(f.tracks, 2);
+    CHECK_EQ(f.ppq, 96);
+    CHECK(f.trackNames[0] == "Song Title");
+    CHECK(f.trackNames[1] == "Lead");
+    int ons = 0, offs = 0, tempos = 0;
+    for (const midi::Event& e : f.events) {
+        ons += e.type == midi::EventType::NoteOn;
+        offs += e.type == midi::EventType::NoteOff;
+        if (e.type == midi::EventType::Tempo) {
+            tempos++;
+            CHECK_EQ(e.value, 400000);
+        }
+    }
+    CHECK_EQ(ons, 2);
+    CHECK_EQ(offs, 2);
+    CHECK_EQ(tempos, 1);
+    for (size_t i = 1; i < f.events.size(); i++)
+        CHECK(f.events[i - 1].tick <= f.events[i].tick);  // the tracks merged in time order
+
+    // not a MIDI file
+    midi::File bad;
+    std::string err;
+    const uint8_t junk[] = "hello, world, not midi";
+    CHECK(!midi::Parse(junk, sizeof junk, bad, err));
+    CHECK(!err.empty());
+}
+
+void testVolume()
+{
+    CHECK_EQ(midiimport::VolumeFor(127), 15);
+    CHECK_EQ(midiimport::VolumeFor(64), 11);
+    CHECK_EQ(midiimport::VolumeFor(32), 7);
+    CHECK_EQ(midiimport::VolumeFor(1), 1);
+    CHECK_EQ(midiimport::VolumeFor(0), 1);
+}
+
+void testMelody(const midiimport::Library& lib)
+{
+    Track t;
+    t.tempo(0, 500000);  // 120 BPM
+    t.program(0, 0, 80);  // Square Lead: family 10
+    t.note(0, 48, 0, 60, 127);    // C4, half a beat
+    t.note(96, 96, 0, 64, 64);    // E4, a beat
+    t.note(192, 192, 0, 67, 32);  // G4, two beats
+    const midi::File f = Parsed(Smf(0, 96, {t}));
+    const midiimport::Analysis a = midiimport::Analyse(f);
+    CHECK_EQ(a.channels.size(), 1);
+    CHECK_EQ(a.channels[0].notes, 3);
+    CHECK_EQ(a.channels[0].program, 80);
+    CHECK_EQ(a.channels[0].maxPolyphony, 1);
+    CHECK_EQ(a.suggestedRowsPerBeat, 4);
+    CHECK(std::abs(a.bpm - 120) < 0.01);
+    CHECK(std::abs(a.seconds - 2.0) < 0.01);
+
+    midiimport::Options o;
+    o.source[0] = 0;
+    midiimport::Result r;
+    std::string err;
+    CHECK(midiimport::Convert(f, o, lib, r, err));
+    CHECK_EQ(r.modules.size(), 1);
+    const vt::VTM& m = *r.modules[0];
+    CHECK_EQ(r.rowsPerBeat, 4);
+    CHECK_EQ(r.speed, 6);  // 48.828 Hz x 60 / (120 x 4) = 6.1
+    CHECK_EQ(m.InitialDelay, 6);
+    CHECK(m.NoteTable == vt::NoteTableType::ASM);
+    // C4 is VT's C-4 (36), at rows 0, 4, 8
+    CHECK_EQ(At(m, 0, 0).Note, 36);
+    CHECK_EQ(At(m, 0, 0).Volume, 15);
+    CHECK_EQ(At(m, 0, 0).Envelope, 15);
+    CHECK_EQ(At(m, 0, 0).Sample, 1);
+    CHECK_EQ(At(m, 2, 0).Note, -2);  // C4 ends half way: a sound off
+    CHECK_EQ(At(m, 4, 0).Note, 40);
+    CHECK_EQ(At(m, 4, 0).Volume, 11);
+    CHECK_EQ(At(m, 8, 0).Note, 43);
+    CHECK_EQ(At(m, 8, 0).Volume, 7);
+    CHECK_EQ(At(m, 16, 0).Note, -2);
+    CHECK_EQ(At(m, 3, 0).Note, -1);
+    CHECK(m.Samples[1] != nullptr);
+    CHECK(!m.Samples[2]);
+    // the song is 17 rows: one pattern of 17
+    CHECK_EQ(m.Positions.Length, 1);
+    CHECK_EQ(m.Patterns[0]->Length, 17);
+    // other channels empty
+    CHECK_EQ(At(m, 0, 1).Note, -1);
+    CHECK_EQ(At(m, 0, 2).Note, -1);
+
+    // without velocity: all at 15
+    o.velocity = false;
+    CHECK(midiimport::Convert(f, o, lib, r, err));
+    CHECK_EQ(At(*r.modules[0], 8, 0).Volume, 15);
+}
+
+void testChords(const midiimport::Library& lib)
+{
+    Track t;
+    t.program(0, 0, 0);
+    // a C major chord, a beat, then a G major one
+    t.on(0, 0, 60);
+    t.on(0, 0, 64);
+    t.on(0, 0, 67);
+    t.off(96, 0, 60);
+    t.off(96, 0, 64);
+    t.off(96, 0, 67);
+    t.on(96, 0, 67);
+    t.on(96, 0, 71);
+    t.on(96, 0, 74);
+    t.off(192, 0, 67);
+    t.off(192, 0, 71);
+    t.off(192, 0, 74);
+    const midi::File f = Parsed(Smf(0, 96, {t}));
+    CHECK_EQ(midiimport::Analyse(f).channels[0].maxPolyphony, 3);
+
+    // one AY channel: an arpeggio ornament from the root
+    midiimport::Options o;
+    o.source[0] = 0;
+    midiimport::Result r;
+    std::string err;
+    CHECK(midiimport::Convert(f, o, lib, r, err));
+    const vt::VTM& m = *r.modules[0];
+    CHECK_EQ(r.chords, 2);
+    CHECK_EQ(At(m, 0, 0).Note, 36);
+    CHECK_EQ(At(m, 0, 0).Ornament, 1);
+    CHECK_EQ(At(m, 4, 0).Note, 43);
+    CHECK_EQ(At(m, 4, 0).Ornament, 1);  // the same shape: the same ornament
+    CHECK(m.Ornaments[1] != nullptr);
+    CHECK_EQ(m.Ornaments[1]->Length, 3);
+    CHECK_EQ(m.Ornaments[1]->Offsets[0], 0);
+    CHECK_EQ(m.Ornaments[1]->Offsets[1], 4);
+    CHECK_EQ(m.Ornaments[1]->Offsets[2], 7);
+    CHECK(!m.Ornaments[2]);
+
+    // without arpeggios: the top note
+    o.chordsAsArpeggios = false;
+    CHECK(midiimport::Convert(f, o, lib, r, err));
+    CHECK_EQ(At(*r.modules[0], 0, 0).Note, 43);
+    CHECK_EQ(At(*r.modules[0], 0, 0).Ornament, 0);
+    CHECK_EQ(r.droppedNotes, 4);
+
+    // three AY channels on it: a note each, high to low
+    o.chordsAsArpeggios = true;
+    o.source = {0, 0, 0, -1, -1, -1, -1, -1, -1};
+    CHECK(midiimport::Convert(f, o, lib, r, err));
+    const vt::VTM& s = *r.modules[0];
+    CHECK_EQ(r.chords, 0);
+    CHECK_EQ(At(s, 0, 0).Note, 43);
+    CHECK_EQ(At(s, 0, 1).Note, 40);
+    CHECK_EQ(At(s, 0, 2).Note, 36);
+    CHECK_EQ(At(s, 4, 0).Note, 50);
+    CHECK_EQ(At(s, 4, 1).Note, 47);
+    CHECK_EQ(At(s, 4, 2).Note, 43);
+
+    // two AY channels: the top note, then the other two as an arpeggio
+    o.source = {0, 0, -1, -1, -1, -1, -1, -1, -1};
+    CHECK(midiimport::Convert(f, o, lib, r, err));
+    CHECK_EQ(At(*r.modules[0], 0, 0).Note, 43);
+    CHECK_EQ(At(*r.modules[0], 0, 1).Note, 36);
+    CHECK_EQ(At(*r.modules[0], 0, 1).Ornament, 1);
+    CHECK_EQ(r.modules[0]->Ornaments[1]->Offsets[1], 4);
+    CHECK_EQ(r.modules[0]->Ornaments[1]->Length, 2);
+}
+
+void testDrumsAndTempo(const midiimport::Library& lib)
+{
+    Track t;
+    t.tempo(0, 500000);
+    t.program(0, 1, 33);  // Fingered Bass
+    for (int beat = 0; beat < 8; beat++) {
+        const uint32_t at = static_cast<uint32_t>(beat * 96);
+        if (beat == 4)
+            t.tempo(at, 250000);  // 240 BPM from beat 4
+        t.on(at, 9, 36);
+        t.on(at, 9, 42);
+        t.on(at, 1, 36);
+        t.off(at + 48, 9, 36);
+        t.off(at + 48, 9, 42);
+        t.off(at + 48, 1, 36);
+    }
+    const midi::File f = Parsed(Smf(0, 96, {t}));
+    const midiimport::Analysis a = midiimport::Analyse(f);
+    CHECK_EQ(a.channels.size(), 2);
+    // the suggestion: melody (none but the bass here), bass, drums
+    const auto s = midiimport::Suggest(a, 1);
+    CHECK_EQ(s[0], 1);
+    CHECK_EQ(s[1], 9);
+    CHECK_EQ(s[2], -1);
+
+    midiimport::Options o;
+    o.source = {1, 9, -1, -1, -1, -1, -1, -1, -1};
+    midiimport::Result r;
+    std::string err;
+    CHECK(midiimport::Convert(f, o, lib, r, err));
+    const vt::VTM& m = *r.modules[0];
+    // the kick wins the drum channel; no sound offs for drums
+    const int kick = At(m, 0, 1).Sample;
+    CHECK_EQ(At(m, 0, 1).Note, 24);  // C-3, as MidiImport.ini says
+    CHECK_EQ(At(m, 2, 1).Note, -1);
+    CHECK(kick != At(m, 0, 0).Sample);
+    CHECK_EQ(At(m, 4, 1).Sample, kick);
+    // the bass: C2 is VT's C-2 (12), off after half a beat
+    CHECK_EQ(At(m, 0, 0).Note, 12);
+    CHECK_EQ(At(m, 2, 0).Note, -2);
+    // 240 BPM from row 16: speed 3, a B command on channel A
+    CHECK_EQ(r.speed, 6);
+    CHECK_EQ(At(m, 16, 0).AdditionalCommand.Number, 0xB);
+    CHECK_EQ(At(m, 16, 0).AdditionalCommand.Parameter, 3);
+    CHECK_EQ(At(m, 12, 0).AdditionalCommand.Number, 0);
+}
+
+void testPatternsAndChips(const midiimport::Library& lib)
+{
+    // the same bar 16 times: 4 rows a beat, 16 a bar, 64 a pattern; patterns 0..3 the same
+    Track t;
+    for (int bar = 0; bar < 16; bar++)
+        for (int beat = 0; beat < 4; beat++)
+            t.note(static_cast<uint32_t>((bar * 4 + beat) * 96), 48, 2, 60 + beat);
+    Track t2;  // a track of its own, after the first (format 1 stores parts so)
+    for (int i = 0; i < 16; i++)
+        t2.note(static_cast<uint32_t>(i * 384), 96, 3, 48);
+    const midi::File f = Parsed(Smf(1, 96, {t, t2}));
+    midiimport::Options o;
+    o.source = {2, -1, -1, 3, -1, -1, -1, -1, -1};  // the second chip's channel A
+    midiimport::Result r;
+    std::string err;
+    CHECK(midiimport::Convert(f, o, lib, r, err));
+    CHECK_EQ(r.modules.size(), 2);
+    for (const auto& m : r.modules) {
+        CHECK_EQ(m->Positions.Length, 4);
+        CHECK_EQ(m->Positions.Value[0], 0);
+        CHECK_EQ(m->Positions.Value[1], 0);  // shared
+        CHECK_EQ(m->Positions.Value[2], 0);
+        CHECK(m->Patterns[0] != nullptr);
+    }
+    // the last pattern ends the notes: 4 x 64 rows + the last sound off
+    CHECK_EQ(At(*r.modules[1], 0, 0).Note, 24);
+    CHECK_EQ(At(*r.modules[0], 0, 0).Note, 36);
+
+    // saved as .vt2 (the app's writer) and read back: the loader takes it
+    std::ostringstream out;
+    for (size_t i = 0; i < r.modules.size(); i++)
+        vt::VTModule::VTM2TextFile(out, *r.modules[i], i > 0, 3);
+    std::istringstream in(out.str());
+    vt::VTM back;
+    std::unique_ptr<vt::VTM> b2, b3;
+    CHECK_EQ(vt::VTM::LoadModuleFromText(in, back, b2, b3), 0);
+    CHECK(back.Patterns[0] != nullptr && back.Patterns[0]->Lines[0].Channel[0].Note == 36);
+    CHECK(b2 != nullptr && b2->Patterns[0]->Lines[0].Channel[0].Note == 24);
+    CHECK_EQ(back.InitialDelay, r.speed);
+    CHECK(back.Samples[1] != nullptr);
+
+    // no channels chosen
+    midiimport::Options none;
+    CHECK(!midiimport::Convert(f, none, lib, r, err));
+}
+
+void testSuggest()
+{
+    midiimport::Analysis a;
+    auto add = [&](int ch, int notes, int poly, double avg, int program, bool drums = false) {
+        midiimport::ChannelInfo c;
+        c.channel = ch;
+        c.notes = notes;
+        c.maxPolyphony = poly;
+        c.averageKey = avg;
+        c.program = program;
+        c.drums = drums;
+        a.channels.push_back(c);
+    };
+    add(0, 300, 1, 72, 80);   // lead
+    add(1, 200, 1, 36, 33);   // bass
+    add(2, 400, 3, 60, 0);    // piano chords
+    add(9, 900, 2, 40, 0, true);
+    const auto one = midiimport::Suggest(a, 1);
+    // the busiest non-drum, non-bass part, then the bass, then the drums
+    CHECK_EQ(one[0], 2);
+    CHECK_EQ(one[1], 1);
+    CHECK_EQ(one[2], 9);
+    const auto two = midiimport::Suggest(a, 2);
+    CHECK_EQ(two[3], 0);
+    // spare channels: the piano's other voices
+    CHECK_EQ(two[4], 2);
+    CHECK_EQ(two[5], 2);
+}
+
+int main()
+{
+    const midiimport::Library lib = TheLibrary();
+    testParser();
+    testVolume();
+    testMelody(lib);
+    testChords(lib);
+    testDrumsAndTempo(lib);
+    testPatternsAndChips(lib);
+    testSuggest();
+    std::printf("%d checks, %d failed\n", g_checks, g_failed);
+    return g_failed ? 1 : 0;
+}

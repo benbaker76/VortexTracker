@@ -85,6 +85,13 @@ void Song::New(int chips)
     path_.clear();
 }
 
+void Song::Replace(std::vector<std::unique_ptr<vt::VTM>> modules)
+{
+    Stop();
+    modules_ = std::move(modules);
+    path_.clear();
+}
+
 std::vector<std::unique_ptr<vt::VTM>> Song::TakeModules()
 {
     Stop();

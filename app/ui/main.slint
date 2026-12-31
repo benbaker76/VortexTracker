@@ -21,12 +21,13 @@ import { UnloopWindow, UnloopForm } from "dialogs/unloop.slint";
 import { InputQueryWindow, InputQueryForm } from "dialogs/input_query.slint";
 import { FxmParamsWindow, FxmParamsForm } from "dialogs/fxm_params.slint";
 import { ProgressBarWindow, ProgressBarForm } from "dialogs/progress.slint";
+import { MidiImportWindow, MidiImportForm } from "dialogs/midi_import.slint";
 import { PluginPanel, PluginParam, PluginMark, PluginCell, PluginManagerDialog, PluginEntry } from "plugin_panel.slint";
 
 export { Theme, GlView, GlInput, PositionCell, PatternsTab, BrowserItem, SamOrnTab, SongOptions, SongInfo, ChipView, SongWindows }
 export { PluginParam, PluginMark, PluginCell, PluginEntry, ToolTip, WinListRow, ContextMenu, MenuEntry, Win }
 export { OptionsForm, AboutForm, TrackInfoForm, TracksManagerForm, TurboSoundForm, ExportWavOptionsForm, ExportZXForm,
-         GlobalTransForm, ToggleSamplesForm, UnloopForm, FxmParamsForm, ProgressBarForm, InputQueryForm }
+         GlobalTransForm, ToggleSamplesForm, UnloopForm, FxmParamsForm, ProgressBarForm, InputQueryForm, MidiImportForm }
 
 // One tab of the song window's TabControl.
 component SongTab inherits Rectangle {
@@ -183,6 +184,7 @@ export component MainWindow inherits Window {
             MenuItem { title: "New Turbo Sound 3"; icon: (Win.dark ? @image-url("icons/dark/new.svg") : @image-url("icons/new.svg")); activated => { root.action("new-ts3"); } }
             MenuItem { title: "Join Tracks..."; enabled: false; activated => { root.action("join"); } }
             MenuItem { title: "Open"; icon: (Win.dark ? @image-url("icons/dark/open.svg") : @image-url("icons/open.svg")); shortcut: @keys(Control + O); activated => { root.action("open"); } }
+            MenuItem { title: "Import MIDI..."; activated => { root.action("import-midi"); } }
             Menu {
                 title: "Open Demo Song";
                 for s[i] in root.demo-songs: MenuItem { title: s; activated => { root.open-demo(i); } }
@@ -480,6 +482,7 @@ export component MainWindow inherits Window {
     if ExportWavOptionsForm.shown: ExportWavOptionsWindow { x: 0; y: 0; width: root.width; height: root.height; }
     if ExportZXForm.shown: ExportZXWindow { x: 0; y: 0; width: root.width; height: root.height; }
     if UnloopForm.shown: UnloopWindow { x: 0; y: 0; width: root.width; height: root.height; }
+    if MidiImportForm.shown: MidiImportWindow { x: 0; y: 0; width: root.width; height: root.height; }
     if InputQueryForm.shown: InputQueryWindow { x: 0; y: 0; width: root.width; height: root.height; }
     if FxmParamsForm.shown: FxmParamsWindow { x: 0; y: 0; width: root.width; height: root.height; }
     if AboutForm.shown: AboutWindow { x: 0; y: 0; width: root.width; height: root.height; }

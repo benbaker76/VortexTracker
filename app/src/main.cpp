@@ -14,6 +14,7 @@
 #include "editor/FileBrowser.h"
 #include "editor/PatternView.h"
 #include "export/Exporters.h"
+#include "import/MidiImport.h"
 #include "gfx/Gl.h"
 #include "gfx/MsdfText.h"
 #include "midi/HardwareOut.h"
@@ -878,8 +879,69 @@ bool ConfirmDiscard(App& app)
 #endif
 }
 
+bool IsMidiFile(const std::string& path)
+{
+    const std::string ext = Extension(path);
+    return ext == ".mid" || ext == ".midi" || ext == ".kar" || ext == ".rmi";
+}
+
+// File > Import MIDI (and a MIDI file opened): the import dialog, then the
+// song it makes, untitled.
+void ImportMidi(App& app, const std::string& path)
+{
+    auto file = std::make_shared<midi::File>();
+    std::string error;
+    if (!midi::Load(path, *file, error)) {
+        SetStatus(app, "Could not import " + path + ": " + error);
+        return;
+    }
+    const midiimport::Analysis analysis = midiimport::Analyse(*file);
+    if (analysis.channels.empty()) {
+        SetStatus(app, "Could not import " + path + ": it plays no notes.");
+        return;
+    }
+    const std::string name = std::filesystem::path(path).filename().string();
+    dialogs::ShowMidiImport(name, analysis, [&app, file, path, name](const midiimport::Options& chosen) {
+        midiimport::Options o = chosen;
+        o.title = std::filesystem::path(path).stem().string();
+        midiimport::Library library;
+        std::string err;
+        if (!library.Load(DataDir() + "/MidiImport.ini", DataDir() + "/Samples", err)) {
+            SetStatus(app, "Could not import " + name + ": " + err);
+            return;
+        }
+        midiimport::Result r;
+        if (!midiimport::Convert(*file, o, library, r, err)) {
+            SetStatus(app, "Could not import " + name + ": " + err);
+            return;
+        }
+        if (!ConfirmDiscard(app))
+            return;
+        const int positions = r.modules[0]->Positions.Length;
+        const int chips = static_cast<int>(r.modules.size());
+        const double bpm = vt::VTM().IntFreq / 1000.0 * 60.0 / (r.speed * r.rowsPerBeat);
+        app.song.Replace(std::move(r.modules));
+        SongChanged(app);
+        app.modified = true;
+        app.settings.AddRecent(path);
+        app.settings.Save();
+        UpdateRecent(app);
+        std::string status = "Imported " + name + ": " + std::to_string(chips) + (chips > 1 ? " chips, " : " chip, ") +
+                             std::to_string(positions) + " positions, " + std::to_string(r.rowsPerBeat) +
+                             " rows a beat, speed " + std::to_string(r.speed) + " (" +
+                             std::to_string(static_cast<int>(std::lround(bpm))) + " BPM)";
+        if (r.droppedNotes)
+            status += "; " + std::to_string(r.droppedNotes) + " notes left out (more at once than channels)";
+        for (const std::string& w : r.warnings)
+            status += "; " + w;
+        SetStatus(app, status);
+    });
+}
+
 void OpenFile(App& app, const std::string& path)
 {
+    if (IsMidiFile(path))
+        return ImportMidi(app, path);
     if (!ConfirmDiscard(app))
         return;
     std::string error;
@@ -2562,16 +2624,21 @@ void Action(App& app, const std::string& a)
                      SetStatus(app, "Saved " + names);
                      return true;
                  });
-    } else if (a == "open") {
+    } else if (a == "open" || a == "import-midi") {
         static const SDL_DialogFileFilter filters[] = {
-            {"Modules", "vt2;pt3;pt2;pt1;stc;stp;sqt;asc;psc;psm;fls;ftc;gtr;fxm;ay;txt"},
+            {"Modules", "vt2;pt3;pt2;pt1;stc;stp;sqt;asc;psc;psm;fls;ftc;gtr;fxm;ay;txt;mid;midi;kar;rmi"},
+            {"All files", "*"},
+        };
+        static const SDL_DialogFileFilter midiFilters[] = {
+            {"MIDI files", "mid;midi;kar;rmi"},
             {"All files", "*"},
         };
 #ifdef __EMSCRIPTEN__
         (void)filters;
+        (void)midiFilters;
         web::ShowOpenDialog();
 #else
-        SDL_ShowOpenFileDialog(&OpenDialogDone, &app, app.window, filters, 2,
+        SDL_ShowOpenFileDialog(&OpenDialogDone, &app, app.window, a == "open" ? filters : midiFilters, 2,
                                app.settings.lastFolder.empty() ? nullptr : app.settings.lastFolder.c_str(), false);
 #endif
     } else if (a == "save") {

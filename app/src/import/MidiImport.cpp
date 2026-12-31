@@ -1,0 +1,747 @@
+#include "import/MidiImport.h"
+
+#include <vt/Constants.h>
+#include <vt/Ornament.h>
+#include <vt/Pattern.h>
+#include <vt/Sample.h>
+
+#include <algorithm>
+#include <cmath>
+#include <fstream>
+#include <map>
+#include <climits>
+#include <set>
+
+namespace midiimport {
+
+namespace {
+
+std::string Trim(const std::string& s)
+{
+    const size_t a = s.find_first_not_of(" \t\r\n");
+    if (a == std::string::npos)
+        return "";
+    const size_t b = s.find_last_not_of(" \t\r\n");
+    return s.substr(a, b - a + 1);
+}
+
+// "C-3", "C#3" (VT's notation, C-1 = 0) or a number
+int ParseNote(const std::string& text, int fallback)
+{
+    const std::string t = Trim(text);
+    if (t.size() == 3 && t[0] >= 'A' && t[0] <= 'G' && (t[1] == '-' || t[1] == '#') && t[2] >= '1' && t[2] <= '8') {
+        static const int semis[7] = {9, 11, 0, 2, 4, 5, 7};  // A..G
+        const int n = (t[2] - '1') * 12 + semis[t[0] - 'A'] + (t[1] == '#' ? 1 : 0);
+        return std::clamp(n, 0, vt::NoteCount - 1);
+    }
+    try {
+        return std::clamp(std::stoi(t), 0, vt::NoteCount - 1);
+    } catch (...) {
+        return fallback;
+    }
+}
+
+struct TempoMap {
+    struct Point {
+        uint64_t tick;
+        int us;  // a quarter note
+    };
+    std::vector<Point> points;
+    int ppq = 96;
+
+    explicit TempoMap(const midi::File& f) : ppq(f.ppq)
+    {
+        for (const midi::Event& e : f.events)
+            if (e.type == midi::EventType::Tempo) {
+                if (!points.empty() && points.back().tick == e.tick)
+                    points.back().us = e.value;
+                else
+                    points.push_back({e.tick, e.value});
+            }
+        if (points.empty() || points.front().tick != 0)
+            points.insert(points.begin(), {0, 500000});
+    }
+    double Seconds(uint64_t tick) const
+    {
+        double s = 0;
+        for (size_t i = 0; i < points.size(); i++) {
+            const uint64_t from = points[i].tick;
+            if (tick <= from)
+                break;
+            const uint64_t to = i + 1 < points.size() ? std::min(tick, points[i + 1].tick) : tick;
+            s += static_cast<double>(to - from) * points[i].us / 1e6 / ppq;
+        }
+        return s;
+    }
+};
+
+struct Note {
+    uint64_t start = 0, end = 0;
+    int key = 60;
+    double velocity = 100;  // scaled by volume and expression
+    int program = 0;
+    int channel = 0;
+};
+
+// Every note, its program and loudness when it starts.
+std::vector<Note> Notes(const midi::File& f)
+{
+    std::vector<Note> notes;
+    std::array<int, 16> program{};
+    std::array<int, 16> volume, expression;
+    volume.fill(100);
+    expression.fill(127);
+    // open notes by channel and key: indices into `notes`
+    std::map<std::pair<int, int>, std::vector<size_t>> open;
+    uint64_t last = 0;
+    for (const midi::Event& e : f.events) {
+        last = std::max(last, e.tick);
+        const int ch = e.channel;
+        switch (e.type) {
+        case midi::EventType::Program: program[ch] = e.a; break;
+        case midi::EventType::Controller:
+            if (e.a == 7)
+                volume[ch] = e.b;
+            else if (e.a == 11)
+                expression[ch] = e.b;
+            else if (e.a == 121) {  // reset all controllers
+                volume[ch] = 100;
+                expression[ch] = 127;
+            } else if (e.a == 123 || e.a == 120) {  // all notes / sound off
+                for (auto& [k, list] : open)
+                    if (k.first == ch) {
+                        for (size_t i : list)
+                            notes[i].end = e.tick;
+                        list.clear();
+                    }
+            }
+            break;
+        case midi::EventType::NoteOn: {
+            auto& list = open[{ch, e.a}];
+            for (size_t i : list)  // the same key again: the earlier one ends
+                notes[i].end = e.tick;
+            list.clear();
+            Note n;
+            n.start = e.tick;
+            n.end = e.tick;
+            n.key = e.a;
+            n.velocity = std::min(127.0, e.b * (volume[ch] / 100.0) * (expression[ch] / 127.0));
+            n.program = program[ch];
+            n.channel = ch;
+            list.push_back(notes.size());
+            notes.push_back(n);
+            break;
+        }
+        case midi::EventType::NoteOff: {
+            auto it = open.find({ch, e.a});
+            if (it != open.end() && !it->second.empty()) {
+                notes[it->second.front()].end = e.tick;
+                it->second.erase(it->second.begin());
+            }
+            break;
+        }
+        default: break;
+        }
+    }
+    for (auto& [k, list] : open)
+        for (size_t i : list)
+            notes[i].end = std::max(last, notes[i].start);
+    std::stable_sort(notes.begin(), notes.end(), [](const Note& a, const Note& b) { return a.start < b.start; });
+    return notes;
+}
+
+double IntHz() { return vt::VTM().IntFreq / 1000.0; }
+
+int SpeedFor(int us, int rowsPerBeat)
+{
+    const double bpm = 60e6 / us;
+    return std::clamp(static_cast<int>(std::lround(IntHz() * 60.0 / (bpm * rowsPerBeat))), 1, 255);
+}
+
+// The fewest rows a beat (4 at least) that put the note starts on rows.
+int SuggestRowsPerBeat(const std::vector<Note>& notes, int ppq, int mainUs)
+{
+    if (notes.empty())
+        return 4;
+    int best = 4;
+    double bestFit = -1;
+    for (int r : {4, 6, 8, 12, 16}) {
+        if (r > 4 && IntHz() * mainUs / 1e6 / r < 1.5)  // faster than a row each interrupt or so
+            break;
+        const double rowTicks = static_cast<double>(ppq) / r;
+        int on = 0;
+        for (const Note& n : notes) {
+            const double x = n.start / rowTicks;
+            if (std::abs(x - std::round(x)) <= 0.15)
+                on++;
+        }
+        const double fit = static_cast<double>(on) / notes.size();
+        if (fit >= 0.95)
+            return r;
+        if (fit > bestFit + 0.02) {
+            bestFit = fit;
+            best = r;
+        }
+    }
+    return best;
+}
+
+bool IsBassChannel(const ChannelInfo& c) { return !c.drums && (c.program / 8 == 4 || c.averageKey < 48); }
+
+int DrumPriority(int key)
+{
+    if (key == 35 || key == 36)
+        return 3;
+    if (key == 38 || key == 40 || key == 37 || key == 39)
+        return 2;
+    return 1;
+}
+
+int VtNote(int key, int transpose)
+{
+    int n = key - 24 + transpose;  // MIDI's C1 is the ASM table's C-1
+    while (n < 0)
+        n += 12;
+    while (n >= vt::NoteCount)
+        n -= 12;
+    return n;
+}
+
+struct Cell {
+    int row = 0;
+    int note = 0;  // VT note, or -2 for R--
+    std::string sample;
+    std::vector<int8_t> chord;  // the ornament's offsets ({} none)
+    int volume = 15;
+};
+
+}  // namespace
+
+std::string ChannelInfo::Describe() const
+{
+    std::string s = "Ch " + std::to_string(channel + 1) + " ";
+    s += drums ? "Drums" : midi::ProgramName(program);
+    if (!trackName.empty() && trackName != s)
+        s += " (" + trackName + ")";
+    s += ", " + std::to_string(notes) + " notes";
+    if (maxPolyphony > 1)
+        s += ", " + std::to_string(maxPolyphony) + " at once";
+    return s;
+}
+
+int VolumeFor(double velocity)
+{
+    if (velocity <= 0)
+        return 1;
+    const double db = 40.0 * std::log10(std::min(velocity, 127.0) / 127.0);
+    return std::clamp(static_cast<int>(std::lround(15.0 + db / 3.0)), 1, 15);
+}
+
+bool Library::Load(const std::string& iniPath, const std::string& dir, std::string& error)
+{
+    std::ifstream in(iniPath);
+    if (!in) {
+        error = "Could not read " + iniPath;
+        return false;
+    }
+    samplesDir = dir;
+    std::string section, line;
+    while (std::getline(in, line)) {
+        const size_t semi = line.find(';');
+        if (semi != std::string::npos)
+            line.resize(semi);
+        line = Trim(line);
+        if (line.empty())
+            continue;
+        if (line.front() == '[') {
+            section = line;
+            continue;
+        }
+        const size_t eq = line.find('=');
+        if (eq == std::string::npos)
+            continue;
+        const std::string key = Trim(line.substr(0, eq)), value = Trim(line.substr(eq + 1));
+        int n = -1;
+        try {
+            n = std::stoi(key);
+        } catch (...) {
+        }
+        if (section == "[Families]" && n >= 0 && n < 16) {
+            families[static_cast<size_t>(n)] = value;
+        } else if (section == "[Programs]" && n >= 0 && n < 128) {
+            programs[n] = value;
+        } else if (section == "[Drums]") {
+            Drum d;
+            const size_t comma = value.find(',');
+            d.sample = Trim(value.substr(0, comma));
+            d.note = comma == std::string::npos ? 36 : ParseNote(value.substr(comma + 1), 36);
+            if (key == "Default")
+                drumDefault = d;
+            else if (n >= 0 && n < 128)
+                drums[n] = d;
+        }
+    }
+    for (const std::string& f : families)
+        if (f.empty()) {
+            error = iniPath + " names no sample for some program families.";
+            return false;
+        }
+    return true;
+}
+
+const std::string& Library::ForProgram(int program) const
+{
+    auto it = programs.find(program);
+    return it != programs.end() ? it->second : families[static_cast<size_t>(std::clamp(program, 0, 127) / 8)];
+}
+
+const Library::Drum& Library::ForDrum(int key) const
+{
+    auto it = drums.find(key);
+    return it != drums.end() ? it->second : drumDefault;
+}
+
+Analysis Analyse(const midi::File& file, int drumChannel)
+{
+    Analysis a;
+    a.ppq = file.ppq;
+    const TempoMap tempo(file);
+    a.bpm = 60e6 / tempo.points.front().us;
+    for (const std::string& n : file.trackNames)
+        if (!Trim(n).empty()) {
+            a.title = Trim(n);
+            break;
+        }
+    const std::vector<Note> notes = Notes(file);
+    uint64_t last = 0;
+    std::array<ChannelInfo, 16> ch{};
+    std::array<double, 16> keySum{};
+    std::array<bool, 16> named{};
+    for (int i = 0; i < 16; i++) {
+        ch[static_cast<size_t>(i)].channel = i;
+        ch[static_cast<size_t>(i)].drums = i == drumChannel;
+    }
+    // the track that first plays on a channel names it
+    for (const midi::Event& e : file.events)
+        if (e.type == midi::EventType::NoteOn && !named[e.channel]) {
+            named[e.channel] = true;
+            if (e.track < file.trackNames.size())
+                ch[e.channel].trackName = Trim(file.trackNames[e.track]);
+        }
+    for (const Note& n : notes) {
+        ChannelInfo& c = ch[static_cast<size_t>(n.channel)];
+        if (c.notes == 0)
+            c.program = n.program;
+        c.notes++;
+        c.lowest = std::min(c.lowest, n.key);
+        c.highest = std::max(c.highest, n.key);
+        keySum[static_cast<size_t>(n.channel)] += n.key;
+        last = std::max(last, n.end);
+    }
+    a.suggestedRowsPerBeat = SuggestRowsPerBeat(notes, file.ppq, tempo.points.front().us);
+    // notes at once, on the rows they will be on
+    const double rowTicks = static_cast<double>(file.ppq) / a.suggestedRowsPerBeat;
+    for (int c = 0; c < 16; c++) {
+        std::vector<std::pair<long long, int>> edges;
+        for (const Note& n : notes)
+            if (n.channel == c) {
+                const long long s = std::llround(n.start / rowTicks);
+                const long long e = std::max(s + 1, std::llround(n.end / rowTicks));
+                edges.push_back({s, 1});
+                edges.push_back({e, -1});
+            }
+        std::sort(edges.begin(), edges.end());  // ends (-1) before starts at a row
+        int at = 0;
+        for (const auto& [row, d] : edges)
+            ch[static_cast<size_t>(c)].maxPolyphony = std::max(ch[static_cast<size_t>(c)].maxPolyphony, at += d);
+    }
+    for (int i = 0; i < 16; i++) {
+        ChannelInfo& c = ch[static_cast<size_t>(i)];
+        if (c.notes == 0)
+            continue;
+        c.averageKey = keySum[static_cast<size_t>(i)] / c.notes;
+        a.channels.push_back(c);
+    }
+    a.seconds = tempo.Seconds(last);
+    return a;
+}
+
+std::array<int, Slots> Suggest(const Analysis& analysis, int chips)
+{
+    std::array<int, Slots> slots;
+    slots.fill(-1);
+    const int n = std::clamp(chips, 1, 3) * 3;
+    // drums, then the bass, then by notes
+    std::vector<const ChannelInfo*> order;
+    for (const ChannelInfo& c : analysis.channels)
+        order.push_back(&c);
+    std::stable_sort(order.begin(), order.end(), [](const ChannelInfo* x, const ChannelInfo* y) { return x->notes > y->notes; });
+    std::vector<const ChannelInfo*> picked;
+    auto drums = std::find_if(order.begin(), order.end(), [](const ChannelInfo* c) { return c->drums; });
+    const ChannelInfo* bass = nullptr;
+    for (const ChannelInfo* c : order)
+        if (IsBassChannel(*c) && (!bass || c->averageKey < bass->averageKey))
+            bass = c;
+    // the melody: the busiest of the rest
+    const ChannelInfo* melody = nullptr;
+    for (const ChannelInfo* c : order)
+        if (!c->drums && c != bass) {
+            melody = c;
+            break;
+        }
+    if (melody)
+        picked.push_back(melody);
+    if (bass)
+        picked.push_back(bass);
+    if (drums != order.end())
+        picked.push_back(*drums);
+    for (const ChannelInfo* c : order)
+        if (std::find(picked.begin(), picked.end(), c) == picked.end())
+            picked.push_back(c);
+    int used = 0;
+    for (const ChannelInfo* c : picked) {
+        if (used == n)
+            break;
+        slots[static_cast<size_t>(used++)] = c->channel;
+    }
+    // spare channels: the parts that play the most notes at once, a voice each
+    while (used < n) {
+        const ChannelInfo* best = nullptr;
+        int bestSpare = 0;
+        for (const ChannelInfo* c : picked) {
+            if (c->drums)
+                continue;
+            const int have = static_cast<int>(std::count(slots.begin(), slots.begin() + used, c->channel));
+            const int spare = std::min(c->maxPolyphony, 3) - have;
+            if (spare > bestSpare) {
+                bestSpare = spare;
+                best = c;
+            }
+        }
+        if (!best)
+            break;
+        slots[static_cast<size_t>(used++)] = best->channel;
+    }
+    return slots;
+}
+
+bool Convert(const midi::File& file, const Options& options, const Library& library, Result& result,
+             std::string& error)
+{
+    result = Result{};
+    const TempoMap tempo(file);
+    const std::vector<Note> notes = Notes(file);
+    const Analysis analysis = Analyse(file, options.drumChannel);
+    const int rpb = options.rowsPerBeat > 0 ? options.rowsPerBeat : analysis.suggestedRowsPerBeat;
+    result.rowsPerBeat = rpb;
+    const double rowTicks = static_cast<double>(file.ppq) / rpb;
+    auto rowOf = [rowTicks](uint64_t tick) { return static_cast<int>(std::llround(tick / rowTicks)); };
+
+    int lastSlot = -1;
+    for (int s = 0; s < Slots; s++)
+        if (options.source[static_cast<size_t>(s)] >= 0)
+            lastSlot = s;
+    if (lastSlot < 0) {
+        error = "No channels chosen.";
+        return false;
+    }
+    const int chips = lastSlot / 3 + 1;
+
+    std::map<int, const ChannelInfo*> info;
+    for (const ChannelInfo& c : analysis.channels)
+        info[c.channel] = &c;
+
+    // the notes of each AY channel
+    std::array<std::vector<Cell>, Slots> cells;
+    std::map<int, std::vector<int>> groups;  // MIDI channel -> its AY channels
+    for (int s = 0; s <= lastSlot; s++)
+        if (options.source[static_cast<size_t>(s)] >= 0)
+            groups[options.source[static_cast<size_t>(s)]].push_back(s);
+    int maxRow = 0;
+    for (const auto& [channel, slots] : groups) {
+        const bool drums = channel == options.drumChannel;
+        auto it = info.find(channel);
+        const bool bass = it != info.end() && IsBassChannel(*it->second);
+        struct Voice {
+            int start = -1, end = -1;
+        };
+        std::vector<Voice> voices(slots.size());
+        struct Placed {
+            int slot;
+            Cell cell;
+            int end;
+        };
+        std::vector<Placed> placed;
+        // the channel's notes, a row at a time
+        std::vector<const Note*> mine;
+        for (const Note& n : notes)
+            if (n.channel == channel)
+                mine.push_back(&n);
+        for (size_t i = 0; i < mine.size();) {
+            const int row = rowOf(mine[i]->start);
+            std::vector<const Note*> group;
+            while (i < mine.size() && rowOf(mine[i]->start) == row)
+                group.push_back(mine[i++]);
+            // a key once a row (the loudest)
+            std::stable_sort(group.begin(), group.end(), [&](const Note* a, const Note* b) {
+                if (drums && DrumPriority(a->key) != DrumPriority(b->key))
+                    return DrumPriority(a->key) > DrumPriority(b->key);
+                return a->key > b->key;
+            });
+            group.erase(std::unique(group.begin(), group.end(), [](const Note* a, const Note* b) { return a->key == b->key; }),
+                        group.end());
+            if (bass && !options.chordsAsArpeggios)
+                std::reverse(group.begin(), group.end());  // a bass keeps its lowest notes
+            // the free voices first, then the oldest
+            std::vector<size_t> order(slots.size());
+            for (size_t v = 0; v < order.size(); v++)
+                order[v] = v;
+            std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) {
+                const bool fa = voices[a].end <= row, fb = voices[b].end <= row;
+                if (fa != fb)
+                    return fa;
+                return voices[a].start < voices[b].start;
+            });
+            const size_t k = slots.size();
+            for (size_t g = 0; g < group.size(); g++) {
+                const Note& n = *group[g];
+                const bool last = g + 1 == k && group.size() > k;
+                if (g >= k) {
+                    if (!options.chordsAsArpeggios || drums)
+                        result.droppedNotes++;
+                    continue;
+                }
+                Cell c;
+                c.row = row;
+                c.volume = options.velocity ? VolumeFor(n.velocity) : 15;
+                int end = std::max(row + 1, rowOf(n.end));
+                if (drums) {
+                    const Library::Drum& d = library.ForDrum(n.key);
+                    c.note = d.note;
+                    c.sample = d.sample;
+                    end = row + 1;
+                } else {
+                    c.sample = library.ForProgram(n.program);
+                    if (last && options.chordsAsArpeggios) {
+                        // this voice plays the rest as an arpeggio, from the lowest
+                        std::vector<const Note*> rest(group.begin() + static_cast<long>(g), group.end());
+                        std::sort(rest.begin(), rest.end(), [](const Note* a, const Note* b) { return a->key < b->key; });
+                        const int root = rest.front()->key;
+                        c.note = VtNote(root, options.transpose);
+                        // within an octave, so a chord's voicings share an
+                        // ornament: C E G, E G C and C E G C are 0 4 7
+                        std::set<int> shape;
+                        for (const Note* r : rest) {
+                            shape.insert((r->key - root) % 12);
+                            end = std::max(end, rowOf(r->end));
+                        }
+                        for (int off : shape)
+                            if (c.chord.size() < 4)
+                                c.chord.push_back(static_cast<int8_t>(off));
+                        if (c.chord.size() < 2)
+                            c.chord.clear();
+                        else
+                            result.chords++;
+                    } else {
+                        c.note = VtNote(n.key, options.transpose);
+                    }
+                }
+                const size_t v = order[g];
+                voices[v] = {row, end};
+                placed.push_back({slots[v], c, end});
+            }
+        }
+        // the cells, and a sound off where a note ends before the next
+        std::map<int, std::vector<Placed*>> bySlot;
+        for (Placed& p : placed)
+            bySlot[p.slot].push_back(&p);
+        for (auto& [slot, list] : bySlot) {
+            std::stable_sort(list.begin(), list.end(), [](const Placed* a, const Placed* b) { return a->cell.row < b->cell.row; });
+            for (size_t j = 0; j < list.size(); j++) {
+                cells[static_cast<size_t>(slot)].push_back(list[j]->cell);
+                maxRow = std::max(maxRow, list[j]->cell.row);
+                if (drums)
+                    continue;
+                const int next = j + 1 < list.size() ? list[j + 1]->cell.row : INT_MAX;
+                if (list[j]->end < next) {
+                    Cell off;
+                    off.row = list[j]->end;
+                    off.note = -2;
+                    cells[static_cast<size_t>(slot)].push_back(off);
+                    maxRow = std::max(maxRow, off.row);
+                }
+            }
+        }
+    }
+
+    // speeds: the first tempo's, then a B command where it changes
+    std::vector<std::pair<int, int>> speeds;  // row, speed
+    for (const TempoMap::Point& p : tempo.points) {
+        const int s = SpeedFor(p.us, rpb);
+        const int row = rowOf(p.tick);
+        if (!speeds.empty() && speeds.back().first == row)
+            speeds.back().second = s;
+        else if (speeds.empty() || speeds.back().second != s)
+            speeds.push_back({row, s});
+    }
+    result.speed = speeds.front().second;
+
+    // the length: whole patterns, at most 256 positions
+    const int length = std::clamp(options.patternLength, 1, vt::MaxPatternLength);
+    int rows = maxRow + 1;
+    int positions = (rows + length - 1) / length;
+    if (positions > vt::MaxPositionCount) {
+        positions = vt::MaxPositionCount;
+        result.warnings.push_back("The song is cut after 256 patterns; longer patterns or fewer rows a beat would fit more.");
+    }
+    rows = std::min(rows, positions * length);
+
+    // samples and ornaments, numbered as first used
+    std::vector<std::string> sampleFiles;
+    std::vector<std::vector<int8_t>> chordShapes;
+    int lostChords = 0;
+    auto sampleIndex = [&](const std::string& f) {
+        auto it = std::find(sampleFiles.begin(), sampleFiles.end(), f);
+        if (it != sampleFiles.end())
+            return static_cast<int>(it - sampleFiles.begin()) + 1;
+        if (sampleFiles.size() == 31)
+            return 1;
+        sampleFiles.push_back(f);
+        return static_cast<int>(sampleFiles.size());
+    };
+    auto ornamentIndex = [&](const std::vector<int8_t>& shape) {
+        if (shape.empty())
+            return 0;
+        auto it = std::find(chordShapes.begin(), chordShapes.end(), shape);
+        if (it != chordShapes.end())
+            return static_cast<int>(it - chordShapes.begin()) + 1;
+        if (chordShapes.size() == 15) {
+            // the ornament sharing the most notes with it, if two or more
+            int best = 0, bestCommon = 1;
+            for (size_t i = 0; i < chordShapes.size(); i++) {
+                int common = 0;
+                for (int8_t o : shape)
+                    common += static_cast<int>(std::count(chordShapes[i].begin(), chordShapes[i].end(), o));
+                if (common > bestCommon) {
+                    bestCommon = common;
+                    best = static_cast<int>(i) + 1;
+                }
+            }
+            if (!best)
+                lostChords++;
+            return best;
+        }
+        chordShapes.push_back(shape);
+        return static_cast<int>(chordShapes.size());
+    };
+
+    // the lines of every chip
+    std::vector<std::vector<vt::Line>> lines(static_cast<size_t>(chips), std::vector<vt::Line>(static_cast<size_t>(rows)));
+    for (int s = 0; s <= lastSlot; s++) {
+        auto& list = cells[static_cast<size_t>(s)];
+        std::stable_sort(list.begin(), list.end(), [](const Cell& a, const Cell& b) { return a.row < b.row; });
+        for (const Cell& c : list) {
+            if (c.row >= rows)
+                break;
+            vt::ChannelLine& l = lines[static_cast<size_t>(s / 3)][static_cast<size_t>(c.row)].Channel[static_cast<size_t>(s % 3)];
+            if (c.note == -2) {
+                if (l.Note == -1)
+                    l.Note = -2;
+                continue;
+            }
+            l.Note = static_cast<int8_t>(c.note);
+            l.Sample = static_cast<uint8_t>(sampleIndex(c.sample));
+            l.Envelope = 15;  // off, which also lets ornament 0 be set
+            l.Ornament = static_cast<uint8_t>(ornamentIndex(c.chord));
+            l.Volume = static_cast<int8_t>(c.volume);
+        }
+    }
+    for (int chip = 0; chip < chips; chip++)
+        for (size_t i = 1; i < speeds.size(); i++)
+            if (speeds[i].first < rows) {
+                vt::AdditionalCommand& cmd = lines[static_cast<size_t>(chip)][static_cast<size_t>(speeds[i].first)].Channel[0].AdditionalCommand;
+                cmd.Number = 0xB;
+                cmd.Delay = 0;
+                cmd.Parameter = static_cast<uint8_t>(speeds[i].second);
+            }
+    if (lostChords)
+        result.warnings.push_back(std::to_string(lostChords) + " chords play their lowest note only: a song has 15 ornaments, and no ornament had two of their notes.");
+    if (sampleFiles.size() == 31)
+        result.warnings.push_back("More instruments than a song's 31 samples: the rest play sample 1.");
+
+    // the samples, from the library
+    std::vector<std::unique_ptr<vt::Sample>> samples;
+    for (const std::string& f : sampleFiles) {
+        auto smp = std::make_unique<vt::Sample>();
+        std::ifstream in(library.samplesDir + "/" + f);
+        std::vector<std::string> sampleLines;
+        std::string line;
+        while (in && std::getline(in, line)) {
+            line = Trim(line);
+            if (!line.empty() && line.front() != '[')
+                sampleLines.push_back(line);
+        }
+        if (sampleLines.empty() || vt::Sample::LoadSampleDataTxt(sampleLines, *smp, false) != 0) {
+            result.warnings.push_back("Could not read the sample " + f + "; a plain tone plays instead.");
+            vt::Sample::LoadSampleDataTxt({"T.. +000_ +00_ F_ L"}, *smp, false);
+        }
+        samples.push_back(std::move(smp));
+    }
+
+    // the modules: patterns cut from the lines, identical ones shared
+    const std::string title = (options.title.empty() ? analysis.title : options.title).substr(0, 32);
+    for (int chip = 0; chip < chips; chip++) {
+        auto m = std::make_unique<vt::VTM>();
+        m->Title = title;
+        m->NoteTable = vt::NoteTableType::ASM;
+        m->InitialDelay = static_cast<uint8_t>(result.speed);
+        for (size_t i = 0; i < samples.size(); i++)
+            m->Samples[i + 1] = std::make_unique<vt::Sample>(*samples[i]);
+        for (size_t i = 0; i < chordShapes.size(); i++) {
+            auto o = std::make_unique<vt::Ornament>();
+            for (size_t j = 0; j < chordShapes[i].size(); j++)
+                o->Offsets[j] = chordShapes[i][j];
+            o->Length = static_cast<int>(chordShapes[i].size());
+            o->Loop = 0;
+            m->Ornaments[i + 1] = std::move(o);
+        }
+        std::vector<std::string> keys;  // each pattern's text, to share identical ones
+        int pos = 0;
+        for (; pos < positions; pos++) {
+            vt::Pattern p;
+            p.Length = std::min(length, rows - pos * length);
+            for (int r = 0; r < p.Length; r++)
+                p.Lines[static_cast<size_t>(r)] = lines[static_cast<size_t>(chip)][static_cast<size_t>(pos * length + r)];
+            const std::string key = std::to_string(p.Length) + p.ToString();
+            auto it = std::find(keys.begin(), keys.end(), key);
+            int index;
+            if (it != keys.end()) {
+                index = static_cast<int>(it - keys.begin());
+            } else {
+                if (static_cast<int>(keys.size()) == vt::MaxPatternCount) {
+                    result.warnings.push_back("The song is cut after " + std::to_string(pos) +
+                                              " positions: a chip holds 85 different patterns.");
+                    break;
+                }
+                index = static_cast<int>(keys.size());
+                keys.push_back(key);
+                m->Patterns[static_cast<size_t>(index)] = std::make_unique<vt::Pattern>(p);
+            }
+            m->Positions.Value[static_cast<size_t>(pos)] = index;
+        }
+        m->Positions.Length = std::max(1, pos);
+        m->Positions.Loop = 0;
+        if (!m->Patterns[0])
+            m->Patterns[0] = std::make_unique<vt::Pattern>();
+        result.modules.push_back(std::move(m));
+    }
+    // the chips play in step: all as long as the shortest
+    int shortest = vt::MaxPositionCount;
+    for (const auto& m : result.modules)
+        shortest = std::min(shortest, m->Positions.Length);
+    for (auto& m : result.modules)
+        m->Positions.Length = shortest;
+    return true;
+}
+
+}  // namespace midiimport

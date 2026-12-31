@@ -1,0 +1,94 @@
+// File > Import MIDI: which MIDI channel each AY channel plays, and how the
+// notes are put on rows. C++ (Dialogs.cpp) fills it from midiimport::Analyse
+// and converts on Import.
+
+import { Win, WinDialog, WinButton, WinCheckBox, WinComboBox, WinGroupFrame, WinLabel, WinUpDown } from "../win.slint";
+
+export global MidiImportForm {
+    in-out property <bool> shown;
+    in property <string> file-name;
+    in property <string> summary;          // tempo, length, channels
+    in property <[string]> channel-items;  // "None", then each MIDI channel
+    in-out property <int> chips: 1;
+    in property <[int]> slots;             // an index into channel-items for each AY channel
+    in property <[string]> rows-items;     // "Auto (4)", "2", ...
+    in-out property <int> rows-index;
+    in-out property <int> pattern-length: 64;
+    in-out property <int> transpose;
+    in-out property <bool> velocity: true;
+    in-out property <bool> arpeggios: true;
+    callback chips-edited(int);
+    callback slot-chosen(int, int);        // AY channel, item
+    callback accepted();
+    callback cancelled();
+}
+
+export component MidiImportWindow inherits WinDialog {
+    title: "Import MIDI";
+    client-width: 520px;
+    client-height: 478px;
+    close => { MidiImportForm.shown = false; MidiImportForm.cancelled(); }
+    cancelled => { MidiImportForm.shown = false; MidiImportForm.cancelled(); }
+    accepted => { MidiImportForm.shown = false; MidiImportForm.accepted(); }
+
+    WinLabel { x: 12px; y: 10px; width: 496px; height: 16px; text: MidiImportForm.file-name; font-weight: 700; overflow: elide; }
+    WinLabel { x: 12px; y: 28px; width: 496px; height: 16px; text: MidiImportForm.summary; overflow: elide; }
+
+    WinGroupFrame {
+        x: 8px; y: 52px; width: 504px; height: 288px;
+        caption: " Channels ";
+        WinLabel { x: 12px; y: 24px; height: 20px; text: "Chips:"; }
+        WinUpDown {
+            x: 60px; y: 24px; width: 46px; minimum: 1; maximum: 3;
+            value <=> MidiImportForm.chips;
+            edited(v) => { MidiImportForm.chips-edited(v); }
+        }
+        WinLabel {
+            x: 120px; y: 24px; width: 372px; height: 20px;
+            text: "Channels that share a MIDI channel split its chords.";
+            color: Win.disabled-text;
+        }
+        for s[i] in MidiImportForm.slots: Rectangle {
+            x: 12px;
+            y: 52px + i * 25px;
+            width: 480px;
+            height: 21px;
+            visible: i < MidiImportForm.chips * 3;
+            WinLabel {
+                x: 0; width: 64px; height: parent.height;
+                text: (MidiImportForm.chips > 1 ? "Chip " + (floor(i / 3) + 1) + " " : "") + (mod(i, 3) == 0 ? "A" : mod(i, 3) == 1 ? "B" : "C");
+            }
+            WinComboBox {
+                x: 68px; width: 412px;
+                model: MidiImportForm.channel-items;
+                controlled: true;
+                current-index: s;
+                selected(k) => { MidiImportForm.slot-chosen(i, k); }
+            }
+        }
+    }
+
+    WinGroupFrame {
+        x: 8px; y: 348px; width: 504px; height: 84px;
+        caption: " Notes ";
+        WinLabel { x: 12px; y: 24px; height: 21px; text: "Rows a beat:"; }
+        WinComboBox { x: 92px; y: 24px; width: 90px; model: MidiImportForm.rows-items; current-index <=> MidiImportForm.rows-index; }
+        WinLabel { x: 200px; y: 24px; height: 21px; text: "Pattern length:"; }
+        WinUpDown { x: 292px; y: 24px; width: 52px; minimum: 1; maximum: 256; value <=> MidiImportForm.pattern-length; }
+        WinLabel { x: 362px; y: 24px; height: 21px; text: "Transpose:"; }
+        WinUpDown { x: 432px; y: 24px; width: 52px; minimum: -24; maximum: 24; value <=> MidiImportForm.transpose; }
+        WinCheckBox { x: 12px; y: 54px; height: 21px; text: "Velocity sets the volume"; checked <=> MidiImportForm.velocity; }
+        WinCheckBox { x: 200px; y: 54px; height: 21px; text: "Chords as arpeggios (ornaments)"; checked <=> MidiImportForm.arpeggios; }
+    }
+
+    WinButton {
+        x: 344px; y: 442px; width: 80px; height: 25px;
+        text: "Cancel";
+        clicked => { MidiImportForm.shown = false; MidiImportForm.cancelled(); }
+    }
+    WinButton {
+        x: 432px; y: 442px; width: 80px; height: 25px;
+        text: "Import";
+        clicked => { MidiImportForm.shown = false; MidiImportForm.accepted(); }
+    }
+}

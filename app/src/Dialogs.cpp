@@ -55,6 +55,13 @@ std::function<void(int)> g_turboChosen;
 std::function<void(const exporters::WavOptions&, bool)> g_wavExported;
 std::function<void(const exporters::ZxOptions&)> g_zxAccepted;
 std::function<void(int, bool)> g_unloopAccepted;
+// Import MIDI: the file's analysis, the AY channels' picks, the last options
+std::function<void(const midiimport::Options&)> g_midiAccepted;
+midiimport::Analysis g_midiAnalysis;
+std::shared_ptr<slint::VectorModel<int>> g_midiSlots;
+midiimport::Options g_midiOptions;
+int g_midiChips = 0;  // 0: as the file suggests
+const int g_midiRows[] = {0, 2, 3, 4, 6, 8, 12, 16};
 
 // MainForm.Export*: the export options, kept while the app runs (as the C# statics)
 struct {
@@ -817,6 +824,39 @@ void WireOthers()
     });
     u.on_cancelled([] { g_unloopAccepted = nullptr; });
 
+    const MidiImportForm& mi = Ui().global<MidiImportForm>();
+    mi.on_chips_edited([](int chips) {
+        // the suggestion for that many chips
+        const auto slots = midiimport::Suggest(g_midiAnalysis, chips);
+        for (int s = 0; s < midiimport::Slots; s++) {
+            int item = 0;
+            for (size_t c = 0; c < g_midiAnalysis.channels.size(); c++)
+                if (g_midiAnalysis.channels[c].channel == slots[static_cast<size_t>(s)])
+                    item = static_cast<int>(c) + 1;
+            g_midiSlots->set_row_data(static_cast<size_t>(s), item);
+        }
+    });
+    mi.on_slot_chosen([](int slot, int item) { g_midiSlots->set_row_data(static_cast<size_t>(slot), item); });
+    mi.on_accepted([] {
+        const MidiImportForm& f = Ui().global<MidiImportForm>();
+        midiimport::Options& o = g_midiOptions;
+        g_midiChips = f.get_chips();
+        o.source.fill(-1);
+        for (int s = 0; s < g_midiChips * 3; s++) {
+            const int item = g_midiSlots->row_data(static_cast<size_t>(s)).value_or(0);
+            if (item > 0 && item <= static_cast<int>(g_midiAnalysis.channels.size()))
+                o.source[static_cast<size_t>(s)] = g_midiAnalysis.channels[static_cast<size_t>(item - 1)].channel;
+        }
+        o.rowsPerBeat = g_midiRows[std::clamp(f.get_rows_index(), 0, 7)];
+        o.patternLength = f.get_pattern_length();
+        o.transpose = f.get_transpose();
+        o.velocity = f.get_velocity();
+        o.chordsAsArpeggios = f.get_arpeggios();
+        if (auto cb = std::move(g_midiAccepted))
+            cb(o);
+    });
+    mi.on_cancelled([] { g_midiAccepted = nullptr; });
+
     const FxmParamsForm& x = Ui().global<FxmParamsForm>();
     x.on_start([] {
         const FxmParamsForm& f = Ui().global<FxmParamsForm>();
@@ -1015,6 +1055,44 @@ void ShowUnloop(std::function<void(int, bool)> accepted)
     const UnloopForm& f = Ui().global<UnloopForm>();
     f.set_count(0);
     f.set_calc_slides(false);
+    f.set_shown(true);
+}
+
+void ShowMidiImport(const std::string& fileName, const midiimport::Analysis& analysis,
+                    std::function<void(const midiimport::Options&)> accepted)
+{
+    g_midiAccepted = std::move(accepted);
+    g_midiAnalysis = analysis;
+    const MidiImportForm& f = Ui().global<MidiImportForm>();
+    f.set_file_name(S(fileName));
+    const int secs = static_cast<int>(analysis.seconds + 0.5);
+    char summary[160];
+    std::snprintf(summary, sizeof summary, "%.0f BPM, %d:%02d, %d channel%s with notes", analysis.bpm, secs / 60,
+                  secs % 60, static_cast<int>(analysis.channels.size()), analysis.channels.size() == 1 ? "" : "s");
+    f.set_summary(S(summary));
+    std::vector<std::string> items{"None"};
+    for (const midiimport::ChannelInfo& c : analysis.channels)
+        items.push_back(c.Describe());
+    f.set_channel_items(Strings(items));
+    f.set_rows_items(Strings({"Auto (" + std::to_string(analysis.suggestedRowsPerBeat) + ")", "2", "3", "4", "6", "8",
+                              "12", "16"}));
+    // the chips: the last import's, else enough for the channels (at most 3)
+    const int chips = g_midiChips ? g_midiChips
+                                  : std::clamp((static_cast<int>(analysis.channels.size()) + 2) / 3, 1, 3);
+    f.set_chips(chips);
+    g_midiSlots = std::make_shared<slint::VectorModel<int>>(std::vector<int>(midiimport::Slots, 0));
+    f.set_slots(g_midiSlots);
+    Ui().global<MidiImportForm>().invoke_chips_edited(chips);
+    const midiimport::Options& o = g_midiOptions;
+    int rows = 0;
+    for (int i = 0; i < 8; i++)
+        if (g_midiRows[i] == o.rowsPerBeat)
+            rows = i;
+    f.set_rows_index(rows);
+    f.set_pattern_length(o.patternLength);
+    f.set_transpose(o.transpose);
+    f.set_velocity(o.velocity);
+    f.set_arpeggios(o.chordsAsArpeggios);
     f.set_shown(true);
 }
 

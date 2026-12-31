@@ -47,6 +47,13 @@ windows, editors, keys and options. On top of that it has a fresh coat of paint:
 
 * **Opens** PT1, PT2, PT3, STC, STP, SQT, ASC, PSC, PSM, FLS, FTC, GTR, FXM
   and VT2 modules, with up to three chips for Turbo Sound.
+* **Imports MIDI files** (File → Import MIDI, or open a `.mid`). A dialog
+  sets which MIDI channel each AY channel plays, on one to three chips.
+  Channels that share a MIDI channel split its chords, and the extra notes
+  become arpeggio ornaments. General MIDI instruments and drums become
+  samples from the original's library, as `app/data/MidiImport.ini` maps
+  them, so you can change the sounds without rebuilding. Velocity sets the
+  volume, and tempo changes become speed commands.
 * **Saves** PT3 and VT2.
 * **Exports** WAV, PSG, YM, SNDH (Atari ST), and a ZX Spectrum build with
   the player included.

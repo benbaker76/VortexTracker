@@ -33,6 +33,8 @@ public:
     // or chip `chip` leaves the song (never the last one). Stop playing first.
     bool AddChip(std::unique_ptr<vt::VTM> module);
     std::unique_ptr<vt::VTM> RemoveChip(int chip);
+    // Made modules (File > Import MIDI): the song becomes them, untitled.
+    void Replace(std::vector<std::unique_ptr<vt::VTM>> modules);
     // Every module, leaving the song empty (to join another song's chips).
     std::vector<std::unique_ptr<vt::VTM>> TakeModules();
 
